@@ -5,7 +5,8 @@ import { parseWalkOn, walkOnId } from './data/rosterGen';
 import { TEAMS, teamById } from './data/teams';
 import { advanceOffseason, simOffseason, startOffseason, startToPortal } from './season/offseason';
 import {
-  actOnLeaving, appeal, buildBoard, entryOdds, judgePromises, leavingList, MIN_COUNT, motives, offer, offerCap, PORTAL, ptFactor, type School,
+  actOnLeaving, appeal, buildBoard, entrant, entryOdds, hunting, judgePromises, LAST_ROUND, leavingList, MIN_COUNT, motives, offer, offerBlock, offerCap, PORTAL,
+  ptFactor, race, type School, staffChart,
 } from './season/portal';
 import { defaultConfig, newSeason, simSeason } from './season/season';
 import type { SeasonState } from './season/types';
@@ -91,7 +92,7 @@ describe('who enters', () => {
     const board = buildBoard(s);
     const pl = [...board.players.values()].find((p) => motives(p.a).PT >= 0.45 && p.a.pos === 'WR')!;
     const school = (win: number, chart: number[]): School => ({
-      id: 'x', home: 'ZZ', win, dev: board.schools.get('georgia')!.dev, room: 0, extra: 0,
+      id: 'x', home: 'ZZ', win, dev: board.schools.get('georgia')!.dev, nfl: board.schools.get('georgia')!.nfl, room: 0, extra: 0,
       chart: new Map<Position, number[]>([['WR', chart]]), count: new Map(), size: 80, left: 0, gone: 0, signed: 0, held: 0, hold: 0,
     });
     const blueBlood = school(0.9, [pl.ovr + 6, pl.ovr + 5, pl.ovr + 4, pl.ovr + 3]);
@@ -243,4 +244,77 @@ describe('the user side', () => {
     const roster = new Set(baseRoster(s, user).map((x) => x.id));
     for (const id of Object.keys(leavingList(s, user))) expect(roster.has(id)).toBe(true);
   });
+
+  it('the last round closes the portal and its results show before signing day, with every target accounted for', () => {
+    const s = opened();
+    advanceOffseason(s);
+    const ids = s.portal!.entrants.filter((e) => e.from !== user).sort((a, b) => b.ovr - a.ovr).slice(0, 40).map((e) => e.id);
+    for (const id of ids) offer(s, user, id);
+    expect((s.portal!.mine ?? []).length).toBeGreaterThan(0);
+    for (let r = 1; r <= LAST_ROUND; r++) {
+      expect(s.offseason!.stage).toBe('portal');
+      expect(s.offseason!.round).toBe(r);
+      advanceOffseason(s);
+    }
+    // Closed: still on the portal, everyone decided, the user's targets each with an outcome.
+    expect(s.offseason!.stage).toBe('portal');
+    expect(s.offseason!.round).toBe(LAST_ROUND + 1);
+    expect(s.portal!.entrants.every((e) => !!e.out)).toBe(true);
+    for (const id of s.portal!.mine!) expect(entrant(s.portal!, id)!.out).toBeTruthy();
+    for (const [, id, to] of s.portal!.log ?? []) expect(s.portal!.commits[id]).toBe(to);
+    advanceOffseason(s);
+    expect(s.offseason!.stage).toBe('signing');
+  }, 60_000);
+
+  it('the race says why an offer is blocked, and a lone offer that clears the bar wins', () => {
+    const s = opened();
+    advanceOffseason(s);
+    const board = buildBoard(s);
+    let n = 0;
+    for (const e of s.portal!.entrants) if (e.from !== user && offer(s, user, e.id)) n++;
+    const left = s.portal!.entrants.find((e) => e.from !== user && !s.portal!.offers[user].includes(e.id))!;
+    expect(offerBlock(s, user, left.id)).toMatch(/CAP|SPOTS|ROOM/);
+    for (const id of s.portal!.offers[user]) {
+      const rc = race(s, board, id, user);
+      expect(rc.offered).toBe(true);
+      if (rc.wins) expect(rc.rival?.offered && rc.rival.v > rc.v).toBeFalsy();
+    }
+    expect(n).toBeGreaterThan(0);
+  });
 });
+
+describe('position rooms', () => {
+  it('a school that sends a position group to the NFL draft is a better place to develop there', () => {
+    const s = copy();
+    startToPortal(s);
+    const h = s.history.find((x) => x.year === s.year)!;
+    const before = buildBoard(s).schools.get('tulane')!;
+    const dev = before.dev.QB;
+    // Three first-round QBs from Tulane in this draft.
+    const s2 = copy();
+    startToPortal(s2);
+    const h2 = s2.history.find((x) => x.year === s2.year)!;
+    h2.draft = [...(h.draft ?? []), ...[1, 2, 3].map((i) => ({ id: `x${i}`, team: 'tulane', name: 'X', pos: 'QB' as Position, ovr: 80, round: 1, pick: i, city: 'X' }))];
+    s2.portal!.released = 99; // re-key the board
+    const after = buildBoard(s2).schools.get('tulane')!;
+    expect(after.nfl.QB).toBeGreaterThan(before.nfl.QB);
+    expect(after.dev.QB).toBeGreaterThan(dev);
+    expect(after.dev.OL).toBeCloseTo(before.dev.OL, 6);
+  });
+
+  it('a staff hunts a position it lost a star at, unless a good commit or backup is coming', () => {
+    const s = copy();
+    startToPortal(s);
+    const board = buildBoard(s);
+    const team = 'georgia';
+    const sch = board.schools.get(team)!;
+    const view = staffChart(s, sch);
+    const qb = view.get('QB')![0];
+    s.departures!.gone = [...(s.departures!.gone ?? []).filter((d) => !(d.team === team && d.pos === 'QB')), { id: 'gone-qb', team, name: 'X', pos: 'QB', ovr: qb + 10, why: 'declare' }];
+    expect(hunting(s, team, view).has('QB')).toBe(true);
+    // A backup as good as the star he replaces: no hunt.
+    view.set('QB', [qb + 8, ...view.get('QB')!]);
+    expect(hunting(s, team, view).has('QB')).toBe(false);
+  });
+});
+

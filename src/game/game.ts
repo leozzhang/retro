@@ -76,14 +76,14 @@ import { galleryMoments } from '../render/momentGallery';
 import { engineGame, enginePart, isEngineSnap, type EngineTeamIn, type SnapWatch } from '../season/engineGame';
 import type { InjuryLevel, SeasonConfig } from '../season/types';
 import { advanceOffseason, migrateOffseason, simOffseason, startOffseason } from '../season/offseason';
-import { actOnLeaving, offer, pursue, releaseForPortal, setTarget, withdraw } from '../season/portal';
+import { actOnLeaving, entrant as portalEntrant, offer, offerBlock, pursue, releaseForPortal, setTarget, withdraw } from '../season/portal';
 import { fireAssistant, interview, offerChair, withdrawOffer } from '../season/carousel';
 import {
   CAROUSEL_ADVANCE, CAROUSEL_ROWS, CAROUSEL_TABS, carouselActionRect, carouselRowRect, carouselTabAt as carouselTabAt0, chairChipRect, drawCarousel, hiringRows,
   leagueRows, newCarouselView, openChairs, staffRows, type CarouselView,
 } from '../render/carouselScreen';
 import {
-  actionRect, ADVANCE_BTN, BOARD_ROWS, boardRows, chipRect, drawPortal, LEAVING_ROWS, leavingRows, newPortalView, PORTAL_TABS, portalTabAt as portalTabAt0, POS_CHIPS,
+  actionRect, ADVANCE_BTN, BOARD_ROWS, boardRows, chipRect, drawPortal, LEAVING_ROWS, leavingRows, newPortalView, PORTAL_TABS, portalClosed, portalTabAt as portalTabAt0, POS_CHIPS,
   rowRect, type PortalView,
 } from '../render/portalScreen';
 import {
@@ -2862,6 +2862,8 @@ export class Game {
       return;
     }
     if (input.hit('Space', 'Enter') || (pressed && inBox(ADVANCE_BTN, x, y))) {
+      const round = s.offseason?.round ?? 0;
+      const pending = (s.portal?.mine ?? []).filter((id) => !portalEntrant(s.portal!, id)?.out);
       const next = advanceOffseason(s);
       if (next !== s) {
         this.season = next;
@@ -2874,11 +2876,18 @@ export class Game {
         if (!this.stageWrap()) this.toOffseason();
         return;
       }
-      this.portalView = { ...newPortalView(s), tab: PORTAL_TABS[v.tab] === 'LEAVING' ? 0 : v.tab, chip: v.chip };
+      const closed = portalClosed(s);
+      this.portalView = { ...newPortalView(s), tab: closed ? PORTAL_TABS.indexOf('MY TARGETS') : PORTAL_TABS[v.tab] === 'LEAVING' ? 0 : v.tab, chip: v.chip };
+      if (round >= 1) this.portalView.note = this.portalRoundNote(s, round, pending, closed);
       this.stageWrap();
       return;
     }
     const which = PORTAL_TABS[v.tab];
+    if (which === 'MY TARGETS') {
+      const step = (input.hit('KeyS', 'ArrowDown') ? 1 : 0) - (input.hit('KeyW', 'ArrowUp') ? 1 : 0) + Math.sign(input.mouse.wheel);
+      v.top = Math.max(0, Math.min(Math.max(0, (s.portal?.mine?.length ?? 0) - 24), v.top + step));
+      return;
+    }
     if (which === 'MY ROOM') {
       // X: release the lowest HS commit still to sign, for a transfer's spot.
       const rel = releasable(s);
@@ -2917,6 +2926,23 @@ export class Game {
     this.save();
   }
 
+  /** What a round did to the user's targets: who signed with him, and who went where. */
+  private portalRoundNote(s: SeasonState, round: number, pending: string[], closed: boolean): string {
+    const u = s.config.userTeamId;
+    const p = s.portal!;
+    let won = 0;
+    const lost: string[] = [];
+    for (const id of pending) {
+      const e = portalEntrant(p, id);
+      if (e?.out !== 'commit') continue;
+      if (p.commits[id] === u) won++;
+      else lost.push(teamById(p.commits[id]).abbr);
+    }
+    const head = closed ? 'PORTAL CLOSED' : `ROUND ${round}`;
+    if (!won && !lost.length) return `${head}: NONE OF YOUR TARGETS DECIDED${closed ? '' : ' YET'}`;
+    return `${head}: ${won} SIGNED WITH YOU${lost.length ? `, ${lost.length} LOST (${[...new Set(lost)].slice(0, 3).join(' ')})` : ''}`;
+  }
+
   private boardAction(s: SeasonState, id: string, act: number): string {
     const u = s.config.userTeamId;
     const p = s.portal!;
@@ -2927,14 +2953,14 @@ export class Game {
           withdraw(s, u, id);
           return 'OFFER WITHDRAWN';
         }
-        return offer(s, u, id) ? 'OFFER MADE' : 'NO SPOT TO OFFER: AT THE CAP, OR SPOTS ARE NEEDED AT OTHER POSITIONS';
+        return offer(s, u, id) ? 'OFFER MADE' : `CAN'T OFFER: ${offerBlock(s, u, id) ?? 'NOT NOW'}`;
       case 1: {
         const next = p.promises[key] === undefined ? 'snaps' : p.promises[key] === 'snaps' ? 'start' : undefined;
         if (!next) {
           delete p.promises[key];
           return 'PROMISE WITHDRAWN (THE OFFER STANDS)';
         }
-        return offer(s, u, id, next) ? `OFFER WITH A PROMISE OF ${next === 'start' ? 'A STARTING SHOT' : 'MORE SNAPS'}` : 'NO SPOT TO OFFER';
+        return offer(s, u, id, next) ? `OFFER WITH A PROMISE OF ${next === 'start' ? 'A STARTING SHOT' : 'MORE SNAPS'}` : `CAN'T OFFER: ${offerBlock(s, u, id) ?? 'NOT NOW'}`;
       }
       case 2:
         return pursue(s, u, id, 'call') ? 'YOU CALLED HIM' : 'NO CALLS LEFT THIS ROUND, OR ALREADY CALLED';

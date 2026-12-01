@@ -7,10 +7,9 @@ import { teamById } from '../data/teams';
 import { VIEW_W } from '../engine/constants';
 import { hashString } from '../engine/math';
 import { groupOf } from '../season/emphasis';
-import { LAST_ROUND } from '../season/offseason';
 import {
-  buildBoard, entrant, leaning, MIN_COUNT, MOTIVE_LABEL, offerCap, openSpots, PORTAL, REASON_LABEL, rosterRoom, STANDING_LABEL, standing,
-  suitors, topMotives, type Board, type Standing,
+  buildBoard, entrant, LAST_ROUND, leaning, MIN_COUNT, MOTIVE_LABEL, offerBlock, offerCap, openSpots, PORTAL, race, type Race, REASON_LABEL, rosterRoom,
+  STANDING_LABEL, standing, suitors, topMotives, type Board, type Standing,
 } from '../season/portal';
 import { SCOUT_TIERS } from '../season/scouting';
 import { commitsOf, releasable } from '../season/recruiting';
@@ -27,7 +26,7 @@ import { text } from './text';
  * considering the portal before it opens.
  */
 
-export const PORTAL_TABS = ['BOARD', 'MY ROOM', 'LEAVING'] as const;
+export const PORTAL_TABS = ['BOARD', 'MY ROOM', 'LEAVING', 'MY TARGETS'] as const;
 export const POS_CHIPS: ('ALL' | Position)[] = ['ALL', ...POSITIONS];
 
 export interface PortalView {
@@ -42,7 +41,11 @@ export interface PortalView {
   note: string;
 }
 
-export const newPortalView = (s: SeasonState): PortalView => ({ tab: s.offseason?.round ? 0 : 2, chip: 0, sel: 0, top: 0, mx: 0, my: 0, note: '' });
+/** The portal is closed: its results show before signing day. */
+export const portalClosed = (s: SeasonState) => (s.offseason?.round ?? 0) > LAST_ROUND;
+
+/** Opens on LEAVING before the portal opens, the BOARD while it runs, and MY TARGETS once it closes. */
+export const newPortalView = (s: SeasonState): PortalView => ({ tab: portalClosed(s) ? 3 : s.offseason?.round ? 0 : 2, chip: 0, sel: 0, top: 0, mx: 0, my: 0, note: '' });
 
 const DIM = '#5d6b80';
 const SOFT = '#8fa0b8';
@@ -117,7 +120,7 @@ function scouted(a: Athlete, staff: Staff): { pot: string; dev: string; wants: s
 
 function roundLabel(s: SeasonState): string {
   const r = s.offseason?.round ?? 0;
-  return r === 0 ? 'BEFORE IT OPENS' : `ROUND ${r} OF ${LAST_ROUND}`;
+  return r === 0 ? 'BEFORE IT OPENS' : r > LAST_ROUND ? 'PORTAL CLOSED' : `ROUND ${r} OF ${LAST_ROUND}`;
 }
 
 function statusOf(s: SeasonState, e: PortalEntrant): { t: string; c: string } {
@@ -136,6 +139,10 @@ export function budgetText(s: SeasonState, board: Board): string {
   const u = s.config.userTeamId;
   const p = s.portal!;
   if ((s.offseason?.round ?? 0) === 0) return `MEETINGS ${p.meets}/${PORTAL.meet.n}`;
+  if (portalClosed(s)) {
+    const n = Object.entries(p.commits).filter(([id, t]) => t === u && entrant(p, id)?.from !== u).length;
+    return `${n} TRANSFER${n === 1 ? '' : 'S'} SIGNED`;
+  }
   const sp = p.spent[u] ?? { calls: [], visits: [] };
   return `OFFERS ${p.offers[u]?.length ?? 0}/${offerCap(board, u)}  VISITS ${sp.visits.length}/${PORTAL.visits}  CALLS ${sp.calls.length}/${PORTAL.calls}`;
 }
@@ -150,10 +157,10 @@ export function drawPortal(g: CanvasRenderingContext2D, s: SeasonState, v: Porta
   g.fillRect(0, 0, VIEW_W, 30);
   text(g, `${s.year} OFFSEASON: TRANSFER PORTAL`, 10, 6, { size: 8 });
   text(g, `${roundLabel(s)}  ${s.config.delegate.portal ? 'STAFF RUNS IT' : budgetText(s, board)}`, 10, 18, { color: '#e6e6e6' });
-  const last = (s.offseason?.round ?? 0) >= LAST_ROUND;
+  const r = s.offseason?.round ?? 0;
   g.fillStyle = inBox(ADVANCE_BTN, v.mx, v.my) ? '#2a3a52' : '#1f2a3a';
   g.fillRect(ADVANCE_BTN.x, ADVANCE_BTN.y, ADVANCE_BTN.w, ADVANCE_BTN.h);
-  text(g, last ? 'CLOSE PORTAL' : 'ADVANCE', ADVANCE_BTN.x + ADVANCE_BTN.w / 2, ADVANCE_BTN.y + 3, { align: 'center', color: GOLD, shadow: false });
+  text(g, r > LAST_ROUND ? 'SIGNING DAY' : r === LAST_ROUND ? 'CLOSE PORTAL' : 'ADVANCE', ADVANCE_BTN.x + ADVANCE_BTN.w / 2, ADVANCE_BTN.y + 3, { align: 'center', color: GOLD, shadow: false });
 
   const tw = VIEW_W / PORTAL_TABS.length;
   PORTAL_TABS.forEach((t, i) => {
@@ -175,6 +182,9 @@ export function drawPortal(g: CanvasRenderingContext2D, s: SeasonState, v: Porta
       break;
     case 'LEAVING':
       drawLeaving(g, s, board, v);
+      break;
+    case 'MY TARGETS':
+      drawTargets(g, s, board, v);
       break;
   }
 }
@@ -265,7 +275,12 @@ function drawBoardCard(g: CanvasRenderingContext2D, s: SeasonState, board: Board
   if (!e.out) {
     const st = standing(s, board, e.id, u);
     const su = suitors(s, board, e.id).slice(0, 5).map((t) => (t === u ? 'YOU' : teamById(t).abbr));
-    text(g, `${STANDING_LABEL[st.tag]} (NO. ${st.rank})  SUITORS: ${su.join(' ') || 'NONE YET'}`, 10, CARD_Y + 40, { color: STANDING_COLOR[st.tag] });
+    text(g, `${STANDING_LABEL[st.tag]} (NO. ${st.rank} OF ALL)  SUITORS: ${su.join(' ') || 'NONE YET'}`, 10, CARD_Y + 40, { color: STANDING_COLOR[st.tag] });
+    const rc = race(s, board, e.id, u);
+    const line = raceText(rc, s.portal!.offers[u]?.includes(e.id) ? undefined : offerBlock(s, u, e.id));
+    text(g, `RACE: ${line.t}`, 10, CARD_Y + 64, { color: line.c });
+    if (line.why) text(g, line.why, 10, CARD_Y + 76, { color: RED });
+    else if (rc.wins) text(g, 'OTHER STAFFS STILL MOVE BEFORE THE ROUND ENDS', 10, CARD_Y + 76, { color: DIM });
     const pr = s.portal!.promises[`${u}:${e.id}`];
     const focus = s.portal!.focus.includes(e.id) ? 'FOCUS' : s.portal!.drop.includes(e.id) ? 'DROPPED' : '';
     const cl = s.teamState[e.from]?.progress?.[e.id]?.cl;
@@ -285,6 +300,66 @@ function drawBoardCard(g: CanvasRenderingContext2D, s: SeasonState, board: Board
     s.portal!.focus.includes(e.id) ? 'DROP' : s.portal!.drop.includes(e.id) ? 'CLEAR' : 'FOCUS',
   ];
   labels.forEach((l, i) => drawButton(g, actionRect(i), `${i + 1} ${l}`, v));
+}
+
+/**
+ * The race for him in a line: where you stand against the schools actually working on him, whether
+ * your offer wins as things stand, and what blocks it.
+ */
+export function raceText(rc: Race, canOffer?: string): { t: string; c: string; why?: string } {
+  if (rc.block) return { t: 'YOUR OFFER IS STUCK', c: RED, why: rc.block };
+  const gap = rc.rival ? rc.v - rc.rival.v : Infinity;
+  const vs = rc.rival ? `${teamById(rc.rival.team).abbr}${rc.rival.offered ? ' (OFFERED)' : ''}` : '';
+  const near = Math.abs(gap) < 0.1 ? 'CLOSE' : 'CLEAR';
+  const where = !rc.rival ? 'ONLY YOU ON HIM' : gap >= 0 ? `LEAD ${vs}, ${near}` : `BEHIND ${vs}, ${Math.abs(gap) < 0.1 ? 'CLOSE' : 'FAR'}`;
+  if (rc.wins) return { t: `${where}: SIGNS NOW`, c: GREEN };
+  if (rc.offered) return { t: `${where}: NOT READY`, c: gap >= 0 ? ACCENT : ORANGE };
+  if (canOffer) return { t: `${where}: CAN'T OFFER`, c: RED, why: canOffer };
+  return { t: `${where}: NO OFFER`, c: gap >= 0 ? ACCENT : ORANGE };
+}
+
+/** MY TARGETS: everyone you offered, called or visited, with the race while it runs and where he went. */
+function drawTargets(g: CanvasRenderingContext2D, s: SeasonState, board: Board, v: PortalView): void {
+  const u = s.config.userTeamId;
+  const p = s.portal!;
+  const ids = (p.mine ?? []).map((id) => entrant(p, id)).filter((e): e is PortalEntrant => !!e);
+  const signed = ids.filter((e) => e.out === 'commit' && p.commits[e.id] === u);
+  const lost = ids.filter((e) => e.out && !(e.out === 'commit' && p.commits[e.id] === u));
+  const open = ids.filter((e) => !e.out);
+  text(g, `${portalClosed(s) ? 'HOW YOUR PORTAL WENT' : 'YOUR TARGETS'}:  SIGNED ${signed.length}  LOST ${lost.length}${open.length ? `  STILL OPEN ${open.length}` : ''}`, 10, 52, { color: GOLD });
+  if (!ids.length) {
+    text(g, (s.offseason?.round ?? 0) ? 'YOU HAVEN\'T OFFERED, CALLED OR VISITED ANYONE' : 'THE PORTAL HASN\'T OPENED', VIEW_W / 2, 120, { align: 'center', color: SOFT });
+  }
+  const rows = [...signed, ...open, ...lost].sort((a, b) => rowOrder(s, a) - rowOrder(s, b) || b.ovr - a.ovr);
+  const cols = { name: 10, pos: 126, ovr: 158, from: 190, offer: 228, st: 290 };
+  ([['NAME', cols.name], ['POS', cols.pos], ['OVR', cols.ovr], ['FROM', cols.from], ['YOU', cols.offer], ['', cols.st]] as const).forEach(([h, x]) => text(g, h, x, 66, { color: DIM, shadow: false }));
+  rows.slice(v.top, v.top + 24).forEach((e, i) => {
+    const a = board.players.get(e.id)?.a;
+    if (!a) return;
+    const y = 78 + i * 10;
+    text(g, shortName(a, 13), cols.name, y, { color: a.real ? GOLD : '#ffffff', shadow: false });
+    text(g, e.pos, cols.pos, y, { color: SOFT, shadow: false });
+    text(g, String(e.ovr), cols.ovr, y, { color: ovrColor(e.ovr), shadow: false });
+    text(g, teamById(e.from).abbr, cols.from, y, { color: SOFT, shadow: false });
+    const offered = p.offers[u]?.includes(e.id) || (p.log ?? []).some(([, id]) => id === e.id);
+    text(g, offered ? 'OFFER' : 'TALKED', cols.offer, y, { color: offered ? ACCENT : DIM, shadow: false });
+    let st: { t: string; c: string };
+    if (e.out === 'commit') {
+      const to = p.commits[e.id];
+      const when = (p.log ?? []).find(([, id]) => id === e.id)?.[0];
+      st = to === u ? { t: `SIGNED WITH YOU${when ? ` (ROUND ${when})` : ''}`, c: GOLD } : { t: to === e.from ? `STAYED AT ${teamById(to).abbr}` : `SIGNED WITH ${teamById(to).school.toUpperCase()}`, c: RED };
+    } else if (e.out === 'return') st = { t: 'WENT BACK HOME', c: DIM };
+    else if (e.out === 'gone') st = { t: 'LEFT FBS', c: DIM };
+    else st = raceText(race(s, board, e.id, u), p.offers[u]?.includes(e.id) ? undefined : offerBlock(s, u, e.id));
+    text(g, st.t, cols.st, y, { color: st.c, shadow: false });
+  });
+  drawHint(g, v.note || (portalClosed(s) ? 'W/S: SCROLL  A/D: TAB  SPACE: ON TO SIGNING DAY  ESC: HUB' : 'W/S: SCROLL  A/D: TAB  SPACE: ADVANCE  ESC: HUB'));
+}
+
+function rowOrder(s: SeasonState, e: PortalEntrant): number {
+  const u = s.config.userTeamId;
+  if (e.out === 'commit' && s.portal!.commits[e.id] === u) return 0;
+  return e.out ? 2 : 1;
 }
 
 function drawButton(g: CanvasRenderingContext2D, r: { x: number; y: number; w: number; h: number }, label: string, v: PortalView): void {

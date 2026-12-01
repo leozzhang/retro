@@ -102,8 +102,8 @@ Season Y recruits the class of Y+1. Every school runs the same code. The user's 
   On top come a dream school's pull and the program's pipeline in his state. His **market** is the schools whose boards reach him (`buildMarkets`).
 - **The CPU staffs** (and a delegated user):
   - **Needs:** seniors and `attrition` (1, early entrants) out, less the **portal hold**, by position against the usual mix.
-    - The hold is `portalHold` (4) spots the class leaves for transfers.
-    - The user sets his own on the CLASS tab with `[`/`]` (0 to `holdMax`, 10) until the portal opens (`RecruitingState.hold`). A delegated staff uses it too.
+    - The hold is `portalHold` (5) spots the class leaves for transfers. The portal also lets a school replace all of its own portal losses (`PORTAL.signShare`, PORTAL.md).
+    - The user sets his own on the CLASS tab with `[`/`]` (0 to `holdMax`, 15) until the portal opens (`RecruitingState.hold`). A delegated staff uses it too.
     - Portal losses aren't planned for: signing day, after the portal, fills them.
   - **Once departures have run,** the class is the room under the cap: the roster (with the early signees and transfers on it) and the commits still to come, with no over-commits.
   - **Board:** `board.mult` targets a spot, from prospects who rank the school in their top 12 among the schools that would take them; a board still short reaches to the top 24. Each staff ranks by its own read (`estimate`): a weak scout's lasting bias plus noise that shrinks with effort. A program with less brand than its tier reaches lower (`reach`).

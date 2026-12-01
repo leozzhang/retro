@@ -71,8 +71,8 @@ import { baseRoster, headCoachFor, seasonRng, squadFor, staffFor } from './world
  */
 export const RECRUITING = {
   attrition: 1,
-  portalHold: 4,
-  holdMax: 10,
+  portalHold: 5,
+  holdMax: 15,
   release: { interest: 0.3, pipe: 0.1 },
   classMin: 8,
   classMax: 28,

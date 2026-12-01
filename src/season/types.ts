@@ -794,6 +794,10 @@ export interface PortalState {
   /** The user's coaches' focus and dropped targets. */
   focus: string[];
   drop: string[];
+  /** Every entrant the user offered, called or visited, so the results show what became of each. */
+  mine?: string[];
+  /** The user's offers decided in each round: `[round, id, school]` (school '' for home or out of FBS). */
+  log?: [number, string, string][];
 }
 
 export interface SeasonState {

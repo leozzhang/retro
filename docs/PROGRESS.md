@@ -1,6 +1,14 @@
 # Progress
 
-_Last updated: 2026-11-27_
+_Last updated: 2026-12-01_
+
+## Transfer portal: results you can see, bigger classes, staffs that hunt (2026-12-01)
+- **Results:** three head-coach rounds, then a closed round (round 4) that opens MY TARGETS as HOW YOUR PORTAL WENT before signing day: every player you offered, called or visited, and where he went. Each advance's hint says what the round did to your targets. Before, the last round's signings were never shown.
+- **Why users landed nobody:** room, not odds. Open spots were the hold (4) plus half your losses, and position minimums were checked against those few spots, so offers you'd made got silently blocked at decide time. Minimums now check against roster room; a refused offer says why (`offerBlock`); the card's RACE line (`race`) shows you against the schools actually on him and SIGNS NOW.
+- **Bigger classes:** `signShare` 1 (replace all your portal losses), hold 5 (max 15), 3 more offers over the cap, 8 calls and 4 visits a round, the position coaches work two-deep candidates, CPU staffs take two-deep and short-position depth with a top-10 cut. A bigger fixed hold (7) was tried first and pushed T5 HS signees to +5.2 over their level; replacing losses doesn't.
+- **Position rooms:** DEV now includes an NFL pipeline by position group (`PORTAL.nfl`). CPU staffs see their HS commits on their chart (`staffChart`) and hunt a position where they lost a star nobody close replaces (`hunting`), and don't when a good backup or commit is coming.
+- **Season report:** sign rate 37% → 58%, home 48% → 31%, about 5.6 transfers a team-offseason over 5 (about 7 the first). Starter drift and HS levels move a few tenths at T4–T5. Table in docs/PORTAL.md.
+- **Next:** entrants still sit at 9.6 a team, so transfers average just under 6 over 5 seasons; nudging `entry.base` is the lever, watching T5 drift.
 
 ## PLAY DEFENSE in the dynasty, and a scrollable settings page (2026-11-27)
 - **Dynasty games:** the CPU drives already ran through the shared path, with `SeasonConfig.liveDefense`. Checked end to end in the browser (two dynasty games through `advanceWeek`: FULL + BIG PLAYS, then EVERY SNAP + EVERY SNAP): key plays in order, box score and drive logs agree, each snap logged once, the week and the game page written, settings saved across a reload. docs/USERDEF.md, "In the dynasty".

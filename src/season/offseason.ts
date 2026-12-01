@@ -6,7 +6,7 @@ import { nextSeason } from './season';
 import { carouselRound, openCarousel } from './carousel';
 import { openDepartures, runDepartures } from './departures';
 import { joinRosters, openSigning, recruitsReact, runSigningDay } from './recruiting';
-import { autoPortal, closePortal, coachesWork, decide, judgePromises, leavingList, listCuts, newPortal, overCap, refillFreshmen, rollEntries } from './portal';
+import { autoPortal, closePortal, coachesWork, decide, judgePromises, LAST_ROUND, leavingList, listCuts, newPortal, overCap, refillFreshmen, rollEntries } from './portal';
 import type { NewsItem, OffseasonStage, SeasonState } from './types';
 import { stageMoments, userCards } from './offseasonMoments';
 
@@ -21,8 +21,8 @@ import { stageMoments, userCards } from './offseasonMoments';
  */
 export const OFFSEASON_STAGES: OffseasonStage[] = ['carousel', 'departures', 'portal', 'signing'];
 
-/** The portal's last round: advancing it closes the portal. */
-export const LAST_ROUND = 2;
+/** The portal's last round: advancing it closes the portal (season/portal.ts). */
+export { LAST_ROUND };
 
 /** Into the offseason: last season's promises are judged, then the coaching carousel opens. */
 export function startOffseason(state: SeasonState): void {
@@ -50,9 +50,9 @@ function openPortal(state: SeasonState): void {
  * Advance the offseason one step. In the carousel, a hiring round; after its last, recruits react to
  * the coaching changes and departures open on the declare watch. Departures: round 0 runs the stage,
  * round 1 (who left) opens the portal.
- * In the portal, round 0: entries roll and the position coaches work the board. Rounds 1 and 2: the CPU
- * staffs (and a delegated user) pursue, the coaches keep working, and players decide. After the last
- * round the portal closes and signing day opens. Signing: round 0 runs national signing day; round 1
+ * In the portal, round 0: entries roll and the position coaches work the board. Rounds 1 to `LAST_ROUND`:
+ * the CPU staffs (and a delegated user) pursue, the coaches keep working, and players decide. The last
+ * round's advance closes the portal; its results show as one more round, whose advance opens signing day. Signing: round 0 runs national signing day; round 1
  * (the class) fills the rosters and the next season starts: that state is returned.
  */
 export function advanceOffseason(state: SeasonState): SeasonState {
@@ -103,17 +103,20 @@ export function advanceOffseason(state: SeasonState): SeasonState {
     os.round = 1;
     return state;
   }
-  const cuts = listCuts(state);
-  for (const t of TEAMS) if (t.id !== user || state.config.delegate.portal) autoPortal(state, t.id, cuts);
-  if (os.round < LAST_ROUND) coachesWork(state, os.round + 1);
-  decide(state, os.round);
-  state.portal.spent = {};
-  if (os.round < LAST_ROUND) {
+  if (os.round <= LAST_ROUND) {
+    const cuts = listCuts(state);
+    for (const t of TEAMS) if (t.id !== user || state.config.delegate.portal) autoPortal(state, t.id, cuts);
+    if (os.round < LAST_ROUND) coachesWork(state, os.round + 1);
+    decide(state, os.round);
+    state.portal.spent = {};
+    // After the last round the portal closes and its results show (round LAST_ROUND + 1) before signing day.
+    if (os.round === LAST_ROUND) {
+      closePortal(state);
+      syncAlumni(state);
+    }
     os.round++;
     return state;
   }
-  closePortal(state);
-  syncAlumni(state);
   // An old save that signed its class before the portal (the old order) goes straight on.
   if (state.recruiting?.gone) return toNextSeason(state);
   os.stage = 'signing';

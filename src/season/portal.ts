@@ -39,7 +39,12 @@ import { baseRoster, seasonRng, squadFor, staffFor } from './world';
  * - `signShare`: the share of the players a school lost to the portal it can replace from it, on top of
  *   the spots its class held back (`portalHold`, season/recruiting.ts). National signing day, after the
  *   portal, fills the rest (docs/PORTAL.md).
- * - `dev`: the position coach's teach and the program's development record.
+ * - `dev`: the position coach's teach, the program's development record, and its NFL pipeline at his
+ *   position group (`nfl`: picks in the last `drafts` drafts, this offseason's included, weighted by round
+ *   `first`/`day2`/`late`, `perPick` a weighted pick a draft).
+ * - `hunt`: a CPU staff that lost a starter at least `gap` better than its best left at the position
+ *   (HS commits still to join counted at the services' read) hunts it: its would-be starters come first,
+ *   reach deeper on their lists, and take `offers` more there.
  * - `entry`: the logistic on entering. `k` per point of market over stay; `morale`, `loyal` (the team
  *   trait), `again` (already transferred), `broken` (a broken promise), and class.
  * - `considering`/`leaningOut`: entry odds for the user's leaving list and its LEANING OUT tag.
@@ -48,20 +53,24 @@ import { baseRoster, seasonRng, squadFor, staffFor } from './world';
  *   share of games he must start for it to be kept.
  * - `coach`, `call`, `visit`: interest per action (scaled by the school's appeal; the coach's by his
  *   `recruit` too). `coachTargets` per position coach a round; `calls`/`visits` per head coach a round.
- * - `threshold`: the score a player needs to sign in rounds 1 and 2, raised by `thrOvr` per 5 overall
- *   over 75 and `thrOffers` per extra offer; `floor` in the last round.
+ * - `threshold`: the score a player needs to sign in the rounds before the last, raised by `thrOvr` per 5
+ *   overall over 75 and `thrOffers` per extra offer; `floor` in the last round (`LAST_ROUND`).
+ * - `depthCut`: a depth signing (not a would-be starter) needs the school in his top this-many, where a
+ *   starter needs his top six.
  */
 export const PORTAL = {
   rosterMax: 85,
   origin: { win: 0.5, dev: 0.15 },
   lossAversion: 2,
-  signShare: 0.5,
+  signShare: 1,
   ptScale: 2.5,
   crackPt: 0.5,
   marketPct: 0.85,
   marketMin: 3,
   win: { season: 0.45, recent: 0.3, brand: 0.25, titleBrand: 0.05, history: 2 },
-  dev: { teach: 0.6, record: 0.4 },
+  dev: { teach: 0.45, record: 0.3, nfl: 0.25 },
+  nfl: { drafts: 3, first: 2, day2: 1, late: 0.5, perPick: 0.5 },
+  hunt: { gap: 5, offers: 1 },
   home: { state: 1, region: 0.6, away: 0.2 },
   roomW: 0.05,
   securityW: 0.05,
@@ -72,23 +81,33 @@ export const PORTAL = {
   promise: { start: 2.5, snaps: 1.5, pt: { start: 0.9, snaps: 0.65 }, kept: 0.15, broken: 0.4, startShare: 0.6, snapsShare: 0.2 },
   freshStart: 0.15,
   returnHit: 0.25,
-  coachTargets: 3,
+  coachTargets: 4,
   coach: 0.12,
   call: 0.05,
   visit: 0.15,
-  calls: 6,
-  visits: 3,
-  overOffer: 2,
+  calls: 8,
+  visits: 4,
+  overOffer: 3,
   focus: 2,
   familiar: 0.05,
-  threshold: [0.8, 0.65],
+  threshold: [0.75, 0.6],
   thrOvr: 0.05,
   thrOffers: 0.04,
   floor: 0.25,
+  depthCut: 10,
   /** CPU staffs: at-risk starters they meet, and offers per position beyond the first. */
   cpuMeets: 4,
   posOffers: 2,
 };
+
+/** The head coaches' rounds: advancing the last one closes the portal (its results show as round `LAST_ROUND + 1`). */
+export const LAST_ROUND = 3;
+
+/** The score he needs to sign this round: high early (he waits for more), the floor in the last. */
+export function signBar(round: number, ovr: number, offers: number): number {
+  if (round >= LAST_ROUND) return PORTAL.floor;
+  return PORTAL.threshold[round - 1] + (PORTAL.thrOvr * (ovr - 75)) / 5 + PORTAL.thrOffers * Math.max(0, offers - 1);
+}
 
 /** The fewest players a roster keeps at each position, so every slot stays playable. */
 export const MIN_COUNT: Record<Position, number> = {
@@ -152,6 +171,8 @@ export interface School {
   home: string;
   win: number;
   dev: Record<Group, number>;
+  /** The NFL pipeline at each position group, 0..1 (part of `dev`, shown on the board's card). */
+  nfl: Record<Group, number>;
   /** The room's mood and the coach's security, as small terms. */
   room: number;
   extra: number;
@@ -236,6 +257,16 @@ export function buildBoard(state: SeasonState): Board {
     return { id: t.id, v: (now + past.reduce((a, b) => a + b, 0)) / (1 + past.length) };
   }).sort((a, b) => a.v - b.v);
   const devPct = new Map(rec.map((r, i) => [r.id, i / Math.max(1, rec.length - 1)]));
+  // NFL pipeline: picks by school and position group, a first-rounder worth more.
+  const N = PORTAL.nfl;
+  const drafts = state.history.filter((h) => h.draft).slice(-N.drafts);
+  const picks = new Map<string, number>();
+  for (const h of drafts) {
+    for (const p of h.draft!) {
+      const k = `${p.team}:${groupOf(p.pos)}`;
+      picks.set(k, (picks.get(k) ?? 0) + (p.round === 1 ? N.first : p.round <= 3 ? N.day2 : N.late));
+    }
+  }
   const schools = new Map<string, School>();
   const players: Board['players'] = new Map();
   const user = state.config.userTeamId;
@@ -260,10 +291,14 @@ export function buildBoard(state: SeasonState): Board {
     }
     for (const c of chart.values()) c.sort((x, y) => y - x);
     const dev = {} as Record<Group, number>;
-    for (const g of GROUPS) dev[g] = PORTAL.dev.teach * clamp(((staff[g].r.teach ?? 50) - 30) / 65, 0, 1) + PORTAL.dev.record * (devPct.get(t.id) ?? 0.5);
+    const nfl = {} as Record<Group, number>;
+    for (const g of GROUPS) {
+      nfl[g] = drafts.length ? clamp(((picks.get(`${t.id}:${g}`) ?? 0) * N.perPick) / drafts.length, 0, 1) : 0;
+      dev[g] = PORTAL.dev.teach * clamp(((staff[g].r.teach ?? 50) - 30) / 65, 0, 1) + PORTAL.dev.record * (devPct.get(t.id) ?? 0.5) + PORTAL.dev.nfl * nfl[g];
+    }
     const security = t.id === user && state.config.coachCareer && state.coach ? (state.coach.security - 50) / 50 : 0;
     schools.set(t.id, {
-      id: t.id, home: TEAM_STATE[t.id] ?? 'TX', win: winFactor(state, t.id, wp.get(t.id) ?? 0.5), dev,
+      id: t.id, home: TEAM_STATE[t.id] ?? 'TX', win: winFactor(state, t.id, wp.get(t.id) ?? 0.5), dev, nfl,
       room: PORTAL.roomW * (mood / Math.max(1, sq.athletes.length)), extra: PORTAL.securityW * security,
       chart, count, size, left: left.get(t.id) ?? 0, gone: state.departures?.left?.[t.id] ?? 0, signed: signed.get(t.id) ?? 0,
       held: heldSpots(state, t.id), hold: portalHold(state, t.id),
@@ -529,11 +564,22 @@ function needAfter(board: Board, team: string, pos: Position): number {
   return need;
 }
 
-/** Whether he'd fit: a spot left after him for every position still under its minimum. */
-export function canSign(board: Board, team: string, pos: Position): boolean {
-  const open = openSpots(board, team);
-  return open >= 1 && needAfter(board, team, pos) <= Math.min(open, rosterRoom(board, team)) - 1;
+/**
+ * Why he wouldn't fit, or undefined when he would: a transfer spot open, and roster room left after him
+ * for every position still under its minimum (signing day fills those from the room, not from the
+ * transfer spots).
+ */
+export function signBlock(board: Board, team: string, pos: Position): string | undefined {
+  if (openSpots(board, team) < 1) return 'NO TRANSFER SPOTS LEFT';
+  if (needAfter(board, team, pos) > rosterRoom(board, team) - 1) {
+    const s = board.schools.get(team)!;
+    const short = POSITIONS.filter((p) => p !== pos && (s.count.get(p) ?? 0) < MIN_COUNT[p]);
+    return `ROOM NEEDED AT ${short.slice(0, 3).join(' ')}`;
+  }
+  return undefined;
 }
+
+export const canSign = (board: Board, team: string, pos: Position): boolean => !signBlock(board, team, pos);
 
 /** The cap on a school's open offers: its open spots plus a small over-offer margin. */
 export function offerCap(board: Board, team: string): number {
@@ -572,10 +618,16 @@ export function rankings(state: SeasonState, board: Board, id: string): { team: 
   return TEAMS.map((t) => ({ team: t.id, v: score(state, board, id, t.id) })).sort((a, b) => b.v - a.v);
 }
 
-/** Each entrant's sixth-best score: a school at or above it is on his list. For the CPU staffs, once a round. */
-export function listCuts(state: SeasonState): Map<string, number> {
+/**
+ * Each entrant's sixth-best score (a school at or above it is on his list, enough for a would-be starter)
+ * and his `depthCut`-th (enough for a depth signing). For the CPU staffs, once a round.
+ */
+export function listCuts(state: SeasonState): Map<string, { list: number; depth: number }> {
   const board = buildBoard(state);
-  return new Map(pendingEntrants(state.portal!).map((e) => [e.id, rankings(state, board, e.id)[5].v]));
+  return new Map(pendingEntrants(state.portal!).map((e) => {
+    const r = rankings(state, board, e.id);
+    return [e.id, { list: r[5].v, depth: r[PORTAL.depthCut - 1].v }];
+  }));
 }
 
 /** Where a school stands with him: top 3, top 6, top 20, or not at all. */
@@ -594,6 +646,36 @@ export function suitors(state: SeasonState, board: Board, id: string): string[] 
   return [...s].map((t) => ({ t, v: score(state, board, id, t) })).sort((a, b) => b.v - a.v).map((x) => x.t);
 }
 
+export interface Race {
+  /** His score for the school, and the best other school working on him (an offer counts first). */
+  v: number;
+  rival?: { team: string; v: number; offered: boolean };
+  offered: boolean;
+  /** The school's offer, if it stands, would win him at this round's end as things stand (before anyone else moves). */
+  wins: boolean;
+  /** Why the school's offer can't go through right now. */
+  block?: string;
+}
+
+/**
+ * Where a school sits in the race for him: against the schools actually working on him, not all 138.
+ * `wins` reads the same bar `decide` uses; CPU staffs still move before the round ends.
+ */
+export function race(state: SeasonState, board: Board, id: string, team: string): Race {
+  const portal = state.portal!;
+  const e = entrant(portal, id)!;
+  const v = score(state, board, id, team);
+  const offeredBy = new Set(Object.entries(portal.offers).filter(([, ids]) => ids.includes(id)).map(([t]) => t));
+  const others = suitors(state, board, id).filter((t) => t !== team).map((t) => ({ team: t, v: score(state, board, id, t), offered: offeredBy.has(t) }));
+  const rival = others.sort((a, b) => b.v - a.v)[0];
+  const offered = offeredBy.has(team);
+  const block = offered ? signBlock(board, team, e.pos) : undefined;
+  const round = Math.max(1, state.offseason?.round ?? 1);
+  const bestOther = Math.max(-Infinity, ...others.filter((o) => o.offered).map((o) => o.v));
+  const wins = offered && !block && v > bestOther && v >= signBar(round, e.ovr, offeredBy.size);
+  return { v, rival, offered, wins, block };
+}
+
 const addInterest = (portal: PortalState, id: string, team: string, x: number) => {
   const m = (portal.interest[id] ??= {});
   m[team] = Math.round(((m[team] ?? 0) + x) * 1000) / 1000;
@@ -607,17 +689,32 @@ export function offer(state: SeasonState, team: string, id: string, promise?: Co
   const round = state.offseason?.round ?? 0;
   const e = portal && entrant(portal, id);
   if (!portal || !e || e.out || round < 1) return false;
-  const board = buildBoard(state);
   const mine = (portal.offers[team] ??= []);
   if (mine.includes(id)) {
     if (promise) portal.promises[`${team}:${id}`] = promise;
     return true;
   }
-  if (mine.length >= offerCap(board, team) || !canSign(board, team, e.pos)) return false;
+  if (offerBlock(state, team, id)) return false;
   mine.push(id);
   if (promise) portal.promises[`${team}:${id}`] = promise;
+  if (team === state.config.userTeamId) track(portal, id);
   return true;
 }
+
+/** Why a school can't offer him now, or undefined. */
+export function offerBlock(state: SeasonState, team: string, id: string): string | undefined {
+  const portal = state.portal!;
+  const e = entrant(portal, id);
+  if (!e || e.out) return 'HE HAS DECIDED';
+  const board = buildBoard(state);
+  if ((portal.offers[team]?.length ?? 0) >= offerCap(board, team)) return `AT THE OFFER CAP (${offerCap(board, team)})`;
+  return signBlock(board, team, e.pos);
+}
+
+const track = (portal: PortalState, id: string) => {
+  const m = (portal.mine ??= []);
+  if (!m.includes(id)) m.push(id);
+};
 
 export function withdraw(state: SeasonState, team: string, id: string): void {
   const portal = state.portal;
@@ -636,6 +733,7 @@ export function pursue(state: SeasonState, team: string, id: string, kind: 'call
   const list = kind === 'call' ? sp.calls : sp.visits;
   if (list.includes(id) || list.length >= (kind === 'call' ? PORTAL.calls : PORTAL.visits)) return false;
   list.push(id);
+  if (team === state.config.userTeamId) track(portal, id);
   const board = buildBoard(state);
   const pl = board.players.get(id)!;
   const ap = appeal(board.schools.get(team)!, pl.a, pl.ovr, { familiar: e.from === team, ref: board.schools.get(e.from)!.win });
@@ -677,7 +775,7 @@ export function coachesWork(state: SeasonState, round: number): Map<string, stri
       const rec = clamp(((staff[g].r.recruit ?? 50) - 30) / 65, 0, 1);
       const rng = seasonRng(state, 'portal', 'coach', round, t.id, g);
       const cands = pending
-        .filter((e) => groupOf(e.pos) === g && e.ovr > barAt(s, e.pos) - 1 && !(t.id === user && portal.drop.includes(e.id)))
+        .filter((e) => groupOf(e.pos) === g && e.ovr > barAt(s, e.pos, 2) - 1 && !(t.id === user && portal.drop.includes(e.id)))
         .map((e) => {
           const pl = board.players.get(e.id)!;
           return { e, ap: appeal(s, pl.a, pl.ovr, { familiar: e.from === t.id, ref: board.schools.get(e.from)!.win }), focus: t.id === user && portal.focus.includes(e.id) };
@@ -699,7 +797,7 @@ export function coachesWork(state: SeasonState, round: number): Map<string, stri
  * have him on their list, best first, up to the cap and a few per position; then visits to the best
  * he's offered and calls to the next.
  */
-export function autoPortal(state: SeasonState, team: string, cuts: Map<string, number>): void {
+export function autoPortal(state: SeasonState, team: string, cuts: Map<string, { list: number; depth: number }>): void {
   const portal = state.portal!;
   const board = buildBoard(state);
   const s = board.schools.get(team)!;
@@ -709,23 +807,76 @@ export function autoPortal(state: SeasonState, team: string, cuts: Map<string, n
     const e = entrant(portal, id)!;
     byPos.set(e.pos, (byPos.get(e.pos) ?? 0) + 1);
   }
-  // Starters first; with spots to fill, players who'd make the two-deep too.
+  // The staff's own chart: its roster plus the HS commits still to join, at the services' read. A good
+  // backup or a top recruit coming in keeps it out of the portal at his position.
+  const view = staffChart(state, s);
+  const bar = (pos: Position, deep = 1) => view.get(pos)?.[STARTERS[pos] * deep - 1] ?? -Infinity;
+  const hunt = hunting(state, team, view);
+  // A position it must refill first (a star left and nobody close is coming): starters there, deeper on
+  // their lists. Then starters (he has the school in his top six); then, deeper on his list, players who'd
+  // make the two-deep, and at a position short of its usual count, anyone who'd make the three-deep.
+  const tier = (e: PortalEntrant): number => {
+    if (e.ovr > bar(e.pos) - 1) return hunt.has(e.pos) ? 3 : 2;
+    if (e.ovr > bar(e.pos, 2)) return 1;
+    return (s.count.get(e.pos) ?? 0) < USUAL.get(e.pos)! && e.ovr > bar(e.pos, 3) ? 0 : -1;
+  };
   const cands = pendingEntrants(portal)
-    .filter((e) => !offered.includes(e.id) && e.ovr > barAt(s, e.pos, 2))
-    .map((e) => ({ e, v: score(state, board, e.id, team), starts: e.ovr > barAt(s, e.pos) - 1 }))
-    .filter((c) => c.v >= (cuts.get(c.e.id) ?? Infinity))
-    .sort((x, y) => Number(y.starts) - Number(x.starts) || y.e.ovr - x.e.ovr || y.v - x.v);
+    .filter((e) => !offered.includes(e.id))
+    .map((e) => ({ e, v: score(state, board, e.id, team), t: tier(e) }))
+    .filter((c) => {
+      const cut = cuts.get(c.e.id);
+      return c.t >= 0 && !!cut && c.v >= (c.t === 2 ? cut.list : cut.depth);
+    })
+    .sort((x, y) => y.t - x.t || y.e.ovr - x.e.ovr || y.v - x.v);
   for (const { e } of cands) {
     if (offered.length >= offerCap(board, team)) break;
     const n = byPos.get(e.pos) ?? 0;
-    if (n >= PORTAL.posOffers + (STARTERS[e.pos] >= 3 ? 1 : 0)) continue;
+    if (n >= PORTAL.posOffers + (STARTERS[e.pos] >= 3 ? 1 : 0) + (hunt.has(e.pos) ? PORTAL.hunt.offers : 0)) continue;
     if (!canSign(board, team, e.pos)) continue;
     offered.push(e.id);
     byPos.set(e.pos, n + 1);
   }
-  const best = [...offered].sort((x, y) => (entrant(portal, y)?.ovr ?? 0) - (entrant(portal, x)?.ovr ?? 0));
+  // Visits go to the hunted positions first, then the best.
+  const rank = (id: string) => {
+    const e = entrant(portal, id);
+    return (e ? e.ovr : 0) + (e && hunt.has(e.pos) ? 100 : 0);
+  };
+  const best = [...offered].sort((x, y) => rank(y) - rank(x));
   for (const id of best.slice(0, PORTAL.visits)) pursue(state, team, id, 'visit');
   for (const id of best.slice(PORTAL.visits, PORTAL.visits + PORTAL.calls)) pursue(state, team, id, 'call');
+}
+
+/** A school's chart as its staff sees it: the roster (less its entrants) and its HS commits still to join, at their `pub`. */
+export function staffChart(state: SeasonState, s: School): Map<Position, number[]> {
+  const view = new Map<Position, number[]>([...s.chart].map(([p, c]) => [p, [...c]]));
+  const rs = state.recruiting;
+  if (!rs || rs.gone) return view;
+  const joined = new Set((state.teamState[s.id]?.roster?.in ?? []).map((x) => x.id));
+  for (const [id, t] of Object.entries(rs.commits)) {
+    if (t !== s.id || joined.has(id)) continue;
+    const p = prospect(id);
+    if (!p) continue;
+    const c = view.get(p.pos) ?? [];
+    c.push(p.pub);
+    view.set(p.pos, c);
+  }
+  for (const c of view.values()) c.sort((x, y) => y - x);
+  return view;
+}
+
+/**
+ * Positions a staff must refill: it lost a player this offseason (graduated, declared or to the portal)
+ * at least `hunt.gap` better than the starting bar it has left there, counting its commits.
+ */
+export function hunting(state: SeasonState, team: string, view: Map<Position, number[]>): Set<Position> {
+  const lost = new Map<Position, number>();
+  for (const d of state.departures?.gone ?? []) if (d.team === team) lost.set(d.pos, Math.max(lost.get(d.pos) ?? 0, d.ovr));
+  for (const e of state.portal?.entrants ?? []) {
+    if (e.from === team && !(e.out === 'commit' && state.portal!.commits[e.id] === team)) lost.set(e.pos, Math.max(lost.get(e.pos) ?? 0, e.ovr));
+  }
+  const out = new Set<Position>();
+  for (const [pos, ovr] of lost) if (ovr - (view.get(pos)?.[STARTERS[pos] - 1] ?? 0) >= PORTAL.hunt.gap) out.add(pos);
+  return out;
 }
 
 const portalNews = (state: SeasonState, text: string, teams: string[]): NewsItem => ({ week: state.week, kind: 'portal', text, teams });
@@ -812,15 +963,17 @@ function sign(state: SeasonState, board: Board, e: PortalEntrant, team: string):
 /** Each player with offers picks his best if it clears his bar; stars first, so a filled roster closes. */
 export function decide(state: SeasonState, round: number): void {
   const portal = state.portal!;
-  const final = round >= 2;
+  const user = state.config.userTeamId;
   const order = pendingEntrants(portal).sort((a, b) => b.ovr - a.ovr);
   for (const e of order) {
     const board = buildBoard(state);
     const teams = Object.entries(portal.offers).filter(([t, ids]) => ids.includes(e.id) && canSign(board, t, e.pos)).map(([t]) => t);
     if (!teams.length) continue;
     const best = teams.map((t) => ({ t, v: score(state, board, e.id, t) })).sort((a, b) => b.v - a.v)[0];
-    const thr = final ? PORTAL.floor : PORTAL.threshold[round - 1] + (PORTAL.thrOvr * (e.ovr - 75)) / 5 + PORTAL.thrOffers * (teams.length - 1);
-    if (best.v >= thr) sign(state, board, e, best.t);
+    if (best.v < signBar(round, e.ovr, teams.length)) continue;
+    const mine = portal.offers[user]?.includes(e.id);
+    sign(state, board, e, best.t);
+    if (mine) (portal.log ??= []).push([round, e.id, best.t]);
   }
   dropBoard(state);
 }

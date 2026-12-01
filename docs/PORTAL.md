@@ -33,9 +33,9 @@ A player keeps his id for life, and the id names the roster he was generated on.
 
 | Factor | From |
 | --- | --- |
-| PT | A logistic on his overall against the overall of the last starter he'd have to beat at that school (`ptScale` 2.5). A promise sets a floor. |
+| PT | A logistic on his overall against the overall of the last starter he'd have to beat at that school (`ptScale` 2.5). A promise sets a floor. The portal opens after departures, so a job a star just left (graduated or drafted) reads as open: a good team that lost its QB is a contender *and* a start. |
 | WIN | This season's AP rank and win share, the last two seasons from history, and a brand from prestige plus titles. A step down from his current program's WIN counts `lossAversion` (2) times extra. |
-| DEV | The position coach's TEACH, and the program's development record as a percentile. |
+| DEV | The position coach's TEACH (0.45), the program's development record as a percentile (0.3), and its NFL pipeline at his position group (0.25): picks in the last 3 drafts, this offseason's included, a first-rounder worth 2, rounds 2–3 worth 1 and later rounds 0.5, at 0.5 a weighted pick a draft (`PORTAL.nfl`). A QB room that just sent one to round 1 pulls QBs. |
 | HOME | 1 for his home state, 0.6 for his region, 0.2 otherwise (`data/fbs/geo.ts`). |
 
 `appeal` adds two small terms to the weighted factors: the room's mean morale and, in career mode, the user coach's security.
@@ -54,16 +54,20 @@ Round 0 is the leaving list (below). Advancing it does three things:
 - **The position coaches work the board.** Each coach takes 3 entrants at his positions who'd improve his chart, best first with a lean toward the gettable.
 - **Interest grows,** scaled by his `recruit` rating and the school's appeal.
 
-Rounds 1 and 2 are the head coaches':
-- **OFFER:** capped at the spots open to transfers plus 2 (`overOffer`), and only while the roster can still meet every position's minimum (`MIN_COUNT`). A promise can go with it.
-- **CALL:** 6 a round, small interest.
-- **VISIT:** 3 a round, big interest.
+Rounds 1 to 3 (`LAST_ROUND`) are the head coaches':
+- **OFFER:** capped at the spots open to transfers plus 3 (`overOffer`), and only while the roster room can still meet every position's minimum (`MIN_COUNT`; signing day fills those from the room, so they're checked against the room, not the transfer spots). A promise can go with it. A refused offer says why (`offerBlock`).
+- **CALL:** 8 a round, small interest.
+- **VISIT:** 4 a round, big interest.
 - **FOCUS or DROP** one of a coach's targets.
-- **CPU staffs** (`autoPortal`) offer to entrants who'd start or make their two-deep and who have them in their top six. Starters come first, at most a few a position. They then visit the 3 best they've offered and call the next 6.
-- The coaches work again between rounds 1 and 2.
+- **CPU staffs** (`autoPortal`) see their chart with their HS commits still to join, at the services' read (`staffChart`). They offer in this order:
+  - **Hunted positions** (`hunting`): they lost a player this offseason (graduated, declared or to the portal) at least `hunt.gap` (5) better than the starting bar they have left there. A good backup or a top recruit coming closes the gap, and they don't hunt. Would-be starters there go first, reach his top 10, take one more offer at the position (`hunt.offers`), and get the visits first.
+  - **Would-be starters** who have them in their top six.
+  - **Two-deep players,** and at a position short of its usual count, three-deep players, who have them in their top 10 (`depthCut`).
+  - At most a few a position. They then visit the 4 best they've offered and call the next 8.
+- The position coaches work two-deep candidates too, 4 a round (`coachTargets`), and work again before rounds 2 and 3.
 
-**Deciding:** at each round's end, every player with offers takes the best by `appeal + interest`, if it clears his bar.
-- The bar is 0.8 in round 1 and 0.65 in round 2, plus 0.05 per 5 overall over 75 and 0.04 per extra offer. In the last round it's only 0.25.
+**Deciding:** at each round's end, every player with offers takes the best by `appeal + interest`, if it clears his bar (`signBar`).
+- The bar is 0.75 in round 1 and 0.6 in round 2, plus 0.05 per 5 overall over 75 and 0.04 per extra offer. In the last round it's only 0.25.
 - Stars decide first.
 - A school whose open spots fill loses its other offers.
 
@@ -75,7 +79,7 @@ Rounds 1 and 2 are the head coaches':
 
 **Room for transfers:**
 - **Roster room** (`rosterRoom`) is the cap, less everyone on the roster who isn't in the portal, less the HS commits still to join (`heldSpots`, season/recruiting.ts). Only commits within the class planned at the early signing period (`RecruitingState.plan`) hold a spot. Over-commits past it don't, and signing day lets them go if the roster fills.
-- **Spots open to transfers** (`openSpots`) are the roster room, within the class's portal hold (`portalHold`: the user's dial, or `RECRUITING.portalHold`, 4) plus `signShare` (half) of the players a school lost to the portal. Before this, `departShare` (0.15) of graduates stood in for the hold.
+- **Spots open to transfers** (`openSpots`) are the roster room, within the class's portal hold (`portalHold`: the user's dial up to 15, or `RECRUITING.portalHold`, 5) plus `signShare` (all) of the players a school lost to the portal. Replacing its own losses, rather than a bigger fixed hold, grows transfer classes without shrinking every HS class: a bigger hold let T4–T5 sign only their best HS prospects (hold 7: T5 signees +5.2 over their generated level, against +4.3). Before this, `departShare` (0.15) of graduates stood in for the hold.
 - **Releasing a commit** (`releaseForPortal`, X on MY ROOM) frees the user's lowest unsigned commit's spot. It adds one to the hold, his interest in the school falls to `release.interest` (0.3) of what it was, and the program's pipeline in his state loses `release.pipe` (0.1). Signed commits are binding.
 
 **Closing (§7 placeholder):**
@@ -97,7 +101,12 @@ Before the portal opens, the user sees every player with at least 20% odds of en
 - A promise that came with an offer becomes his `pr` if he signs there.
 
 ## Screen (hub: SPACE on a finished dynasty season)
-- **BOARD:** position chips (Q/E or click). Rows show name, POS, OVR, POT range, class, from, WANTS, your standing and the top suitors. The standing is RATES YOU HIGH (top 3), ON HIS LIST (top 6), LUKEWARM (top 20) or NOT INTERESTED. The card's actions take number keys or clicks.
+- **BOARD:** position chips (Q/E or click). Rows show name, POS, OVR, POT range, class, from, WANTS, your standing and the top suitors.
+  - The standing is RATES YOU HIGH (top 3), ON HIS LIST (top 6), LUKEWARM (top 20) or NOT INTERESTED, against all 138 schools. A power program rates high with hundreds of entrants, so the card's **RACE** line is the one to act on (`race`): you against the schools actually working on him (LEAD/BEHIND, CLOSE/CLEAR, and whether they offered), and SIGNS NOW when your offer would win at the round's end as things stand. It also says when your offer is STUCK, or why you can't offer.
+  - The card's actions take number keys or clicks.
+- **MY TARGETS:** everyone you offered, called or visited (`PortalState.mine`), with the race while it runs and where each went: SIGNED WITH YOU (and the round, `PortalState.log`), SIGNED WITH another school, WENT BACK HOME or LEFT FBS.
+- Each advance's hint line says what the round did to your targets: `ROUND 2: 3 SIGNED WITH YOU, 2 LOST (ALA LSU)`.
+- **Closed:** advancing round 3 closes the portal and opens MY TARGETS as HOW YOUR PORTAL WENT (round 4, `PORTAL CLOSED`); SIGNING DAY moves on.
 - **MY ROOM:**
   - The header reads `ROSTER x/85  HS COMMITS n  ROOM r  OPEN TO TRANSFERS k`, with the hold below it, or a warning when commits run over the plan.
   - Depth by position against its usual count (red under the minimum), who signed and who's leaving.
@@ -140,7 +149,23 @@ The agreed target here is 10–15 a team, with real spread.
 | Starters since the start after 5 (T1..T5) | 0.89 −0.95 1.22 2.08 4.56 | 0.96 −1.44 0.92 2.07 4.33 |
 | T1–T5 gap change vs control | −3.61 | −3.31 |
 
+**Three rounds, bigger classes, staffs that hunt (2026-12-01), 5 seasons against the run before on the same seeds:**
+
+| Measure | Before | Now |
+| --- | --- | --- |
+| Entrants per team | 9.8 (SD 6.0) | 9.6 (SD 6.0) |
+| Outcomes (sign / home / out of FBS) | 37 / 48 / 15% | 58 / 31 / 11% |
+| Transfers signed a team-offseason | about 3.6 | about 5.6 (first offseason about 7, SD 3.3–3.5, no team at 0) |
+| Starters since the start after 5 (T1..T5) | 0.83 −1.23 0.86 2.11 4.29 | 0.93 −1.26 0.74 2.27 4.57 |
+| T1–T5 gap change vs control | −3.51 | −3.68 |
+| HS signees vs generated level (T1..T5) | +0.7 −0.1 +1.0 +2.1 +4.7 | +1.5 +0.1 +1.1 +2.5 +5.3 |
+| HS signed a team | 18.2 | 17.8 |
+
+A user who works the board (offers, calls and visits on would-be two-deep players) lands 4–10 in one offseason; before, often 0–3 (the bottleneck was open spots and position minimums eating them, not the odds).
+
 ## Flags (not solved)
+- **Transfers a team sit just under the 6–10 target over 5 seasons** (about 5.6), because entrants do (9.6, the bottom of 10–15). The lever is entering (`entry.base`), which also feeds the drop-down flow below.
+- **HS classes at T4–T5 drift a little higher** (+0.4 to +0.6 against the run before): with the portal replacing more losses, low tiers sign slightly fewer, better HS players.
 - **Entrants sit at the bottom of the 10–15 target** (10.0) since the reorder: the portal reads only the early signees, so fewer backups look buried.
 - **The bottom tiers gain** ("poor get richer", the opposite of the feared rich-get-richer). Buried backups at tier 2–4 are better than tier-5 starters, and they drop down to start. That's realistic.
   - Before departures, class years were frozen and every transfer stayed forever, so the gain compounded (T5 starters +7.1 over a no-portal control after 5 offseasons).
@@ -152,7 +177,7 @@ The agreed target here is 10–15 a team, with real spread.
 - **Real-world calibration** of entry and placement rates wasn't researched against a table.
 
 ## Differences from the plan
-- **Two head-coach rounds, not three:** round 0 is the leaving list, and the coaches' round runs as it closes. The coaches work again between rounds 1 and 2.
+- **Three head-coach rounds** (two until 2026-12-01): round 0 is the leaving list, and the coaches' round runs as it closes. The coaches work again before rounds 2 and 3. A results round follows the last.
 - **New tuning beyond the plan:** `lossAversion`, `origin`, `signShare`, and the position-minimum check on offers and returns.
 - **Promises** change `mo` directly (see above).
 - **Screen:** the PORTAL button replaces PREP in the offseason instead of sitting beside it, and the title screen gained the L option, since nothing could start a dynasty before.
