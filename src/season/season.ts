@@ -4,7 +4,7 @@ import { TEAMS, teamById } from '../data/teams';
 import { seasonAwards } from './awards';
 import { evaluateCoach, newCoach } from './coach';
 import { weekNews } from './news';
-import { apPoll, cfpRankings, latestPoll } from './polls';
+import { apPoll, cfpRankings, latestPoll, powerRatings } from './polls';
 import { bowlGames, bracketGames, bracketRoundDone, confChampGames, newBracket, recordBracket, selectPlayoff } from './postseason';
 import { SAVE_VERSION } from './save';
 import { generateSchedule } from './schedule';
@@ -14,7 +14,7 @@ import { athleteName, generatedAthlete, type Squad } from '../data/depth';
 import { checkOffice } from './achievements';
 import { archiveSeason, storyWeek } from './career';
 import { archiveChronicle, seasonRows } from './program';
-import { archiveCoaches, programXp, progressCoaches } from './coaching';
+import { archiveCoaches, coachEdge, programXp, progressCoaches } from './coaching';
 import { carryConfidence, confidenceStep, type BreakoutEvent, type SparkReason } from './confidence';
 import { emptyEvents, mergeWeek, weekMoments, type WeekEvents } from './moments';
 import { storyStep } from './storylines';
@@ -135,7 +135,8 @@ interface WeekContext {
   /** Weekly emphases by team: only the user's staff picks any so far (CPU staffs stay on standard). */
   emph: Map<string, TeamMods>;
   /** Each game's drives and the squads that played it, for the progress step. */
-  played: Map<string, { drives: DriveLog[]; home: Squad; away: Squad; neutral: boolean }>;
+  /** `coach`: the home side's game-day edge over the away side's (0 in the user's games, played through the engine). */
+  played: Map<string, { drives: DriveLog[]; home: Squad; away: Squad; neutral: boolean; coach: number }>;
   /** Each game's grades, by game id, from the progress step: injuries read the snaps and hits. */
   grades: Map<string, Map<string, GameGrade>>;
   /** What the steps did this week, for the moments (season/moments.ts). */
@@ -181,6 +182,9 @@ const play: WeekStep = (state, ctx) => {
     const rng = seasonRng(state, 'game', g.id);
     const drives: DriveLog[] = [];
     const emph = { home: ctx.emph.get(g.home), away: ctx.emph.get(g.away) };
+    // The head coaches on game day: CPU games only (the user's run through the engine).
+    const mine = g.home === user || g.away === user;
+    const coach = mine ? { home: 0, away: 0 } : { home: coachEdge(state, g.home), away: coachEdge(state, g.away) };
     if (ctx.userResult && (g.home === user || g.away === user)) {
       drives.push(...(ctx.userDrives ?? []));
       g.result = { ...settleTie(ctx.userResult, home, away, rng, g.neutral, drives, emph), live: true };
@@ -191,11 +195,11 @@ const play: WeekStep = (state, ctx) => {
         drives, story: ctx.userStory, watch: w?.snaps, record: w?.record,
       });
     } else {
-      g.result = simGame(home, away, rng, { neutral: g.neutral, plans: { home: ctx.plans.get(g.home)!, away: ctx.plans.get(g.away)! }, drives, emph });
+      g.result = simGame(home, away, rng, { neutral: g.neutral, plans: { home: ctx.plans.get(g.home)!, away: ctx.plans.get(g.away)! }, drives, emph, coach });
     }
-    ctx.played.set(g.id, { drives, home, away, neutral: g.neutral });
-    // Wins over the pregame odds, for the staffs' scouting growth.
-    const odds = winOdds(home, away, g.neutral);
+    ctx.played.set(g.id, { drives, home, away, neutral: g.neutral, coach: coach.home - coach.away });
+    // Wins over the pregame odds (game day included), for the staffs' scouting growth.
+    const odds = winOdds(home, away, g.neutral, coach.home - coach.away);
     const homeWon = g.result.home > g.result.away ? 1 : 0;
     for (const [t, x] of [[g.home, homeWon - odds], [g.away, odds - homeWon]] as const) {
       const ts = (state.teamState[t] ??= {});
@@ -229,7 +233,7 @@ const progress: WeekStep = (state, ctx) => {
       week: ctx.week, kind: 'progress', teams: [e.team],
       text: `BREAKOUT: ${athleteName(e.athlete)} (${teamById(e.team).abbr} ${e.athlete.pos}) ${DEV_LABEL[e.from].toUpperCase()} TO ${DEV_LABEL[e.to].toUpperCase()} ${deltaText(e.d)}`.trim(),
     });
-  for (const [id, { drives, home, away, neutral }] of ctx.played) {
+  for (const [id, { drives, home, away, neutral, coach }] of ctx.played) {
     if (!drives.length) continue;
     const share: Record<string, number> = {};
     for (const sq of [home, away]) share[sq.team.id] = ctx.plans.get(sq.team.id)?.passShare ?? 0.5;
@@ -259,7 +263,7 @@ const progress: WeekStep = (state, ctx) => {
       // What the game looked like: the box score, and the result against the pregame odds.
       const game = state.games.find((x) => x.id === id);
       const won = game?.result ? (game.result.home === game.result.away ? 0.5 : (game.result.home > game.result.away) === (t === game.home) ? 1 : 0) : undefined;
-      const odds = winOdds(home, away, neutral);
+      const odds = winOdds(home, away, neutral, coach);
       const seen = game?.result && won !== undefined
         ? { lines: new Map(game.result.box.players.filter((l) => l.team === t).map((l) => [l.id, l])), edge: won - (t === game.home ? odds : 1 - odds) }
         : undefined;
@@ -395,8 +399,8 @@ const moments: WeekStep = (state, ctx) => {
   (state.moments ??= []).push(...mergeWeek([...weekMoments(state, ctx.week, ctx.events), ...beats], state.stories));
 };
 
-/** The year's final AP top 25, win shares and development records, for next years' reputations. */
-function yearRecord(state: SeasonState): Pick<SeasonSummary, 'ap' | 'wp' | 'dev'> {
+/** The year's final AP top 25, win shares, power ratings and development records, for next years' reputations. */
+function yearRecord(state: SeasonState): Pick<SeasonSummary, 'ap' | 'wp' | 'dev' | 'pr'> {
   const ap = latestPoll(state, 'ap')?.ranks.map((r) => r.team) ?? [];
   const w: Record<string, [number, number]> = {};
   for (const g of state.games) {
@@ -415,7 +419,9 @@ function yearRecord(state: SeasonState): Pick<SeasonSummary, 'ap' | 'wp' | 'dev'
     if (x) wp[t.id] = Math.round((x[0] / x[1]) * 1000) / 1000;
     dev[t.id] = Math.round(((state.teamState[t.id]?.lu ?? 0) / baseRoster(state, t.id).length) * 1000) / 1000;
   }
-  return { ap, wp, dev };
+  const power = powerRatings(state);
+  const pr = Object.fromEntries(TEAMS.map((t) => [t.id, Math.round((power.get(t.id) ?? 0) * 10) / 10]));
+  return { ap, wp, dev, pr };
 }
 
 export const WEEK_STEPS: { name: string; run: WeekStep }[] = [

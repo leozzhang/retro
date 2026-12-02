@@ -1,3 +1,4 @@
+import { standingOf } from './standing';
 import { athleteName, starters } from '../data/depth';
 import { RIVALRIES } from '../data/season/rivalries';
 import { teamById, type Team } from '../data/teams';
@@ -160,11 +161,12 @@ export interface Ctx {
 }
 
 /** The program's standing, as its fans see it. */
-export function expectation(id: string): string {
-  const p = teamById(id).profile;
-  if (p.tier === 1 || p.prestige >= 88) return 'TITLE OR BUST';
-  if (p.tier === 2 || p.prestige >= 72) return 'CONTENDER';
-  if (p.tier === 3 || p.prestige >= 55) return 'BOWL TEAM';
+export function expectation(id: string, state?: Pick<SeasonState, 'history'>): string {
+  // The brand as it stands now (season/standing.ts): years of winning raise the bar, a long slump lowers it.
+  const st = standingOf(state, id);
+  if (st >= 88) return 'TITLE OR BUST';
+  if (st >= 72) return 'CONTENDER';
+  if (st >= 55) return 'BOWL TEAM';
   return 'BUILDING';
 }
 
@@ -201,7 +203,7 @@ export function fanPulse(state: SeasonState, id: string): Pulse {
   if (!pts.length) say('results', 0, 1, ctx.pre ? [`A NEW SEASON. EVERYONE IS UNDEFEATED IN AUGUST.`, `AUGUST OPTIMISM: THIS COULD BE THE YEAR.`] : [`A QUIET STRETCH AROUND THE PROGRAM.`, `NOT MUCH TO TALK ABOUT. FANS ARE WAITING ON SOMETHING.`]);
   const wsum = pts.reduce((s, p) => s + p.weight, 0);
   const mood = clamp((pts.reduce((s, p) => s + p.score * p.weight, 0) / wsum) * PULSE.stretch, -1, 1);
-  return { mood, label: pulseLabel(mood), expect: expectation(id), points: pick(pts, salt), all: pts };
+  return { mood, label: pulseLabel(mood), expect: expectation(id, state), points: pick(pts, salt), all: pts };
 }
 
 /**

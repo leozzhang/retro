@@ -34,7 +34,7 @@ A player keeps his id for life, and the id names the roster he was generated on.
 | Factor | From |
 | --- | --- |
 | PT | A logistic on his overall against the overall of the last starter he'd have to beat at that school (`ptScale` 2.5). A promise sets a floor. The portal opens after departures, so a job a star just left (graduated or drafted) reads as open: a good team that lost its QB is a contender *and* a start. |
-| WIN | This season's AP rank and win share, the last two seasons from history, and a brand from prestige plus titles. A step down from his current program's WIN counts `lossAversion` (2) times extra. |
+| WIN | This season's AP rank and win share, the last two seasons from history, and a brand: the program's standing (`season/standing.ts`). A step down from his current program's WIN counts `lossAversion` (2) times extra. |
 | DEV | The position coach's TEACH (0.45), the program's development record as a percentile (0.3), and its NFL pipeline at his position group (0.25): picks in the last 3 drafts, this offseason's included, a first-rounder worth 2, rounds 2–3 worth 1 and later rounds 0.5, at 0.5 a weighted pick a draft (`PORTAL.nfl`). A QB room that just sent one to round 1 pulls QBs. |
 | HOME | 1 for his home state, 0.6 for his region, 0.2 otherwise (`data/fbs/geo.ts`). |
 

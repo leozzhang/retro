@@ -291,11 +291,20 @@ export function progressCoaches(state: SeasonState): Record<string, CoachProgres
  * - `teachXp`: a position group's XP multiplier per SD of its position coach's teach, against the same
  *   group's coaches in the tier (a great QB coach lifts his QBs)
  * - `recruit`: interest from the head coach's portal calls and visits per SD of recruit (season/portal.ts `pursue`)
- * Both XP effects multiply into `progressTeam` (season/progression.ts) through `programXp`.
+ * Both XP effects add into `progressTeam` (season/progression.ts) through `programXp`.
  */
-export const HEAD_EFFECT = { devXp: 0.06, teachXp: 0.05, recruit: 0.15 };
+export const HEAD_EFFECT = { devXp: 0.12, teachXp: 0.08, recruit: 0.3 };
+
+/**
+ * The head coach's game day in the drive sim (season/simGame.ts): `perSd` overall points on both offense and
+ * defense per SD of his `game` against every FBS head coach (within ±2 SD). Against the league, not the tier,
+ * so a great coach at a small school stands out. CPU games only: the user's games run through the engine.
+ */
+export const COACH_EDGE = { perSd: 1.0 };
 
 interface TierZ {
+  /** The head coach's game against the league, by team. */
+  game: Map<string, number>;
   head: Map<string, { develop: number; recruit: number }>;
   /** By `team:group`. */
   teach: Map<string, number>;
@@ -308,7 +317,7 @@ function tierZ(state: SeasonState): TierZ {
   const key = `${state.year}|${TEAMS.map((t) => JSON.stringify(state.teamState[t.id]?.staff ?? '')).join(',')}`;
   let hit = tierCache.get(state);
   if (hit?.key !== key || hit.coaches !== state.coaches) {
-    const z: TierZ = { head: new Map(), teach: new Map() };
+    const z: TierZ = { game: zScores(new Map(TEAMS.map((t) => [t.id, headCoachFor(state, t.id).r.game ?? 50]))), head: new Map(), teach: new Map() };
     // Against his own tier: a better staff at a bigger program is already in its rosters and appeal.
     for (let tier = 1; tier <= 5; tier++) {
       const teams = TEAMS.filter((t) => t.profile.tier === tier);
@@ -330,11 +339,20 @@ function tierZ(state: SeasonState): TierZ {
 /** A position group's XP multiplier from its position coach's teach. */
 export const groupXp = (state: SeasonState, teamId: string, g: Group): number => 1 + HEAD_EFFECT.teachXp * (tierZ(state).teach.get(`${teamId}:${g}`) ?? 0);
 
-/** The program's XP multiplier by position: its head coach's develop times the group's position coach's teach. */
+/**
+ * The program's XP multiplier by position: its head coach's develop plus the group's position coach's
+ * teach. Added, not multiplied, so the league's mean stays 1 (a product of two would carry their covariance).
+ */
 export function programXp(state: SeasonState, teamId: string): (pos: Position) => number {
-  const head = 1 + HEAD_EFFECT.devXp * tierZ(state).head.get(teamId)!.develop;
-  return (pos) => head * groupXp(state, teamId, groupOf(pos));
+  const head = HEAD_EFFECT.devXp * tierZ(state).head.get(teamId)!.develop;
+  return (pos) => 1 + head + (groupXp(state, teamId, groupOf(pos)) - 1);
 }
+
+/** The head coach's recruit against his tier, clipped like the rest (season/recruiting.ts aims a board by it). */
+export const headRecruitZ = (state: SeasonState, teamId: string): number => tierZ(state).head.get(teamId)!.recruit;
+
+/** A program's game-day edge in overall points from its head coach's `game` (`COACH_EDGE`). */
+export const coachEdge = (state: SeasonState, teamId: string): number => COACH_EDGE.perSd * (tierZ(state).game.get(teamId) ?? 0);
 
 /** The head coach's portal pull from his recruit. */
 export const headRecruit = (state: SeasonState, teamId: string): number => 1 + HEAD_EFFECT.recruit * tierZ(state).head.get(teamId)!.recruit;

@@ -138,7 +138,8 @@ describe('signing day and arrival', () => {
     // Pretend the user's head coach left for Texas: his unsigned commits react.
     const u = s.config.userTeamId;
     const open = Object.entries(rs.commits).filter(([id, t]) => t === u && !rs.signed[id]).map(([id]) => id);
-    for (const [id, t] of Object.entries(rs.commits)) if (!rs.signed[id] && t !== u && open.length < 12) {
+    // Thirty commits: each decommits at 15-40%, so a dozen can all stay by chance (a few % of fixtures).
+    for (const [id, t] of Object.entries(rs.commits)) if (!rs.signed[id] && t !== u && open.length < 30) {
       rs.commits[id] = u;
       open.push(id);
     }

@@ -1,3 +1,4 @@
+import { standingOf } from './standing';
 import {
   applyCoachDelta, coachAs, coachName, COACH_ROLES, COACH_TITLE, GA, GROUPS, staffLevel, type AnyRole, type Coach, type CoachRole, type HeadCoach, type RatingName,
 } from '../data/coaches';
@@ -218,8 +219,8 @@ function eligible(state: SeasonState, at: { team: string; role: AnyRole } | unde
     return lastRole === role || (lastRole === 'HC' && LEVEL[role] === 2) || (LEVEL[lastRole] === 2 && SIDE[role] === lastRole);
   }
   if (at.team === state.config.userTeamId && at.role === 'HC') return false;
-  const pT = teamById(team).profile.prestige;
-  const pF = teamById(at.team).profile.prestige;
+  const pT = standingOf(state, team);
+  const pF = standingOf(state, at.team);
   if (at.team === team) return LEVEL[role] > LEVEL[at.role] && (role === 'HC' || SIDE[at.role] === role);
   if (role === 'HC') return (at.role === 'HC' && pF < pT - C.gap) || (LEVEL[at.role] === 2 && pF >= pT - C.coordReach);
   if (LEVEL[role] === 2) return (at.role === role && pF < pT - C.gap) || (SIDE[at.role] === role && pF >= pT - C.groupReach);
@@ -278,14 +279,14 @@ export function willing(state: SeasonState, c: Candidate, chair: string, salt: s
   if (c.from === 'free') {
     // Out of a job he takes nearly anything, but not a big step down from where he was.
     const was = state.coaches?.[c.id]?.at;
-    const dp = was ? (teamById(splitChair(chair).team).profile.prestige - teamById(splitChair(was).team).profile.prestige) / 20 : 0;
+    const dp = was ? (standingOf(state, splitChair(chair).team) - standingOf(state, splitChair(was).team)) / 20 : 0;
     return WILL.free + WILL.down * Math.min(0, dp) + noise;
   }
   const to = splitChair(chair);
   const at = splitChair(c.from);
   const w = WILL.motive[motiveOf(c.id)];
   const step = LEVEL[to.role] - LEVEL[at.role];
-  const dp = (teamById(to.team).profile.prestige - teamById(at.team).profile.prestige) / 20;
+  const dp = (standingOf(state, to.team) - standingOf(state, at.team)) / 20;
   const win = (wins.get(to.team) ?? 0.5) - (wins.get(at.team) ?? 0.5);
   const home = regionOf(homeTeam(c.id)) === regionOf(to.team) ? w.home : -w.home;
   const hot = to.role !== 'HC' && securityOf(state, to.team) < HOT_SEAT ? WILL.hot : 0;
@@ -464,7 +465,7 @@ function moveReps(state: SeasonState): void {
   const units = unitZ(state);
   const rec = records(state);
   const winZ = new Map<string, number>();
-  for (const t of TEAMS) winZ.set(t.id, ((rec.get(t.id)?.w ?? 0) - expectedWins(t.id)) / 2.5);
+  for (const t of TEAMS) winZ.set(t.id, ((rec.get(t.id)?.w ?? 0) - expectedWins(t.id, state)) / 2.5);
   const wins = winShares(state);
   const share = [...wins.values()];
   const wm = share.reduce((a, b) => a + b, 0) / share.length;
@@ -497,7 +498,7 @@ export function openCarousel(state: SeasonState): void {
     if (t.id !== user) {
       const hc = headCoachFor(state, t.id);
       const p = (coaches[hc.id] ??= {});
-      const exp = expectedWins(t.id);
+      const exp = expectedWins(t.id, state);
       p.sec = clamp(Math.round(securityOf(state, t.id) + (w - exp) * SECURITY_PER_WIN), 0, 100);
       const tenure = p.t ?? coachTraits(hc.id).tenure;
       const fired = p.sec < HOT_SEAT && tenure >= T.grace && rng() < T.fire;
@@ -537,7 +538,7 @@ function headChain(state: SeasonState): void {
   const wins = winShares(state);
   for (;;) {
     const openHeads = cs.open.filter((c) => splitChair(c).role === 'HC')
-      .sort((a, b) => teamById(splitChair(b).team).profile.prestige - teamById(splitChair(a).team).profile.prestige || (a < b ? -1 : 1));
+      .sort((a, b) => standingOf(state, splitChair(b).team) - standingOf(state, splitChair(a).team) || (a < b ? -1 : 1));
     const chair = openHeads[0];
     if (!chair) return;
     const team = splitChair(chair).team;
@@ -590,7 +591,7 @@ export function carouselRound(state: SeasonState): void {
   const offers = new Map<string, { chair: string; c: Candidate }[]>();
   // The best programs call first, and a staff doesn't offer a coach another CPU staff already has
   // an offer out to. The user's offers can compete with anyone's.
-  const prestige = (chair: string) => teamById(splitChair(chair).team).profile.prestige;
+  const prestige = (chair: string) => standingOf(state, splitChair(chair).team);
   const claimed = new Set<string>();
   for (const chair of [...cs.open].sort((a, b) => prestige(b) - prestige(a) || (a < b ? -1 : 1))) {
     const team = splitChair(chair).team;

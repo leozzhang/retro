@@ -51,11 +51,14 @@ export interface Coach {
  * - `develop`: the program's XP multiplier, against the league (season/coaching.ts `programXp`)
  * - `recruit`: how much interest his portal calls and visits build (season/portal.ts `pursue`)
  * - `eval`: how well he hires: true ratings over reputation (season/coaching.ts `hire`)
+ * - `game`: game day and scheme: his team's offense and defense in the drive sim per SD against the league
+ *   (season/simGame.ts `COACH_EDGE`). Drawn last on his stream, so the other ratings are as before it existed.
  */
 export interface HeadRatings {
   develop: number;
   recruit: number;
   eval: number;
+  game: number;
 }
 
 export interface HeadCoach {
@@ -150,7 +153,7 @@ function headCoachFrom(id: string, level: number, [a0, a1]: [number, number], rn
   const first = pick(rng, FIRST_NAMES);
   const last = pick(rng, LAST_NAMES);
   const age = a0 + Math.floor(rng() * (a1 - a0 + 1));
-  return { id, role: 'HC', first, last, age, ...(from ? { from } : {}), r: { develop: rating(), recruit: rating(), eval: rating() } };
+  return { id, role: 'HC', first, last, age, ...(from ? { from } : {}), r: { develop: rating(), recruit: rating(), eval: rating(), game: rating() } };
 }
 
 /**
@@ -236,7 +239,7 @@ const ADJUST_SPREAD = 0.8;
 
 /** The ratings each chair uses. */
 export const ROLE_KEYS: Record<AnyRole, RatingName[]> = {
-  HC: ['develop', 'recruit', 'eval'],
+  HC: ['develop', 'recruit', 'eval', 'game'],
   OC: ['scout'], DC: ['scout'], TRAINER: ['scout'],
   ...(Object.fromEntries(GROUPS.map((g) => [g, ['scout', 'teach', 'game', 'recruit']])) as Record<Group, RatingName[]>),
 };

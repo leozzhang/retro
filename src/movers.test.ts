@@ -8,7 +8,10 @@ import { prospect } from './data/recruits';
 import { advanceWeek, defaultConfig, newSeason, seasonOver } from './season/season';
 import { simOffseason } from './season/offseason';
 import { headCoachFor, squadFor, staffFor } from './season/world';
-import { coachArc, HEAD_EFFECT } from './season/coaching';
+import { coachArc, coachEdge, COACH_EDGE, HEAD_EFFECT } from './season/coaching';
+import { STANDING, standingOf } from './season/standing';
+import { RECRUITING } from './season/recruiting';
+import { PORTAL } from './season/portal';
 import type { Athlete } from './data/athletes';
 import type { SeasonState } from './season/types';
 
@@ -79,6 +82,11 @@ interface TY {
   hcName: string;
   hcDev: number;
   hcRec: number;
+  /** The head coach's game rating, once it exists. */
+  hcGame?: number;
+  /** Game-day edge (ovr points) and program standing after the season. */
+  edge?: number;
+  standing?: number;
   hcArc: string;
   hcNew: boolean;
   hcYears: number;
@@ -116,11 +124,12 @@ function career(c: number, n: number, seed: number): TY[] {
       const years = p && !isNew ? p.years + 1 : 1;
       prevHc.set(t.id, { id: hc.id, years });
       return [t.id, {
-        hc: hc.id, hcName: `${hc.first} ${hc.last}`, hcDev: hc.r.develop, hcRec: hc.r.recruit, hcArc: coachArc(hc.id), hcNew: isNew, hcYears: years,
+        hc: hc.id, hcName: `${hc.first} ${hc.last}`, hcDev: hc.r.develop, hcRec: hc.r.recruit, hcGame: (hc.r as { game?: number }).game, hcArc: coachArc(hc.id), hcNew: isNew, hcYears: years,
         teach: gs.reduce((a, g) => a + (st[g].r.teach ?? 50), 0) / gs.length, prec: gs.reduce((a, g) => a + (st[g].r.recruit ?? 50), 0) / gs.length,
       }];
     }));
     const xw = new Map(TEAMS.map((t) => [t.id, s.teamState[t.id]?.xw ?? 0]));
+    const edge = new Map(TEAMS.map((t) => [t.id, coachEdge(s, t.id)]));
     const old = s;
     s = simOffseason(s);
     const hist = s.history.find((h) => h.year === old.year)!;
@@ -169,7 +178,7 @@ function career(c: number, n: number, seed: number): TY[] {
       rows.push({
         career: c, y, team: id, tier: t.profile.tier, prestige: t.profile.prestige, pre: p.ovr, end: strength(E).ovr, qb: p.qb, qbId: qbA?.id,
         w: ty?.w ?? 0, l: ty?.l ?? 0, luck: xw.get(id)!, ap: ty?.ap, seed: ty?.seed, rd: ty?.rd, nc: ty?.nc, close: ty?.close ?? [0, 0],
-        ...co, led, hsN: hsP.length, hsLevel: hsP.length ? hsP.reduce((a, b) => a + b.level, 0) / hsP.length : 0, hs45: hsP.filter((x) => x.stars >= 4).length,
+        ...co, edge: edge.get(id), standing: standingOf(s, id), led, hsN: hsP.length, hsLevel: hsP.length ? hsP.reduce((a, b) => a + b.level, 0) / hsP.length : 0, hs45: hsP.filter((x) => x.stars >= 4).length,
         hsTop: top ? { name: `${top.a.first} ${top.a.last}`, pos: top.pos, stars: top.stars, level: top.level } : undefined,
         pin: ins.length, pinTop: topIn ? { name: topInA ? `${topInA.first} ${topInA.last}` : topIn.id, pos: topIn.pos, ovr: topIn.ovr, from: topIn.from } : undefined,
         pout: entrants.filter((e) => e.from === id && pcommits[e.id] !== id).length, declN: declOut.size,
@@ -225,9 +234,10 @@ function book(rows: TY[]): Book {
 
 const rel = (b: Book, r: TY) => r.pre - b.base.get(r.team)!;
 /** Tier-relative z of a coach rating, as the sim uses it. */
-function zIn(b: Book, r: TY, k: 'hcDev' | 'hcRec' | 'teach' | 'prec'): number {
-  const peers = b.rows.filter((x) => x.career === r.career && x.y === r.y && x.tier === r.tier).map((x) => x[k]);
-  return (r[k] - mean(peers)) / (sd(peers) || 1);
+function zIn(b: Book, r: TY, k: 'hcDev' | 'hcRec' | 'hcGame' | 'teach' | 'prec'): number {
+  if (r[k] === undefined) return 0;
+  const peers = b.rows.filter((x) => x.career === r.career && x.y === r.y && x.tier === r.tier).map((x) => x[k] ?? 0);
+  return ((r[k] ?? 0) - mean(peers)) / (sd(peers) || 1);
 }
 
 function persistence(b: Book, label: string): string[] {
@@ -335,7 +345,7 @@ function driversSection(b: Book): string[] {
   return out;
 }
 
-function coachSection(b: Book, abl?: Book): string[] {
+function coachSection(b: Book): string[] {
   const out = ['', 'COACHES: the head coach at year y and the team three years on.'];
   const r3 = b.rows.filter((r) => b.get(r.career, r.team, r.y + 3));
   const comp = r3.map((r) => zIn(b, r, 'hcDev') + zIn(b, r, 'hcRec') + 0.5 * (zIn(b, r, 'teach') + zIn(b, r, 'prec')));
@@ -357,21 +367,54 @@ function coachSection(b: Book, abl?: Book): string[] {
   const top = hires.filter((_, i) => hz[i] >= 1.5);
   out.push(`  new head coaches ${hires.length}; the ones 1.5+ SD above their tier (${top.length}): talent 3 yrs on ${f(mean(top.map((r) => b.get(r.career, r.team, r.y + 3)!.pre - r.pre)))}, ` +
     `wins ${f(mean(top.map((r) => b.get(r.career, r.team, r.y + 3)!.w - r.w)))}`);
-  if (abl) {
-    out.push('', '  ABLATION: the same seeds with HEAD_EFFECT zeroed (head coach develop and position coach teach out of XP, the head', '  coach\'s recruit out of portal and HS pull). Position coaches\' recruit and teach still sway appeal.');
-    const stat = (bk: Book) => {
-      const maxY = Math.max(...bk.rows.map((r) => r.y));
-      const last = bk.rows.filter((r) => r.y === maxY).map((r) => rel(bk, r));
-      const d3 = bk.rows.flatMap((r) => { const n = bk.get(r.career, r.team, r.y + 3); return n ? [n.pre - r.pre] : []; });
-      const dw = bk.rows.flatMap((r) => { const n = bk.get(r.career, r.team, r.y + 1); return n ? [Math.abs(n.w - r.w)] : []; });
-      const comp = bk.rows.map((r) => zIn(bk, r, 'hcDev') + zIn(bk, r, 'hcRec'));
-      const d3c = bk.rows.flatMap((r, i) => { const n = bk.get(r.career, r.team, r.y + 3); return n ? [[comp[i], n.pre - r.pre]] : []; });
-      return `talent spread in the last year ${sd(last).toFixed(2)}, SD of 3-yr change ${sd(d3).toFixed(2)}, mean |Δwins| ${mean(dw).toFixed(2)}, ` +
-        `r(head coach, 3-yr change) ${corr(d3c.map((x) => x[0]), d3c.map((x) => x[1])).toFixed(2)}`;
-    };
-    out.push(`    coaches on:  ${stat(b)}`);
-    out.push(`    coaches off: ${stat(abl)}`);
+  return out;
+}
+
+/** One line per run: what the league's movement looks like. */
+function summary(bk: Book): string {
+  const maxY = Math.max(...bk.rows.map((r) => r.y));
+  const last = bk.rows.filter((r) => r.y === maxY).map((r) => rel(bk, r));
+  const d3 = bk.rows.flatMap((r) => { const n = bk.get(r.career, r.team, r.y + 3); return n ? [n.pre - r.pre] : []; });
+  const dw: number[] = []; const dX: number[] = [];
+  for (const r of bk.rows) { const n = bk.get(r.career, r.team, r.y + 1); if (n) { dw.push(n.w - r.w); dX.push((n.w - n.luck) - (r.w - r.luck)); } }
+  const comp = bk.rows.map((r) => zIn(bk, r, 'hcDev') + zIn(bk, r, 'hcRec') + zIn(bk, r, 'hcGame'));
+  const d3c = bk.rows.flatMap((r, i) => { const n = bk.get(r.career, r.team, r.y + 3); return n ? [[comp[i], n.pre - r.pre]] : []; });
+  return `talent spread ${sd(last).toFixed(2)}, SD 3-yr change ${sd(d3).toFixed(2)}, mean |dW| ${mean(dw.map(Math.abs)).toFixed(2)}, talent share of dW ${pct(cov(dX, dw) / (sd(dw) ** 2 || 1))}, ` +
+    `r(HC, 3-yr) ${corr(d3c.map((x) => x[0]), d3c.map((x) => x[1])).toFixed(2)}, ${hireLine(bk)}`;
+}
+
+function ablationSection(b: Book, abl: Record<string, Book>): string[] {
+  if (!Object.keys(abl).length) return [];
+  const out = ['', 'ABLATIONS: the same seeds with one piece switched off. What changes is what that piece causes.'];
+  out.push(`  ${'baseline'.padEnd(10)} ${summary(b)}`);
+  for (const [k, bk] of Object.entries(abl)) out.push(`  ${k.padEnd(10)} ${summary(bk)}   (${ABLATIONS[k]?.what ?? ''})`);
+  for (const [k, bk] of Object.entries(abl)) out.push(`  ${k.padEnd(10)} flags: ${flagsSection(bk).slice(2).map((x) => x.trim()).join(' | ')}`);
+  return out;
+}
+
+/** New head coaches 1.5+ SD above their tier against the rest of the new hires: talent and wins three years on. */
+function hireLine(b: Book): string {
+  const hires = b.rows.filter((r) => r.hcNew && b.get(r.career, r.team, r.y + 3));
+  const z = hires.map((r) => Math.max(zIn(b, r, 'hcDev'), zIn(b, r, 'hcRec'), zIn(b, r, 'hcGame')));
+  const d = (xs: TY[]) => `${f(mean(xs.map((r) => b.get(r.career, r.team, r.y + 3)!.pre - r.pre)), 1)}/${f(mean(xs.map((r) => b.get(r.career, r.team, r.y + 3)!.w - r.w)), 1)}`;
+  return `hires 1.5+ SD: ${d(hires.filter((_, i) => z[i] >= 1.5))} vs rest ${d(hires.filter((_, i) => z[i] < 1.5))} (talent/wins 3 yrs on)`;
+}
+
+function standingSection(b: Book): string[] {
+  const rows = b.rows.filter((r) => r.standing !== undefined);
+  if (!rows.length) return [];
+  const q = (a: number[], p: number) => { const x = [...a].sort((u, v) => u - v); return x[Math.floor(p * (x.length - 1))]; };
+  const maxY = Math.max(...rows.map((r) => r.y));
+  const out = ['', 'STANDING (season/standing.ts): standing minus prestige from year 8 on, by tier. Target: medians near 0 (no tier drifts),', 'tails wide enough for a rise or a fall to show.'];
+  for (const t of [1, 2, 3, 4, 5]) {
+    const d = rows.filter((r) => r.tier === t && r.y >= Math.min(8, maxY)).map((r) => r.standing! - r.prestige);
+    if (d.length) out.push(`  T${t}: p5 ${f(q(d, 0.05), 1)}  median ${f(q(d, 0.5), 1)}  p95 ${f(q(d, 0.95), 1)}` + (Math.abs(q(d, 0.5)) > 2.5 ? '  <-- drift' : ''));
   }
+  // A new head coach's first season against the season before: game day shows at once.
+  const hires = b.rows.filter((r) => r.hcNew && b.get(r.career, r.team, r.y - 1));
+  const e = hires.map((r) => (r.edge ?? 0) - (b.get(r.career, r.team, r.y - 1)!.edge ?? 0));
+  const dw = hires.map((r) => (r.w - r.luck) - (b.get(r.career, r.team, r.y - 1)!.w - b.get(r.career, r.team, r.y - 1)!.luck));
+  if (hires.length) out.push(`  a new head coach's first season: expected wins change per +1 ovr change in game-day edge ${f(cov(e, dw) / (sd(e) ** 2 || 1))} (n ${hires.length})`);
   return out;
 }
 
@@ -388,7 +431,7 @@ function qbSection(b: Book): string[] {
 
 interface Move { r: TY; before: TY[]; after: TY[]; d: number }
 
-function moversSection(b: Book): { lines: string[]; flags: string[] } {
+function moversSection(b: Book): { lines: string[]; flags: string[]; moves: Move[] } {
   const out = ['', 'MOVERS: the biggest swings in wins, the three seasons from year y against the three before. Each card: where the change', 'came from (talent vs luck in expected wins), the talent ledger summed over the transition, and the staff.'];
   const moves: Move[] = [];
   for (const r of b.rows) {
@@ -424,7 +467,10 @@ function moversSection(b: Book): { lines: string[]; flags: string[] } {
       for (const c of CHANNELS) sum[c] += x.led[c];
     }
     const dT = m.after[2].pre - m.before[2].pre;
-    const ranked = Object.entries(sum).sort((a, c) => Math.abs(c[1]) - Math.abs(a[1])).slice(0, 3).map(([k, v]) => `${k} ${f(v, 1)}`).join(', ');
+    // Against each channel's normal over the span: what was unusual about this team.
+    const normal = channelMeans(b);
+    const n0 = span.filter((x) => x.led).length;
+    const ranked = Object.entries(sum).map(([k, v]) => [k, v - normal[k] * n0] as const).sort((a, c) => Math.abs(c[1]) - Math.abs(a[1])).slice(0, 3).map(([k, v]) => `${k} ${f(v, 1)}`).join(', ');
     const hcs = [...m.before].reverse().concat(m.after).filter((x) => x.hcNew).map((x) => {
       const z = zIn(b, x, 'hcDev');
       const zr = zIn(b, x, 'hcRec');
@@ -436,11 +482,12 @@ function moversSection(b: Book): { lines: string[]; flags: string[] } {
     const cur = m.r;
     const stay = `HC ${cur.hcName} yr ${cur.hcYears} (${cur.hcArc}, dev z${f(zIn(b, cur, 'hcDev'), 1)}, rec z${f(zIn(b, cur, 'hcRec'), 1)})`;
     const res = m.after.map((x) => `${x.w}-${x.l}${x.ap ? ` #${x.ap}` : ''}${x.seed ? ` CFP${x.rd === 3 ? (x.nc ? ' CHAMP' : ' final') : ''}` : ''}`).join(', ');
+    const causes = causesOf(b, m);
     return [
-      `  c${m.r.career} ${t.school} (T${t.profile.tier}, ${t.conference}) yrs ${m.r.y}-${m.r.y + 2}: ${mean(m.before.map((x) => x.w)).toFixed(1)} -> ${mean(m.after.map((x) => x.w)).toFixed(1)} wins (${res})`,
-      `      expected wins ${f(dx, 1)}, luck ${f(dl, 1)} | talent ${f(dT, 1)} (gap to profile ${f(rel(b, m.before[2]), 1)} -> ${f(rel(b, m.after[2]), 1)}): ${ranked}`,
+      `  c${m.r.career} ${t.school} (T${t.profile.tier}, ${t.conference}) yrs ${m.r.y}-${m.r.y + 2}: ${mean(m.before.map((x) => x.w)).toFixed(1)} -> ${mean(m.after.map((x) => x.w)).toFixed(1)} wins (${res})  causes: ${causes.join(', ') || '-'}`,
+      `      expected wins ${f(dx, 1)}, luck ${f(dl, 1)} | talent ${f(dT, 1)} (gap to profile ${f(rel(b, m.before[2]), 1)} -> ${f(rel(b, m.after[2]), 1)}); vs normal: ${ranked}`,
       `      ${[stay, ...hcs].join('; ')}${qbUp ? `; QB ${qbUp.qb > 0 ? `${Math.round(qbUp.qb)} ovr` : ''} yr ${qbUp.y}` : ''}`,
-      `      best HS ${hsBest ? `${hsBest.stars}* ${hsBest.pos} ${hsBest.name} (${hsBest.level})` : '-'}; best transfer ${pBest ? `${pBest.pos} ${pBest.name} ${pBest.ovr} from ${pBest.from}` : '-'}`,
+      `      best HS ${hsBest ? `${hsBest.stars}* ${hsBest.pos} ${hsBest.name} (${Math.round(hsBest.level)})` : '-'}; best transfer ${pBest ? `${pBest.pos} ${pBest.name} ${pBest.ovr} from ${pBest.from}` : '-'}`,
     ];
   };
   const up = pickTop([...moves].sort((a, c) => c.d - a.d));
@@ -465,7 +512,76 @@ function moversSection(b: Book): { lines: string[]; flags: string[] } {
     leadCount.set(lead, (leadCount.get(lead) ?? 0) + 1);
   }
   out.push(`  the talent channel furthest from normal in the swing's direction: ${[...leadCount].sort((a, c) => c[1] - a[1]).map(([k, v]) => `${k} ${pct(v / big.length)}`).join('  ')}`);
-  return { lines: out, flags: flagsSection(b) };
+  return { lines: out, flags: flagsSection(b), moves };
+}
+
+/** The program's own normal: its career means of the HS class level and the portal channel. */
+function teamNorm(b: Book, career: number, team: string): { hs: number; portal: number } {
+  const xs = b.rows.filter((r) => r.career === career && r.team === team && r.led);
+  return { hs: mean(xs.filter((r) => r.hsN).map((r) => r.hsLevel)), portal: mean(xs.map((r) => r.led!.portal)) };
+}
+
+/** Named causes for a swing, each with the swing's sign. */
+function causesOf(b: Book, m: Move): string[] {
+  const dir = Math.sign(m.d);
+  const out: string[] = [];
+  const span = [...m.before].reverse().concat(m.after);
+  // A hire 1+ SD over (or under) the tier, from the last season before through the second after.
+  const hires = span.filter((x) => x.hcNew && x.y >= m.r.y - 1 && x.y <= m.r.y + 1);
+  if (hires.some((x) => dir * Math.max(...(['hcDev', 'hcRec', 'hcGame'] as const).map((k) => dir * zIn(b, x, k))) >= 1)) out.push('hire');
+  const norm = teamNorm(b, m.r.career, m.r.team);
+  // Classes signed after seasons y-4..y-2: freshmen in y-3..y-1, maturing into the window.
+  const cls = [4, 3, 2].map((k) => b.get(m.r.career, m.r.team, m.r.y - k)).filter((x): x is TY => !!x && x.hsN > 0);
+  if (cls.length && dir * (mean(cls.map((x) => x.hsLevel)) - norm.hs) >= 1) out.push('classes');
+  const trans = span.filter((x) => x.led && x.y >= m.r.y - 1 && x.y <= m.r.y + 1);
+  if (dir * trans.reduce((a, x) => a + x.led!.portal - norm.portal, 0) >= 1.5) out.push('portal');
+  const qb0 = m.before[0].qb;
+  if (m.after.some((x) => x.qbId !== m.before[0].qbId && dir * (x.qb - qb0) >= 8)) out.push('qb');
+  const normal = channelMeans(b);
+  if (dir * trans.reduce((a, x) => a + x.led!.grad + x.led!.decl - normal.grad - normal.decl, 0) >= 1.5) out.push('experience');
+  const dx = mean(m.after.map((x) => x.w - x.luck)) - mean(m.before.map((x) => x.w - x.luck));
+  if ((m.d - dx) / m.d > 0.5) out.push('luck');
+  return out;
+}
+
+function causesSection(b: Book, moves: Move[]): string[] {
+  const big = moves.filter((m) => Math.abs(m.d) >= 2.5);
+  const counts = new Map<string, number>();
+  let named = 0;
+  for (const m of big) {
+    const cs = causesOf(b, m);
+    if (cs.some((c) => c !== 'luck')) named++;
+    for (const c of cs) counts.set(c, (counts.get(c) ?? 0) + 1);
+    if (!cs.length) counts.set('none', (counts.get('none') ?? 0) + 1);
+  }
+  return [
+    '', `NAMED CAUSES: each 3-yr swing of 2.5+ wins (${big.length}) checked for causes with its sign: a hire 1+ SD over the tier, the HS classes`,
+    'maturing into it 1+ over the program\'s own norm, a portal haul 1.5+ over its norm, a QB 8+ better or worse, experience (graduation and',
+    'declarations 1.5+ against normal), luck (more than half the swing). Target: 70%+ with a non-luck cause.',
+    `  with a named non-luck cause: ${pct(named / Math.max(1, big.length))}`,
+    `  ${[...counts].sort((a, c) => c[1] - a[1]).map(([k, v]) => `${k} ${pct(v / Math.max(1, big.length))}`).join('  ')}`,
+  ];
+}
+
+function maturationSection(b: Book): string[] {
+  const xs: number[] = []; const y2: number[] = []; const y3: number[] = [];
+  const norms = new Map<string, { hs: number }>();
+  for (const r of b.rows) {
+    if (!r.hsN) continue;
+    const k = `${r.career}|${r.team}`;
+    if (!norms.has(k)) norms.set(k, teamNorm(b, r.career, r.team));
+    const n2 = b.get(r.career, r.team, r.y + 2);
+    const n3 = b.get(r.career, r.team, r.y + 3);
+    if (!n2 || !n3) continue;
+    xs.push(r.hsLevel - norms.get(k)!.hs);
+    y2.push(rel(b, n2) - rel(b, r));
+    y3.push(rel(b, n3) - rel(b, r));
+  }
+  const s = sd(xs) || 1;
+  return [
+    '', 'MATURATION: an HS class against the program\'s own norm (signed after season y), and its talent change by y+2 and y+3.',
+    `  class SD around its norm ${s.toFixed(2)}; per +1 SD: talent by y+2 ${f(cov(xs, y2) / s)} (r ${corr(xs, y2).toFixed(2)}), by y+3 ${f(cov(xs, y3) / s)} (r ${corr(xs, y3).toFixed(2)})`,
+  ];
 }
 
 let meansCache: Record<string, number> | undefined;
@@ -491,15 +607,39 @@ function flagsSection(b: Book): string[] {
   const champs = new Map<string, number>();
   for (const r of b.rows) if (r.nc) champs.set(r.team, (champs.get(r.team) ?? 0) + 1);
   const t1Teams = new Set(t1.map((r) => r.team)).size;
+  const titles = [...champs.values()];
+  const topShare = Math.max(0, ...titles) / Math.max(1, titles.reduce((a, c) => a + c, 0));
   return [
     '', `FLAGS: how often the stories happen, per 10 seasons (${seasons} seasons simulated). Real-FBS rates are rough.`,
     `  T1 losing season: ${per10(slumps)} (real: ~10, about one a year among ${t1Teams} blue bloods)`,
     `  T1 three straight years unranked (starting runs): ${per10(t1out3)} (real: a few a decade)`,
     `  G5 in the CFP: ${per10(g5cfp)} (12-team era guarantees ~10); G5 winning a CFP game: ${per10(g5win)} (real: ~1); G5 in the final: ${per10(g5final)} (real: ~0.2)`,
     `  T4-T5 in the final AP top 25: ${per10(lowTop25)} (real: ~10-15); in the top 10: ${per10(lowTop10)} (real: ~1-2)`,
-    `  national champion from T3 or lower: ${per10(t3champ)} (real: ~0.5); distinct champions: ${champs.size} [${[...champs].sort((a, c) => c[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ')}]`,
+    `  national champion from T3 or lower: ${per10(t3champ)} (real: ~0.5); distinct champions: ${champs.size} (target 12+ in 60 seasons), top program ${pct(topShare)} of titles (target 25% or less) [${[...champs].sort((a, c) => c[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ')}]`,
   ];
 }
+
+/** Switches for the ablation runs: each turns one piece off and returns its restore. */
+const ABLATIONS: Record<string, { what: string; off: () => () => void }> = {
+  coach: {
+    what: 'development and recruiting effects off: HEAD_EFFECT zeroed, no head coach in COACH appeal, the board or the portal pull',
+    off: () => {
+      const saved = { h: { ...HEAD_EFFECT }, r: { ...RECRUITING.head }, p: PORTAL.headCoach };
+      Object.assign(HEAD_EFFECT, { devXp: 0, teachXp: 0, recruit: 0 });
+      Object.assign(RECRUITING.head, { coach: 0, aim: 0 });
+      PORTAL.headCoach = 0;
+      return () => { Object.assign(HEAD_EFFECT, saved.h); Object.assign(RECRUITING.head, saved.r); PORTAL.headCoach = saved.p; };
+    },
+  },
+  edge: {
+    what: 'COACH_EDGE off: no head coach on game day',
+    off: () => { const p = COACH_EDGE.perSd; COACH_EDGE.perSd = 0; return () => { COACH_EDGE.perSd = p; }; },
+  },
+  standing: {
+    what: 'STANDING.recentW 0: the static brand (and no title brand)',
+    off: () => { const w = STANDING.recentW; STANDING.recentW = 0; return () => { STANDING.recentW = w; }; },
+  },
+};
 
 it.runIf(process.env.npm_lifecycle_event === 'movers')('movers report', () => {
   const careers = Number(process.env.MOVERS_CAREERS ?? 3);
@@ -507,25 +647,26 @@ it.runIf(process.env.npm_lifecycle_event === 'movers')('movers report', () => {
   const seed0 = Number(process.env.MOVERS_SEED ?? 1);
   const t0 = Date.now();
   const rows: TY[] = [];
-  const ar: TY[] = [];
+  const ar: Record<string, TY[]> = {};
   if (process.env.MOVERS_LOAD) {
     // Combine careers run in separate processes (each with MOVERS_DUMP).
     for (const file of process.env.MOVERS_LOAD.split(',')) {
-      const d = JSON.parse(readFileSync(file, 'utf8')) as { rows: TY[]; abl: TY[] };
+      const d = JSON.parse(readFileSync(file, 'utf8')) as { rows: TY[]; abl: TY[] | Record<string, TY[]> };
       rows.push(...d.rows);
-      ar.push(...d.abl);
+      for (const [k, v] of Object.entries(Array.isArray(d.abl) ? { coach: d.abl } : d.abl)) (ar[k] ??= []).push(...v);
     }
   } else {
     for (let c = 0; c < careers; c++) rows.push(...career(seed0 + c, n, seed0 + c));
-    if (process.env.MOVERS_ABLATE !== '0') {
-      const saved = { ...HEAD_EFFECT };
-      Object.assign(HEAD_EFFECT, { devXp: 0, teachXp: 0, recruit: 0 });
-      for (let c = 0; c < careers; c++) ar.push(...career(seed0 + c, n, seed0 + c));
-      Object.assign(HEAD_EFFECT, saved);
+    const which = process.env.MOVERS_ABLATE === '0' ? [] : (process.env.MOVERS_ABLATE?.split(',') ?? Object.keys(ABLATIONS));
+    for (const k of which) {
+      const restore = ABLATIONS[k].off();
+      ar[k] = [];
+      for (let c = 0; c < careers; c++) ar[k].push(...career(seed0 + c, n, seed0 + c));
+      restore();
     }
   }
   const b = book(rows);
-  const abl = ar.length ? book(ar) : undefined;
+  const abl = Object.fromEntries(Object.entries(ar).filter(([, v]) => v.length).map(([k, v]) => [k, book(v)]));
   meansCache = undefined;
   const mv = moversSection(b);
   const nC = new Set(rows.map((r) => r.career)).size;
@@ -533,8 +674,9 @@ it.runIf(process.env.npm_lifecycle_event === 'movers')('movers report', () => {
   const lines = [
     `MOVERS (docs/MOVERS.md): ${nC} careers x ${nS} seasons, every side automated, ${((Date.now() - t0) / 1000).toFixed(0)} s.`,
     '', 'PERSISTENCE: how much of a team\'s standing carries from year to year.',
-    ...persistence(b, 'coaches on'), ...(abl ? persistence(abl, 'coaches off (ablation)') : []),
-    ...winsSection(b), ...talentSection(b), ...driversSection(b), ...coachSection(b, abl), ...qbSection(b), ...mv.lines, ...mv.flags,
+    ...persistence(b, 'baseline'),
+    ...winsSection(b), ...talentSection(b), ...driversSection(b), ...maturationSection(b), ...coachSection(b), ...standingSection(b), ...qbSection(b),
+    ...causesSection(b, mv.moves), ...mv.lines, ...mv.flags, ...ablationSection(b, abl),
   ];
   writeFileSync(process.env.MOVERS_OUT ?? 'movers.txt', lines.join('\n') + '\n');
   if (process.env.MOVERS_DUMP) writeFileSync(process.env.MOVERS_DUMP, JSON.stringify({ rows, abl: ar }));

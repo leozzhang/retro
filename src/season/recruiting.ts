@@ -1,3 +1,4 @@
+import { standingOf as programStanding } from './standing';
 import { GROUPS, parseCoachId, type Group } from '../data/coaches';
 import { athleteName } from '../data/depth';
 import { CITIES, REGION, TALENT, TEAM_STATE } from '../data/fbs/geo';
@@ -10,7 +11,7 @@ import type { RatingKey } from '../data/ratings';
 import { TEAMS, teamById } from '../data/teams';
 import { clamp, gauss, hashString, mulberry32 } from '../engine/math';
 import { tell } from './career';
-import { headRecruit } from './coaching';
+import { headRecruit, headRecruitZ } from './coaching';
 import { groupOf } from './emphasis';
 import { temperament } from './morale';
 import { latestPoll, rankIn } from './polls';
@@ -44,7 +45,12 @@ import { baseRoster, headCoachFor, seasonRng, squadFor, staffFor } from './world
  * - `release`: a commit the user lets go to make room for a transfer: his interest in the school falls
  *   to `interest` times what it was, and the program's pipeline in his state loses `pipe`.
  * - `aimBelow`: how far under a school's freshman level (`freshmanLevel`) its board reaches, and `reach`
- *   further per 10 points of prestige it's short of its tier's mean (a weak brand recruits lower);
+ *   further per 10 points of prestige it's short of its tier's mean (a weak brand recruits lower), and
+ *   `reach` per 10 points its standing (season/standing.ts) sits over or under its own prestige, up to
+ *   `head.lift` steps: a program on the rise reaches higher, one in a slump lower;
+ * - `head`: the head coach as a recruiter: his share of the COACH want (`coach`, with the position coach),
+ *   and how far his board's floor rises per SD of his recruit against his tier (`aim`): a great recruiter
+ *   chases better players;
  *   `board.mult` targets per open spot, `board.rank` how high a school must rank among the schools
  *   that would take him for its staff to bother, `board.drop` when it gives up (`board.flip` on one
  *   committed elsewhere), `board.refresh` the weeks it rebuilds.
@@ -104,6 +110,7 @@ export const RECRUITING = {
   decommit: { base: -4.8, gap: 6, firm: -1.5, blowout: 0.8, streak: 0.6, unranked: 0.4, crowd: 0.5, coachLeft: 2.5 },
   early: { base: 1.6, firm: 1.5, late: 0.3 },
   pipe: { coach: 0.3, program: 0.3, grow: 0.12, decay: 0.75, eval: 0.3 },
+  head: { coach: 0.5, aim: 1.5, lift: 2 },
   eval: { bias: 3.5, noise: 6, effort: 2, cpuEffort: 4 },
 };
 
@@ -290,9 +297,11 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
     const w = wp.get(t.id);
     const season = standingOf(rankIn(ap, t.id), w ? w[0] / w[1] : 0.5);
     const recent = past.length ? past.reduce((s, h) => s + standingOf(h.ap!.indexOf(t.id) + 1, h.wp?.[t.id] ?? 0.5), 0) / past.length : season;
-    const titles = state.history.filter((h) => h.champion === t.id).length;
-    const brand = clamp(prof.prestige / 100 + titles * 0.05, 0, 1);
+    // The brand: historical prestige blended with recent results (season/standing.ts).
+    const stand = programStanding(state, t.id);
+    const brand = clamp(stand / 100, 0, 1);
     const staff = staffFor(state, t.id);
+    const hc = headCoachFor(state, t.id);
     const dev = {} as Record<Group, number>;
     const nfl = {} as Record<Group, number>;
     const coach = {} as Record<Group, number>;
@@ -302,7 +311,7 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
       dev[g] = 0.6 * norm(staff[g].r.teach) + 0.4 * (devPct.get(t.id) ?? 0.5);
       const n = picks.get(`${t.id}:${g}`) ?? 0;
       nfl[g] = drafts.length ? 0.5 * brand + 0.5 * clamp((n * R.nfl.perPick * 3) / drafts.length, 0, 1) : brand;
-      coach[g] = norm(staff[g].r.recruit);
+      coach[g] = (1 - R.head.coach) * norm(staff[g].r.recruit) + R.head.coach * norm(hc.r.recruit);
       scout[g] = norm(staff[g].r.scout);
       cpipe[g] = coachPipe(state, staff[g].id);
     }
@@ -335,7 +344,7 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
     const school: RSchool = {
       id: t.id, home: TEAM_STATE[t.id] ?? 'TX', win: R.win.season * season + R.win.recent * recent + R.win.brand * brand,
       dev, nfl, coach, scout, head: headRecruit(state, t.id), chart, target: plan.target, need: plan.need, commits: mine.length, late, aim,
-      floor: new Float64Array(POSITIONS.map((p) => aim.get(p)! - R.aimBelow - R.reach * Math.max(0, TIER_PRESTIGE[prof.tier] - prof.prestige) / 10)), bar2: new Float64Array(POSITIONS.length), fg,
+      floor: new Float64Array(POSITIONS.map((p) => aim.get(p)! - R.aimBelow - R.reach * Math.max(0, TIER_PRESTIGE[prof.tier] - prof.prestige) / 10 + R.reach * clamp((stand - prof.prestige) / 10, -R.head.lift, R.head.lift) + R.head.aim * headRecruitZ(state, t.id))), bar2: new Float64Array(POSITIONS.length), fg,
       pipe: state.teamState[t.id]?.pipe ?? {}, cpipe,
     };
     for (const p of POSITIONS) setBar(school, p);
@@ -753,7 +762,7 @@ function contacts(state: SeasonState, tag: string | number): void {
 function summerVisits(state: SeasonState, team: string, round: number): void {
   const s = recruitSchools(state).get(team)!;
   const rng = seasonRng(state, 'recruit', 'summer-visit', round, team);
-  const atm = R.visit.atm + 0.4 * (teamById(team).profile.prestige / 100);
+  const atm = R.visit.atm + 0.4 * (programStanding(state, team) / 100);
   for (const p of visitorsFor(state, team, Math.ceil(R.visit.n / 2))) visitOn(state, s, p, atm + gauss(rng) * R.visit.vibe);
 }
 
@@ -790,7 +799,7 @@ function gameMood(state: SeasonState, g: SeasonGame, rng: () => number): number 
   const margin = res.home - res.away;
   const ap = latestPoll(state, 'ap');
   const ranked = rankIn(ap, g.away) > 0;
-  let m = V.atm + 0.4 * (teamById(g.home).profile.prestige / 100);
+  let m = V.atm + 0.4 * (programStanding(state, g.home) / 100);
   if (margin > 0) m += V.won + V.margin * Math.min(1, margin / 21) + (ranked ? V.ranked : 0) + (g.name ? V.rivalry : 0);
   else m += V.lost + V.blowout * Math.min(1, -margin / 21) + (-margin <= 7 && ranked ? V.close : 0);
   return m + gauss(rng) * V.vibe;

@@ -2,6 +2,33 @@
 
 _Last updated: 2026-12-01_
 
+## Team movement with causes: program standing, coaches that matter (2026-12-01)
+- **Diagnosis** (`npm run movers`, docs/MOVERS.md):
+  - Movement over seasons was 75% luck, plus roster age (graduation).
+  - Coaches caused nothing: an ablation with them off barely changed the results.
+  - Recruiting was set by static prestige.
+- **Program standing** (`season/standing.ts`): half prestige and half the last 8 seasons, scored by the final power rating (now kept in `SeasonSummary.pr`). It replaces prestige and the permanent title brand in recruiting, the portal, the carousel, the hot seat, the poll prior and fan expectations. No tier drifts.
+- **Head coaches:**
+  - **RECRUIT** shares the COACH want and the portal pull with the position coach, and raises his board (`RECRUITING.head`, `PORTAL.headCoach`; `HEAD_EFFECT.recruit` 0.3).
+  - **New GAME rating:** +1 ovr a side per SD in CPU games (`COACH_EDGE`), drawn last, so the other ratings didn't move.
+  - **DEVELOP and TEACH:** 0.12 and 0.08. They now add rather than multiply, so the league mean stays 1.
+- **Results:**
+  - Talent's share of year-over-year swings: 25% → 30%. Of 3-year swings: 42% → 51%.
+  - Top hires now cause their gains: none with coach effects off.
+  - A new coach's game day shows in his first season.
+  - Head coach recruit moves class level +1.1 per SD.
+  - 13 distinct champions in 60 seasons, up from 8.
+  - The season report's flags are unchanged.
+- **Reports and tests:**
+  - `npm run movers`: NAMED CAUSES, MATURATION, STANDING, and ablations by name (`coach`, `edge`, `standing`).
+  - Tests: src/standing.test.ts.
+  - The coach-leaving recruiting test reacts over 30 commits, since 12 could all stay by chance.
+- **Open:**
+  - HS classes still don't mature into better teams (MATURATION about 0).
+  - Georgia and Ohio State win about two-thirds of the titles on their profile level.
+  - The low tiers are too mobile (T5 portal drift, the open portal item below).
+  - Showing the causes in the UI.
+
 ## Transfer portal: results you can see, bigger classes, staffs that hunt (2026-12-01)
 - **Results:** three head-coach rounds, then a closed round (round 4) that opens MY TARGETS as HOW YOUR PORTAL WENT before signing day: every player you offered, called or visited, and where he went. Each advance's hint says what the round did to your targets. Before, the last round's signings were never shown.
 - **Why users landed nobody:** room, not odds. Open spots were the hold (4) plus half your losses, and position minimums were checked against those few spots, so offers you'd made got silently blocked at decide time. Minimums now check against roster room; a refused offer says why (`offerBlock`); the card's RACE line (`race`) shows you against the schools actually on him and SIGNS NOW.

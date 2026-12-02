@@ -1,3 +1,4 @@
+import { standingOf } from './standing';
 import { teamRatings } from '../data/depth';
 import { TEAMS } from '../data/teams';
 import { clamp, gauss } from '../engine/math';
@@ -76,7 +77,7 @@ export const POWER = { priorGames: 3, priorPts: 11, homeEdge: 2.5, iterations: 3
 function priorZ(state: SeasonState): Map<string, number> {
   const raw = TEAMS.map((t) => {
     const ovr = teamRatings(squadFor(state, t.id)).ovr;
-    return [t.id, ovr * PRIOR_OVR + t.profile.prestige * PRIOR_PRESTIGE] as const;
+    return [t.id, ovr * PRIOR_OVR + standingOf(state, t.id) * PRIOR_PRESTIGE] as const;
   });
   const mean = raw.reduce((s, [, v]) => s + v, 0) / raw.length;
   const sd = Math.sqrt(raw.reduce((s, [, v]) => s + (v - mean) ** 2, 0) / raw.length) || 1;

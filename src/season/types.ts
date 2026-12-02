@@ -591,6 +591,8 @@ export interface SeasonSummary {
   wp?: Record<string, number>;
   /** Level-ups per player by team: the development record. */
   dev?: Record<string, number>;
+  /** Final power ratings by team (season/polls.ts `powerRatings`, schedule strength included), for program standing. */
+  pr?: Record<string, number>;
   /** The NFL draft that followed it (season/draft.ts), in pick order. */
   draft?: DraftPick[];
   /** Every team's season, for the program pages (season/program.ts). History only. */

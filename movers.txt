@@ -1,0 +1,188 @@
+MOVERS (docs/MOVERS.md): 4 careers x 15 seasons, every side automated, 0 s.
+
+PERSISTENCE: how much of a team's standing carries from year to year.
+  baseline
+    lag 1: talent above profile r=0.95   win% r=0.73
+    lag 3: talent above profile r=0.89   win% r=0.68
+    lag 5: talent above profile r=0.84   win% r=0.63
+    reversion: next year's gap = 0.99 x this year's gap -> half-life 69.0 seasons
+    spread of talent around the profile (SD of ovr - profile ovr): yr 1 0.00  yr 8 4.60  yr 15 4.76
+    SD of 5-year talent change by tier: T1 2.77  T2 2.56  T3 2.64  T4 2.80  T5 3.10
+
+WINS: what a season's record is made of. Expected wins = the sum of each game's pregame odds (talent on the day,
+injuries included); luck = wins - expected.
+  expected wins explain 81% of the variance in wins; luck SD 1.45 wins a season; expected-wins SD 2.83
+  year-over-year change in wins (SD 2.40): talent 29%, luck 71%
+  swings of 4+ wins: 1110 (13.4% of team-years), 79% mostly luck
+  luck carries over? r=0.06 (0 = pure luck); one-score games 19821-19821
+
+TALENT: preseason ovr year to year = in-season growth + the offseason ledger (graduation, early declarations,
+portal losses, returners' offseason growth, HS class, portal arrivals, placeholder freshmen and walk-ons). Mean change,
+and its share of the variance of the change (covariance shares; they add to 100%).
+  channel      mean    SD  share   mean by tier T1..T5
+  inseason     0.99  0.35    12%    1.1  1.0  1.0  0.9  0.9
+  grad        -2.53  1.33    49%   -2.1 -2.4 -2.4 -2.7 -2.8
+  decl        -0.28  0.67    11%   -1.1 -0.5 -0.2 -0.1 -0.1
+  pout        -0.43  0.64     7%   -0.2 -0.4 -0.5 -0.4 -0.5
+  dev          1.57  0.47     6%    1.7  1.6  1.6  1.5  1.5
+  hs           0.27  0.48     1%    0.2  0.2  0.3  0.3  0.4
+  portal       0.48  0.78    15%    0.4  0.3  0.3  0.6  1.0
+  fill         0.03  0.15    -1%    0.0  0.0  0.0  0.0  0.0
+  total        0.09  1.45   (ledger closes within 0.0000)
+  the starting QB alone: 26% of it (his overall x 0.135 of team ovr)
+
+WHAT DRIVES EACH CHANNEL (pooled team-years; each beta = the channel's change in team ovr per +1 SD, all else equal;
+coach ratings z-scored within the tier as the sim reads them; gap = ovr above the profile's generated level).
+  development (in+off season) R2 0.05  hcDev  0.05  teach  0.04  gap -0.09  prestige  0.09
+  HS class                   R2 0.03  hcRec  0.04  posRec  0.01  wins -0.08  prestige -0.00  gap -0.02
+  portal in                  R2 0.07  hcRec  0.11  posRec -0.00  wins  0.08  prestige -0.22  gap -0.01
+  losses (grad+decl+portal)  R2 0.00  gap -0.04  wins -0.00  prestige  0.03
+  HS class true level        R2 0.83  hcRec  1.11  posRec  0.23  wins  1.38  prestige  4.65  gap -0.52
+  3-yr talent change         R2 0.14  hcDev  0.12  teach  0.01  hcRec  0.77  posRec  0.16  luck -0.01  gap -0.58
+
+MATURATION: an HS class against the program's own norm (signed after season y), and its talent change by y+2 and y+3.
+  class SD around its norm 2.30; per +1 SD: talent by y+2  0.23 (r 0.11), by y+3  0.27 (r 0.12)
+
+COACHES: the head coach at year y and the team three years on.
+  staff composite top 10%: n 663, talent  1.44, wins  0.73
+  staff composite bottom 10%: n 663, talent -0.76, wins -0.29
+  head coach arc riser   : n 1280, talent  0.37, wins  0.18
+  head coach arc late    : n 667, talent  0.36, wins  0.21
+  head coach arc steady  : n 2365, talent -0.05, wins -0.10
+  head coach arc plateau : n 1298, talent -0.03, wins  0.02
+  head coach arc fading  : n 1014, talent -0.32, wins -0.17
+  new head coaches 814; the ones 1.5+ SD above their tier (207): talent 3 yrs on  1.47, wins  1.16
+
+STANDING (season/standing.ts): standing minus prestige from year 8 on, by tier. Target: medians near 0 (no tier drifts),
+tails wide enough for a rise or a fall to show.
+  T1: p5 -10.7  median -2.2  p95  1.9
+  T2: p5 -6.2  median  0.7  p95  8.5
+  T3: p5 -5.6  median -0.9  p95  6.2
+  T4: p5 -7.2  median -0.3  p95  8.5
+  T5: p5 -4.2  median  2.1  p95  7.0
+  a new head coach's first season: expected wins change per +1 ovr change in game-day edge  0.99 (n 1043)
+
+STAR QB: a new starting QB 10+ overall better than last year's, and the season he brings.
+  n 59 (0.7% of team-years): wins  0.54, team ovr  3.18
+  every team-year: wins  0.00
+
+NAMED CAUSES: each 3-yr swing of 2.5+ wins (831) checked for causes with its sign: a hire 1+ SD over the tier, the HS classes
+maturing into it 1+ over the program's own norm, a portal haul 1.5+ over its norm, a QB 8+ better or worse, experience (graduation and
+declarations 1.5+ against normal), luck (more than half the swing). Target: 70%+ with a non-luck cause.
+  with a named non-luck cause: 70%
+  luck 47%  experience 39%  qb 27%  classes 17%  hire 16%  none 14%  portal 7%
+
+MOVERS: the biggest swings in wins, the three seasons from year y against the three before. Each card: where the change
+came from (talent vs luck in expected wins), the talent ledger summed over the transition, and the staff.
+  RISES
+  c4 Northern Illinois (T5, Mountain West) yrs 9-11: 3.7 -> 9.7 wins (9-5, 11-3 #25, 9-5)  causes: qb, experience, luck
+      expected wins  2.9, luck  3.1 | talent  9.3 (gap to profile  6.4 ->  15.8); vs normal: grad  5.7, dev  2.4, decl  1.4
+      HC Austin Gordon yr 4 (steady, dev z 2.1, rec z 1.9); new HC yr 6 Austin Gordon (steady, develop 71 z 1.3, recruit 70 z 1.4)
+      best HS 4* QB Cade Fleming (73); best transfer DT Braden Nwosu 79 from illinois
+  c4 South Alabama (T4, Sun Belt) yrs 9-11: 3.3 -> 9.0 wins (9-4, 6-6, 12-2 #24)  causes: qb, experience
+      expected wins  4.6, luck  1.1 | talent  7.2 (gap to profile -1.2 ->  6.0); vs normal: grad  2.4, pout  1.4, decl  1.3
+      HC Levi Whitaker yr 3 (late, dev z 1.3, rec z 2.1); new HC yr 7 Levi Whitaker (late, develop 78 z 1.3, recruit 88 z 2.3)
+      best HS 4* CB Micah Kirkland (74); best transfer HB Kai Vance 79 from westvirginia
+  c1 Michigan State (T3, Big Ten) yrs 4-6: 2.3 -> 7.7 wins (8-5, 8-5, 7-6)  causes: hire, qb, experience
+      expected wins  4.5, luck  0.8 | talent  11.2 (gap to profile  0.0 ->  11.2); vs normal: grad  4.5, inseason  2.3, dev  2.3
+      HC Riley Ross yr 1 (plateau, dev z 1.3, rec z 2.0); new HC yr 4 Riley Ross (plateau, develop 91 z 1.3, recruit 97 z 2.0); new HC yr 5 Grant Maxwell (plateau, develop 77 z 0.3, recruit 85 z 0.9)
+      best HS 3* DT Lamar Jeffries (80); best transfer OG Julian O'Connor 79 from fau
+  c1 San Diego State (T4, Pac-12) yrs 4-6: 4.0 -> 9.3 wins (12-2 #17 CFP, 10-4, 6-7)  causes: classes, luck
+      expected wins  2.6, luck  2.7 | talent  4.0 (gap to profile  0.0 ->  4.0); vs normal: decl  1.4, hs  1.1, portal  1.1
+      HC AJ Gordon yr 1 (plateau, dev z-0.4, rec z-0.1); new HC yr 4 AJ Gordon (plateau, develop 51 z-0.4, recruit 55 z-0.1)
+      best HS 3* HB Brayden Long (74); best transfer OG Miles Vance 80 from california
+  c4 Baylor (T3, Big 12) yrs 9-11: 3.7 -> 9.0 wins (8-5, 9-4, 10-3 #23)  causes: hire, luck
+      expected wins  2.6, luck  2.8 | talent  1.4 (gap to profile -0.6 ->  0.9); vs normal: pout -2.9, hs  1.9, dev  1.3
+      HC Jared Jordan yr 5 (late, dev z-1.0, rec z-1.6); new HC yr 10 Roman Gallagher (riser, develop 84 z 0.5, recruit 96 z 1.3); QB 75 ovr yr 10
+      best HS 4* TE Eli Stephens (76); best transfer P Sawyer Burke 80 from utsa
+  c1 ULM (T5, Sun Belt) yrs 4-6: 1.0 -> 6.3 wins (5-7, 8-5, 6-6)  causes: hire
+      expected wins  3.5, luck  1.8 | talent  10.8 (gap to profile  0.0 ->  10.8); vs normal: portal  12.7, pout -5.2, hs  1.7
+      HC Josh Bell yr 1 (plateau, dev z 1.1, rec z 1.3); new HC yr 2 Roman Murphy (fading, develop 48 z-0.2, recruit 44 z-0.7); new HC yr 4 Josh Bell (plateau, develop 62 z 1.1, recruit 62 z 1.3)
+      best HS 3* MLB Brandon Jeffries (71); best transfer TE Roman Obi 72 from oregonstate
+  c1 Kennesaw State (T5, C-USA) yrs 4-6: 2.0 -> 7.3 wins (9-5, 7-6, 6-8)  causes: luck
+      expected wins  2.3, luck  3.1 | talent  5.7 (gap to profile  0.0 ->  5.7); vs normal: portal  5.6, grad -3.4, decl  1.0
+      HC AJ Crawford yr 1 (fading, dev z-0.1, rec z 0.1); new HC yr 4 AJ Crawford (fading, develop 50 z-0.1, recruit 52 z 0.1)
+      best HS 3* DT Jonah Bradley (68); best transfer OT Max Jordan 81 from texasam
+  c1 Auburn (T2, SEC) yrs 6-8: 4.7 -> 10.0 wins (8-5 #22, 12-3 #6 CFP, 10-3 #7 CFP)  causes: hire, experience
+      expected wins  3.3, luck  2.0 | talent  2.6 (gap to profile -1.3 ->  1.3); vs normal: grad  3.9, dev  2.1, pout -2.0
+      HC Dante Kemp yr 2 (plateau, dev z 1.4, rec z 1.2); new HC yr 5 Dante Kemp (plateau, develop 95 z 1.3, recruit 94 z 1.1)
+      best HS 4* DE Kaden Wells (82); best transfer OG Donovan James 83 from clemson
+  c2 Navy (T4, American) yrs 4-6: 4.3 -> 9.7 wins (12-2 #12, 9-5, 8-5)  causes: hire
+      expected wins  3.6, luck  1.7 | talent  6.7 (gap to profile  0.0 ->  6.7); vs normal: portal  5.1, pout -4.4, hs  3.3
+      HC Elijah Peterson yr 2 (steady, dev z 2.9, rec z 2.7); new HC yr 2 Kymani Whitaker (plateau, develop 86 z 2.7, recruit 72 z 1.5); new HC yr 3 Elijah Peterson (steady, develop 91 z 3.1, recruit 88 z 2.9)
+      best HS 4* HB Shawn Vaughn (77); best transfer K Avery Nelson 85 from arizonastate
+  c2 Sam Houston (T5, C-USA) yrs 4-6: 4.7 -> 10.0 wins (8-6, 11-3, 11-3 #25)  causes: hire
+      expected wins  3.7, luck  1.7 | talent  13.3 (gap to profile  0.0 ->  13.3); vs normal: portal  9.7, pout -3.8, grad  2.7
+      HC Jabari Black yr 1 (late, dev z-0.3, rec z 1.4); new HC yr 4 Jabari Black (late, develop 47 z-0.3, recruit 68 z 1.4); QB 70 ovr yr 4
+      best HS 3* WR Gavin Wells (71); best transfer HB Cooper Tupou 79 from tulsa
+  c2 UNLV (T4, Mountain West) yrs 5-7: 4.7 -> 10.0 wins (9-4, 10-4, 11-3)  causes: qb, experience
+      expected wins  2.8, luck  2.5 | talent  3.0 (gap to profile  0.3 ->  3.3); vs normal: decl  1.2, grad  1.1, pout  0.9
+      HC Emmanuel Murphy yr 1 (riser, dev z 0.1, rec z-0.2); new HC yr 5 Emmanuel Murphy (riser, develop 60 z 0.1, recruit 55 z-0.2)
+      best HS 3* P Nick Irving (76); best transfer OG Kai O'Connor 78 from pittsburgh
+  c1 Coastal Carolina (T4, Sun Belt) yrs 6-8: 3.7 -> 8.7 wins (7-6, 9-4, 10-3)  causes: hire, experience
+      expected wins  3.9, luck  1.1 | talent  4.9 (gap to profile  4.7 ->  9.7); vs normal: hs  3.2, grad -2.2, inseason  1.1
+      HC Jeremiah Nwosu yr 4 (plateau, dev z 1.4, rec z 1.8); new HC yr 3 Jeremiah Nwosu (plateau, develop 71 z 1.4, recruit 74 z 1.6); new HC yr 7 Levi Whitaker (late, develop 78 z 1.7, recruit 91 z 2.6)
+      best HS 3* CB Roman Lane (72); best transfer HB Garrett Underwood 77 from texas
+  FALLS
+  c4 Texas Tech (T2, Big 12) yrs 4-6: 9.7 -> 3.7 wins (5-7, 5-7, 1-11)  causes: classes, qb
+      expected wins -5.2, luck -0.8 | talent -9.5 (gap to profile  0.0 -> -9.5); vs normal: grad -3.2, pout -2.2, portal -2.0
+      HC Isaiah Irving yr 4 (plateau, dev z-2.2, rec z-2.8); QB 67 ovr yr 4
+      best HS 4* OLB Spencer Fifita (79); best transfer OG Ian Matthews 79 from floridastate
+  c2 Texas Tech (T2, Big 12) yrs 4-6: 10.7 -> 4.7 wins (5-7, 4-8, 5-7)  causes: qb, experience
+      expected wins -4.2, luck -1.8 | talent -9.3 (gap to profile  0.0 -> -9.3); vs normal: grad -7.8, decl -1.6, dev -1.2
+      HC Isaiah Irving yr 4 (plateau, dev z-2.3, rec z-2.3); QB 72 ovr yr 4
+      best HS 4* HB Parker Hayes (78); best transfer K Sam Keltner 92 from oklahomastate
+  c4 Arizona (T3, Big 12) yrs 7-9: 8.3 -> 2.7 wins (3-9, 0-12, 5-7)  causes: luck
+      expected wins -1.0, luck -4.7 | talent -3.6 (gap to profile -0.9 -> -4.5); vs normal: fill  3.7, pout -2.3, portal -2.1
+      HC Sam Hughes yr 7 (steady, dev z-1.5, rec z-1.8); new HC yr 9 Ben Bell (steady, develop 67 z-0.7, recruit 65 z-0.8)
+      best HS 4* CB Logan Butler (77); best transfer OLB Braden Myers 76 from nebraska
+  c3 Miami (T1, ACC) yrs 4-6: 14.0 -> 8.7 wins (9-4, 8-5, 9-4 #12 CFP)  causes: experience
+      expected wins -4.5, luck -0.8 | talent -9.3 (gap to profile  0.0 -> -9.3); vs normal: decl -8.1, pout  1.9, grad -1.3
+      HC Wyatt Easley yr 4 (plateau, dev z-0.6, rec z-1.7)
+      best HS 4* OG Dawson Fisher (81); best transfer C Dante Bennett 83 from fau
+  c3 Nebraska (T2, Big Ten) yrs 12-14: 9.0 -> 3.7 wins (5-7, 5-7, 1-11)  causes: qb, luck
+      expected wins -2.2, luck -3.2 | talent -3.3 (gap to profile -1.6 -> -4.9); vs normal: portal -2.1, dev -1.6, decl  1.4
+      HC Garrett Lockett yr 12 (steady, dev z-1.0, rec z-1.8); QB 78 ovr yr 13
+      best HS 4* OT Brandon Hunt (75); best transfer TE Will White 71 from tennessee
+  c4 Boston College (T3, ACC) yrs 4-6: 7.7 -> 2.3 wins (3-9, 2-10, 2-10)  causes: classes
+      expected wins -3.7, luck -1.6 | talent -2.8 (gap to profile  0.0 -> -2.8); vs normal: pout -7.9, portal  4.1, grad -2.9
+      HC Khalil Lattimore yr 4 (plateau, dev z 0.0, rec z-1.3); new HC yr 5 Julian Fleming (steady, develop 56 z-1.0, recruit 70 z 0.1)
+      best HS 4* OLB Jonah Ford (77); best transfer HB Darius Wallace 74 from army
+  c1 Texas (T1, SEC) yrs 4-6: 10.7 -> 5.3 wins (5-7, 5-7, 6-7)  causes: classes, experience
+      expected wins -3.4, luck -2.0 | talent -8.3 (gap to profile  0.0 -> -8.3); vs normal: decl -5.5, portal -2.4, grad -1.6
+      HC Andre Campbell yr 4 (fading, dev z-1.8, rec z-2.3)
+      best HS 4* DT Miles Whitaker (82); best transfer SS James Burke 83 from texasam
+  c2 Florida Atlantic (T4, American) yrs 5-7: 7.3 -> 2.0 wins (1-11, 2-10, 3-9)  causes: qb, experience, luck
+      expected wins -1.9, luck -3.4 | talent -4.9 (gap to profile  0.4 -> -4.5); vs normal: grad -4.6, pout -1.4, hs -1.1
+      HC Elijah Whitfield yr 5 (riser, dev z-1.0, rec z-0.0); QB 68 ovr yr 6
+      best HS 3* WR Demetrius Morgan (70); best transfer OG Sam Sims 72 from auburn
+  c4 Liberty (T3, C-USA) yrs 4-6: 9.3 -> 4.3 wins (4-8, 4-8, 5-7)  causes: classes, experience
+      expected wins -3.7, luck -1.3 | talent -2.4 (gap to profile  0.0 -> -2.4); vs normal: grad -6.4, portal  1.6, pout  1.1
+      HC Will Williams yr 4 (steady, dev z-0.4, rec z-1.6)
+      best HS 2* DT Kamari Graham (67); best transfer TE Nico Murphy 77 from westvirginia
+  c4 UTSA (T4, American) yrs 12-14: 8.7 -> 3.7 wins (4-8, 4-8, 3-9)  causes: qb, luck
+      expected wins -2.2, luck -2.8 | talent -3.3 (gap to profile -1.2 -> -4.5); vs normal: hs -1.6, inseason -1.3, portal -1.1
+      HC Peyton Martin yr 12 (plateau, dev z-0.6, rec z-1.4); QB 70 ovr yr 14
+      best HS 3* QB Jaden Price (71); best transfer WR Ricky Lattimore 76 from houston
+  c3 Miami (OH) (T4, MAC) yrs 11-13: 9.7 -> 4.7 wins (5-7, 4-8, 5-7)  causes: qb, luck
+      expected wins -1.1, luck -3.9 | talent -2.4 (gap to profile  3.0 ->  0.6); vs normal: grad -5.0, portal  3.4, dev -1.4
+      HC Amari Hoffman yr 11 (steady, dev z 0.5, rec z-0.8)
+      best HS 3* OT Avery Hoffman (77); best transfer HB Miles Hollis 76 from cincinnati
+  c4 Tulane (T3, American) yrs 13-15: 9.7 -> 4.7 wins (7-6, 3-9, 4-8)  causes: -
+      expected wins -2.7, luck -2.3 | talent -2.3 (gap to profile  5.5 ->  3.2); vs normal: portal -1.7, dev -1.3, pout  1.2
+      HC Tristan Graham yr 11 (steady, dev z-0.9, rec z-0.1)
+      best HS 3* WR Cole Myers (75); best transfer SS Keon Powell 75 from louisiana
+  every 3-yr swing of 2.5+ wins a season (831): talent's share of the swing, median 51%
+  the talent channel furthest from normal in the swing's direction: grad 44%  portal 18%  decl 13%  dev 8%  pout 8%  hs 6%  inseason 2%  fill 1%
+
+FLAGS: how often the stories happen, per 10 seasons (60 seasons simulated). Real-FBS rates are rough.
+  T1 losing season: 11.8 (real: ~10, about one a year among 14 blue bloods)
+  T1 three straight years unranked (starting runs): 3.2 (real: a few a decade)
+  G5 in the CFP: 18.5 (12-team era guarantees ~10); G5 winning a CFP game: 7.2 (real: ~1); G5 in the final: 1.5 (real: ~0.2)
+  T4-T5 in the final AP top 25: 32.3 (real: ~10-15); in the top 10: 2.7 (real: ~1-2)
+  national champion from T3 or lower: 0.2 (real: ~0.5); distinct champions: 13 (target 12+ in 60 seasons), top program 42% of titles (target 25% or less) [georgia 25, ohiostate 18, byu 4, usc 3, miami 2, lsu 1, virginiatech 1, notredame 1, smu 1, clemson 1, stanford 1, alabama 1, auburn 1]
+
+ABLATIONS: the same seeds with one piece switched off. What changes is what that piece causes.
+  baseline   talent spread 4.76, SD 3-yr change 2.32, mean |dW| 1.86, talent share of dW 29%, r(HC, 3-yr) 0.28, hires 1.5+ SD:  1.6/ 1.3 vs rest  0.4/ 0.2 (talent/wins 3 yrs on)
+  standing   talent spread 4.88, SD 3-yr change 2.39, mean |dW| 1.86, talent share of dW 30%, r(HC, 3-yr) 0.27, hires 1.5+ SD:  2.0/ 1.0 vs rest  0.4/ 0.3 (talent/wins 3 yrs on)   (STANDING.recentW 0: the static brand (and no title brand))
+  standing   flags: T1 losing season: 10.0 (real: ~10, about one a year among 14 blue bloods) | T1 three straight years unranked (starting runs): 2.3 (real: a few a decade) | G5 in the CFP: 19.0 (12-team era guarantees ~10); G5 winning a CFP game: 6.5 (real: ~1); G5 in the final: 1.0 (real: ~0.2) | T4-T5 in the final AP top 25: 29.8 (real: ~10-15); in the top 10: 2.5 (real: ~1-2) | national champion from T3 or lower: 0.0 (real: ~0.5); distinct champions: 8 (target 12+ in 60 seasons), top program 35% of titles (target 25% or less) [ohiostate 21, georgia 13, michigan 11, alabama 7, miami 2, florida 2, oregon 2, notredame 2]

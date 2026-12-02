@@ -82,7 +82,7 @@ Season Y recruits the class of Y+1. Every school runs the same code. The user's 
 
 - **Summer** (`openRecruiting`, at `newSeason`): every staff, the user's included, builds a board and runs 4 rounds of contacts, summer official visits and offers. Early deciders commit.
 - **Weekly** (`recruitWeek`, the `recruit` week step after the polls):
-  1. Home games host official visits: the user's picks (HOST VISIT) and the staffs' for everyone else. The boost scales with the atmosphere (prestige), then the result: a win, the margin, a ranked opponent, a rivalry. A blowout loss can backfire, and `spotlight` scales the swing. The user's visitors make the news ("LOVED IT" ... "LEFT COLD").
+  1. Home games host official visits: the user's picks (HOST VISIT) and the staffs' for everyone else. The boost scales with the atmosphere (standing), then the result: a win, the margin, a ranked opponent, a rivalry. A blowout loss can backfire, and `spotlight` scales the swing. The user's visitors make the news ("LOVED IT" ... "LEFT COLD").
   2. Contacts: each position coach works `contacts` (8) prospects on his part of the board: top targets first, then offers he's waiting on, then his commits, then the best reads. Interest builds with his recruit rating, the school's appeal and pipelines, and saturates at `cap`. Interest a school isn't working decays.
   3. Boards refresh at weeks 3, 6, 9 and 12. Offers go out weekly (CPU staffs, or a delegated user).
   4. Decisions:
@@ -93,11 +93,11 @@ Season Y recruits the class of Y+1. Every school runs the same code. The user's 
      - The plan is kept (`RecruitingState.plan`): commits within it hold roster spots through the portal; those past it don't.
 - **Appeal** is the prospect's wants times the school's factors:
   - PT: making next year's two-deep, judged on returners plus `growth` and the commits at his position
-  - WIN: this season, the last two, and the brand
+  - WIN: this season, the last two, and the brand: the program's standing (`season/standing.ts`), half its prestige and half its recent seasons, so titles count only while they're recent
   - DEV: the position coach's teach and the program's development record
   - HOME
   - NFL: the program's draft picks at his group
-  - COACH: the position coach's recruit rating
+  - COACH: the position coach's recruit rating and the head coach's, half each (`head.coach`)
 
   On top come a dream school's pull and the program's pipeline in his state. His **market** is the schools whose boards reach him (`buildMarkets`).
 - **The CPU staffs** (and a delegated user):
@@ -106,7 +106,7 @@ Season Y recruits the class of Y+1. Every school runs the same code. The user's 
     - The user sets his own on the CLASS tab with `[`/`]` (0 to `holdMax`, 15) until the portal opens (`RecruitingState.hold`). A delegated staff uses it too.
     - Portal losses aren't planned for: signing day, after the portal, fills them.
   - **Once departures have run,** the class is the room under the cap: the roster (with the early signees and transfers on it) and the commits still to come, with no over-commits.
-  - **Board:** `board.mult` targets a spot, from prospects who rank the school in their top 12 among the schools that would take them; a board still short reaches to the top 24. Each staff ranks by its own read (`estimate`): a weak scout's lasting bias plus noise that shrinks with effort. A program with less brand than its tier reaches lower (`reach`).
+  - **Board:** `board.mult` targets a spot, from prospects who rank the school in their top 12 among the schools that would take them; a board still short reaches to the top 24. Each staff ranks by its own read (`estimate`): a weak scout's lasting bias plus noise that shrinks with effort. A program with less brand than its tier reaches lower (`reach`). A program whose standing has risen over its prestige reaches higher, and one in a slump lower, up to `head.lift` steps. The head coach's recruit raises the floor 1.5 per SD against his tier (`head.aim`).
   - **Offers:** to prospects who rank it top 6, within twice the class plus `paceOffers` when behind pace. Offers to prospects committed elsewhere stand but don't count against the budget.
 - **The carousel** (`recruitsReact`, at its close): an unsigned commit whose head coach or position coach left rolls on decommitting, and the coach's new school picks up interest.
 - **Early signees join** `TeamState.roster.in` as the portal opens (`joinRosters`), as freshmen, with baseline morale and a `signed` career line. They don't grow this offseason and can't enter the portal before they enroll. A roster they put over 85 sends its lowest players to the portal (`overCap`); with the class capped at its plan that's rare.

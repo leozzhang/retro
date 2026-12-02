@@ -1,3 +1,4 @@
+import { standingOf as programStanding } from './standing';
 import type { Athlete } from '../data/athletes';
 import { headRecruit } from './coaching';
 import { REACT } from './carousel';
@@ -16,7 +17,7 @@ import { moraleOf, temperament } from './morale';
 import { latestPoll, rankIn } from './polls';
 import { heldSpots, portalHold, releaseCommit } from './recruiting';
 import type { CoachPromise, LeavingEntry, NewsItem, PortalEntrant, PortalReason, PortalState, Progress, SeasonState, TeamState } from './types';
-import { baseRoster, seasonRng, squadFor, staffFor } from './world';
+import { baseRoster, headCoachFor, seasonRng, squadFor, staffFor } from './world';
 
 /**
  * The transfer portal, the first offseason system (docs/PORTAL.md). No currency: a school's pull is
@@ -34,7 +35,7 @@ import { baseRoster, seasonRng, squadFor, staffFor } from './world';
  * Portal tuning.
  * - `ptScale`: overall points per logistic unit of the playing-time factor around the starting bar.
  * - `crackPt`: the PT factor at which a school counts toward his market; `marketPct` the market's percentile.
- * - `win`: this season, the last `history` seasons and the brand (prestige plus `titleBrand` a title).
+ * - `win`: this season, the last `history` seasons and the brand (the program's standing, season/standing.ts).
  *   `lossAversion`: a step down from his current program's WIN counts this much extra.
  * - `signShare`: the share of the players a school lost to the portal it can replace from it, on top of
  *   the spots its class held back (`portalHold`, season/recruiting.ts). National signing day, after the
@@ -52,7 +53,7 @@ import { baseRoster, seasonRng, squadFor, staffFor } from './world';
  *   with an offer guarantees, `kept`/`broken` the morale they leave, `startShare`/`snapsShare` the
  *   share of games he must start for it to be kept.
  * - `coach`, `call`, `visit`: interest per action (scaled by the school's appeal; the coach's by his
- *   `recruit` too). `coachTargets` per position coach a round; `calls`/`visits` per head coach a round.
+ *   `recruit` too). `coachTargets` per position coach a round; `headCoach` the head coach's recruit's share of a position coach's pull; `calls`/`visits` per head coach a round.
  * - `threshold`: the score a player needs to sign in the rounds before the last, raised by `thrOvr` per 5
  *   overall over 75 and `thrOffers` per extra offer; `floor` in the last round (`LAST_ROUND`).
  * - `depthCut`: a depth signing (not a would-be starter) needs the school in his top this-many, where a
@@ -67,7 +68,7 @@ export const PORTAL = {
   crackPt: 0.5,
   marketPct: 0.85,
   marketMin: 3,
-  win: { season: 0.45, recent: 0.3, brand: 0.25, titleBrand: 0.05, history: 2 },
+  win: { season: 0.45, recent: 0.3, brand: 0.25, history: 2 },
   dev: { teach: 0.45, record: 0.3, nfl: 0.25 },
   nfl: { drafts: 3, first: 2, day2: 1, late: 0.5, perPick: 0.5 },
   hunt: { gap: 5, offers: 1 },
@@ -82,6 +83,7 @@ export const PORTAL = {
   freshStart: 0.15,
   returnHit: 0.25,
   coachTargets: 4,
+  headCoach: 0.5,
   coach: 0.12,
   call: 0.05,
   visit: 0.15,
@@ -220,8 +222,8 @@ function winFactor(state: SeasonState, id: string, wp: number): number {
   const season = standingOf(rankIn(latestPoll(state, 'ap'), id), wp);
   const past = state.history.filter((h) => h.year < state.year && h.ap).slice(-PORTAL.win.history);
   const recent = past.length ? past.reduce((s, h) => s + standingOf(h.ap!.indexOf(id) + 1, h.wp?.[id] ?? 0.5), 0) / past.length : season;
-  const titles = state.history.filter((h) => h.champion === id).length;
-  const brand = clamp(teamById(id).profile.prestige / 100 + titles * PORTAL.win.titleBrand, 0, 1);
+  // The brand: historical prestige blended with recent results (season/standing.ts); titles count through it.
+  const brand = clamp(programStanding(state, id) / 100, 0, 1);
   return PORTAL.win.season * season + PORTAL.win.recent * recent + PORTAL.win.brand * brand;
 }
 
@@ -770,9 +772,11 @@ export function coachesWork(state: SeasonState, round: number): Map<string, stri
   for (const t of TEAMS) {
     const s = board.schools.get(t.id)!;
     const staff = staffFor(state, t.id);
+    const head = clamp((headCoachFor(state, t.id).r.recruit - 30) / 65, 0, 1);
     const mine: string[] = [];
     for (const g of GROUPS) {
-      const rec = clamp(((staff[g].r.recruit ?? 50) - 30) / 65, 0, 1);
+      // The position coach works the room; the head coach's name opens doors (`headCoach`).
+      const rec = (1 - PORTAL.headCoach) * clamp(((staff[g].r.recruit ?? 50) - 30) / 65, 0, 1) + PORTAL.headCoach * head;
       const rng = seasonRng(state, 'portal', 'coach', round, t.id, g);
       const cands = pending
         .filter((e) => groupOf(e.pos) === g && e.ovr > barAt(s, e.pos, 2) - 1 && !(t.id === user && portal.drop.includes(e.id)))

@@ -237,7 +237,7 @@ function drawStaff(g: CanvasRenderingContext2D, s: SeasonState, v: CarouselView)
   const me = headCoachFor(s, u);
   const tree = treeOf(s, me.id);
   const heads = tree.filter((x) => x.role === 'HC').length;
-  text(g, `YOU: DEV ${me.r.develop}  REC ${me.r.recruit}  EVAL ${me.r.eval}   TREE ${treeScore(tree)}: ${heads} HC OF ${tree.length} BRANCHES`, 10, 52, { color: GOLD });
+  text(g, `YOU: DEV ${me.r.develop}  REC ${me.r.recruit}  EVAL ${me.r.eval}  GAME ${me.r.game}   TREE ${treeScore(tree)}: ${heads} HC OF ${tree.length} BRANCHES`, 10, 52, { color: GOLD });
   text(g, 'CHAIR', cols.role, head, { color: DIM, shadow: false });
   text(g, 'COACH', cols.name, head, { color: DIM, shadow: false });
   text(g, 'AGE', cols.age, head, { color: DIM, shadow: false });

@@ -296,6 +296,8 @@ export interface SimOptions {
   emph?: { home?: TeamMods; away?: TeamMods };
   /** Collects the game drive by drive for highlights (season/story.ts). Draws no random numbers. */
   story?: GameStory;
+  /** Each side's head coach on game day, in overall points (season/coaching.ts `coachEdge`). */
+  coach?: { home: number; away: number };
 }
 
 /** The game's casting stream, forked once from its results' stream. */
@@ -305,8 +307,8 @@ export function simGame(home: Squad, away: Squad, rng: Rng, opts: SimOptions = {
   const edge = opts.neutral ? 0 : GAME_SIM.homeEdge;
   const pace = clamp(1 + gauss(rng) * GAME_SIM.paceSd, 0.7, 1.3);
   const cast = castStream(rng);
-  const h = side(home, opts.plans?.home ?? autoGamePlan(home, away), edge, cast, opts.emph?.home);
-  const a = side(away, opts.plans?.away ?? autoGamePlan(away, home), 0, cast, opts.emph?.away);
+  const h = side(home, opts.plans?.home ?? autoGamePlan(home, away), edge + (opts.coach?.home ?? 0), cast, opts.emph?.home);
+  const a = side(away, opts.plans?.away ?? autoGamePlan(away, home), opts.coach?.away ?? 0, cast, opts.emph?.away);
   // Always told, for the game page's plays: telling draws no random numbers.
   const story = opts.story ?? newStory(h.id, a.id);
   const firstHalf = rng() < 0.5 ? h : a;
@@ -470,8 +472,11 @@ export function settleTie(
   return { ...result, home: h.tl.points, away: a.tl.points, ot, box: { ...result.box, players: [...result.box.players, ...h.lines.values(), ...a.lines.values()] } };
 }
 
-/** Rough win probability for the home side from the team overalls, for previews and upset detection. */
-export function winOdds(home: Squad, away: Squad, neutral = false): number {
-  const gap = teamRatings(home).ovr - teamRatings(away).ovr + (neutral ? 0 : GAME_SIM.homeEdge * 2);
+/**
+ * Rough win probability for the home side from the team overalls, for previews and upset detection.
+ * `coach`: the home side's game-day edge over the away side's, in overall points (season/coaching.ts `coachEdge`).
+ */
+export function winOdds(home: Squad, away: Squad, neutral = false, coach = 0): number {
+  const gap = teamRatings(home).ovr - teamRatings(away).ovr + (neutral ? 0 : GAME_SIM.homeEdge * 2) + coach * 2;
   return clamp(1 / (1 + Math.exp(-gap / 4)), 0.01, 0.99);
 }
