@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { anyCoach, applyCoachDelta, buildHeadCoach, buildStaff, COACH_ROLES, GA, generatedCoach, generatedHeadCoach, parseCoachId } from './data/coaches';
 import { TEAMS, teamById } from './data/teams';
 import {
-  ARCS, archiveCoaches, coachArc, coachCareerOf, programXp, progressCoaches, type Arc,
+  ARCS, archiveCoaches, coachArc, coachCareerOf, programXp, progressCoaches, tierDev, type Arc,
 } from './season/coaching';
 import {
   coachNow, fireAssistant, hire, interview, offerChair, outsideFor, poolFor, retireOdds, seenRatings, treeOf, treeScore, userChairs,
@@ -146,7 +146,8 @@ describe('coaches over time', () => {
     const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
     for (const pos of ['QB', 'WR', 'DT', 'CB'] as const) expect(mean(TEAMS.map((t) => programXp(s, t.id)(pos)))).toBeCloseTo(1, 2);
     const best = TEAMS.reduce((a, t) => (headCoachFor(s, t.id).r.develop > headCoachFor(s, a.id).r.develop ? t : a));
-    expect(mean((['QB', 'HB', 'WR', 'TE', 'OT', 'DE', 'OLB', 'CB'] as const).map((p) => programXp(s, best.id)(p)))).toBeGreaterThan(1.04);
+    // The coaches' part, less the program's tier (`PROGRAM_DEV`).
+    expect(mean((['QB', 'HB', 'WR', 'TE', 'OT', 'DE', 'OLB', 'CB'] as const).map((p) => programXp(s, best.id)(p))) - tierDev(best.id)).toBeGreaterThan(1.04);
     // A better QB coach lifts the QBs, and only them.
     const better = season();
     better.coaches = { 'georgia-qb': { d: { teach: 25 } } };

@@ -21,6 +21,10 @@ import { clamp, gauss, hashString, mulberry32 } from '../engine/math';
  *
  * Tuning:
  * - `perTeam`: prospects rolled per FBS program; `extra` under FBS level, `extraUnder` points below a tier-5 class.
+ * - `raw`: a `share` of the prospects rolled at the lowest tiers (`tiers`, and the ones under FBS level)
+ *   are raw: `level` points lower as freshmen with `room` more points of potential. Late bloomers who
+ *   grow into a small program's stars, and who a bigger program's development and the portal reward.
+ *   Careers whose recruit salt predates it (4 characters or fewer) roll their classes without it.
  * - `tierShift`: points added to a program-tier's prospects, and `spread` their spread against the
  *   generator's (`LEVEL_SD`). The market sorts the class into contiguous bands by tier, where generated
  *   rosters overlap, so a narrower spread keeps each tier's signees at its generated-freshman level.
@@ -35,6 +39,7 @@ export const RECRUITS = {
   extra: 350,
   extraUnder: 6,
   tierShift: [0, 0.5, 0, -2.5, -5] as number[],
+  raw: { tiers: [4, 5], share: 0.2, level: 4, room: 7 },
   spread: 0.6,
   upside: 0.6,
   noise: { base: 2.2, thin: 2.5, town: 0.8, late: { elite: 4, star: 2, impact: 0, normal: 0 } },
@@ -89,8 +94,11 @@ export interface Pool {
 
 /** The career's salt for recruit ids: a short code from its seed. */
 export function recruitSalt(seed: number): string {
-  return (hashString(`recruits:${seed}`) % 36 ** 4).toString(36);
+  return `v2${(hashString(`recruits:${seed}`) % 36 ** 4).toString(36).padStart(4, '0')}`;
 }
+
+/** A salt from before the pool's `raw` prospects: its classes roll as they always did. */
+const legacySalt = (salt: string) => salt.length < 6;
 
 export function recruitId(cls: number, salt: string, n: number): string {
   return `r${cls}.${salt}.${n}`;
@@ -161,9 +169,12 @@ function rollProspect(cls: number, salt: string, n: number): { id: string; a: At
   const rng = mulberry32(hashString(`prospect:${id}`));
   const fbs = n < FBS;
   const team = fbs ? TEAMS[n % TEAMS.length] : TIER5[n % TIER5.length];
-  const shift = fbs ? RECRUITS.tierShift[team.profile.tier - 1] : -RECRUITS.extraUnder;
+  const R = RECRUITS.raw;
+  const raw = !legacySalt(salt) && (!fbs || R.tiers.includes(team.profile.tier)) && mulberry32(hashString(`raw:${id}`))() < R.share;
+  const shift = (fbs ? RECRUITS.tierShift[team.profile.tier - 1] : -RECRUITS.extraUnder) - (raw ? R.level : 0);
   const pos = pickPos(rng());
   const a = rollFreshman(team.profile, id, pos, 'recruit', shift, LEVEL_SD * RECRUITS.spread);
+  if (raw) a.potential = Math.min(99, a.potential + R.room);
   // His high school number, on its own stream: what he asks for when he signs.
   a.num = jerseyFor(id, pos);
   const level = overallRaw(a.r, pos);

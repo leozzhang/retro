@@ -34,7 +34,7 @@ A player keeps his id for life, and the id names the roster he was generated on.
 | Factor | From |
 | --- | --- |
 | PT | A logistic on his overall against the overall of the last starter he'd have to beat at that school (`ptScale` 2.5). A promise sets a floor. The portal opens after departures, so a job a star just left (graduated or drafted) reads as open: a good team that lost its QB is a contender *and* a start. |
-| WIN | This season's AP rank and win share, the last two seasons from history, and a brand: the program's standing (`season/standing.ts`). A step down from his current program's WIN counts `lossAversion` (2) times extra. |
+| WIN | This season's AP rank and win share, the last two seasons from history, and a brand: the program's standing (`season/standing.ts`). A step down from his current program's WIN counts `lossAversion` (2) times extra. A step up counts `stage` (1) times extra if he'd make the school's two-deep: the exposure and the NFL eyes, the pull that takes a Group of 5 star to a power program. |
 | DEV | The position coach's TEACH (0.45), the program's development record as a percentile (0.3), and its NFL pipeline at his position group (0.25): picks in the last 3 drafts, this offseason's included, a first-rounder worth 2, rounds 2–3 worth 1 and later rounds 0.5, at 0.5 a weighted pick a draft (`PORTAL.nfl`). A QB room that just sent one to round 1 pulls QBs. |
 | HOME | 1 for his home state, 0.6 for his region, 0.2 otherwise (`data/fbs/geo.ts`). |
 
@@ -42,7 +42,7 @@ A player keeps his id for life, and the id names the roster he was generated on.
 
 **Entering** (`entryOdds`): a logistic on `base + k·(market − stay) + morale + loyalty + class`.
 - `stay` is his own school's appeal, with PT from his own chart.
-- `market` is the 85th percentile of his appeal over the schools whose chart he'd crack.
+- `market` is the 85th percentile of his appeal over the schools whose chart he'd crack, and the clear steps up (WIN at least `stageWin`, 0.1, over his school's) whose two-deep he'd make. A small school's star sees the bigger programs, not only the ones he'd start at.
 - Low morale pushes him out. Loyalty (the team trait), a past transfer and class hold him. A promise broken last season pushes him out (`broken`).
 - Walk-ons can't enter (placeholder).
 - **A coach of his left in the carousel** (`Progress.cl`, `REACT` in `season/carousel.ts`): his morale already took the hit at the close, and his odds get +0.9 per unit of bond (seasons together, 1 to 3, over 3). The school the coach went to gets +0.15 × bond on its appeal, both in his market and when he decides. He follows his coach.
@@ -62,7 +62,7 @@ Rounds 1 to 3 (`LAST_ROUND`) are the head coaches':
 - **CPU staffs** (`autoPortal`) see their chart with their HS commits still to join, at the services' read (`staffChart`). They offer in this order:
   - **Hunted positions** (`hunting`): they lost a player this offseason (graduated, declared or to the portal) at least `hunt.gap` (5) better than the starting bar they have left there. A good backup or a top recruit coming closes the gap, and they don't hunt. Would-be starters there go first, reach his top 10, take one more offer at the position (`hunt.offers`), and get the visits first.
   - **Would-be starters** who have them in their top six.
-  - **Two-deep players,** and at a position short of its usual count, three-deep players, who have them in their top 10 (`depthCut`).
+  - **Two-deep players,** and at a position short of its usual count, three-deep players, who have them in their top 10 (`depthCut`). A chart short of a full two-deep or three-deep sets the bar at its worst player there less `depthGap` (4), not at nobody (`depthBar`): a power program doesn't take a tier-5 backup to fill a thin room. The position coaches use the same bar.
   - At most a few a position. They then visit the 4 best they've offered and call the next 8.
 - The position coaches work two-deep candidates too, 4 a round (`coachTargets`), and work again before rounds 2 and 3.
 
@@ -163,15 +163,28 @@ The agreed target here is 10–15 a team, with real spread.
 
 A user who works the board (offers, calls and visits on would-be two-deep players) lands 4–10 in one offseason; before, often 0–3 (the bottleneck was open spots and position minimums eating them, not the odds).
 
+**Balancing the tiers (2026-12-01, later):** the low tiers rose because tier 5 signed tier 4's HS leftovers at about +5 over its generated freshmen, which alone lifted its starters about 4.5 in 5 seasons. The portal added to it by sending mid-tier backups down and keeping tier-5 stars put. The fixes:
+- `RECRUITING.above` (RECRUITING.md): a prospect well over a school's level discounts it.
+- The step-up pull (`stage`) and the step-up market.
+- Depth bars on thin charts (`depthGap`), which ended about 90 tier-5 bench players moving up every 2 offseasons to backup jobs they never played.
+- Raw prospects (RECRUITING.md) and `PROGRAM_DEV` (PROGRESSION.md).
+
+| Measure | Before | Now |
+| --- | --- | --- |
+| Entrants per team | 9.6 (SD 6.2) | 11.4 (SD 6.7) |
+| Outcomes (sign / home / out of FBS) | 58 / 32 / 10% | 51 / 36 / 13% |
+| Flows 85+ (up / same / down) | 43 / 24 / 7 | 60 / 41 / 6 |
+| Flows 75–84 | 234 / 144 / 205 | 317 / 198 / 257 |
+| Starters since the start after 5 (T1..T5) | 0.05 −1.04 0.97 2.19 4.41 | 0.56 −1.39 −0.61 0.10 1.63 |
+| T1–T5 gap change vs control | −4.34 | −1.37 |
+| HS signees vs generated level (T1..T5) | +0.9 +0.3 +1.2 +2.4 +5.2 | +1.4 +0.7 +0.2 −0.3 +1.6 |
+| HS signed a team | 17.9 | 18.2 |
+
 ## Flags (not solved)
-- **Transfers a team sit just under the 6–10 target over 5 seasons** (about 5.6), because entrants do (9.6, the bottom of 10–15). The lever is entering (`entry.base`), which also feeds the drop-down flow below.
-- **HS classes at T4–T5 drift a little higher** (+0.4 to +0.6 against the run before): with the portal replacing more losses, low tiers sign slightly fewer, better HS players.
-- **Entrants sit at the bottom of the 10–15 target** (10.0) since the reorder: the portal reads only the early signees, so fewer backups look buried.
-- **The bottom tiers gain** ("poor get richer", the opposite of the feared rich-get-richer). Buried backups at tier 2–4 are better than tier-5 starters, and they drop down to start. That's realistic.
-  - Before departures, class years were frozen and every transfer stayed forever, so the gain compounded (T5 starters +7.1 over a no-portal control after 5 offseasons).
-  - **With departures** (RECRUITING.md), transfers graduate and it levels off: since the start of the career, T1–T3 starters hold within about 0.7 over 5 seasons, T4 rises about 2 and T5 about 4.5. Without portal entries, every tier holds within 1.3, so what's left is the drop-down flow itself.
-  - Tried before departures: loss aversion on WIN, the origin lean, and half the spots to transfers (about 7.5 to 6.6).
-  - Next levers: stronger WIN pull for good players (85+ entrants still go down more than up), and real HS recruiting, where power programs out-recruit the rest.
+- **Transfers a team sit near the bottom of the 6–10 target** (entrants 11.4 a team, about half sign). The lever is entering (`entry.base`).
+- **The bottom tiers gain less now, but still some:** T5 starters +1.6 since the start after 5 seasons (was +4.4), most of it in year 1 (+3.2, from the generated rosters' first offseason), then it settles. T2 drifts down about 1.4.
+  - Buried backups at tier 2–4 are still better than tier-5 starters and drop down to start (65–74: 688 down a run). That's realistic, and it's offset by tier-5 stars stepping up and by tier 5's HS classes now signing near their level.
+- **In-state HS signees fell** (T3 50% to 33%, T5 41% to 24%): with the above-level discount, a strong local prospect leaves for a bigger program, and the small school recruits wider for players at its level. Real G5 classes are more local; a home lean for the discount (a local kid discounts his home school less) is the lever if it matters.
 - **Most unplaced entrants go home,** because §7 sends anyone unplaced back when there's room, and with graduates gone there's almost always room (about 59% of entrants go home, almost none leave FBS). Real entrants rarely go back.
 - **Snaps promises are judged by starts,** since snaps aren't stored. A backup promised snaps who plays without starting counts as broken.
 - **Real-world calibration** of entry and placement rates wasn't researched against a table.

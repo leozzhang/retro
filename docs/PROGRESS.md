@@ -2,6 +2,16 @@
 
 _Last updated: 2026-12-01_
 
+## Balancing the tiers: HS market, the portal's step up, raw prospects (2026-12-01)
+- **Diagnosis:** T4–T5 too often in the AP top 25 and G5 winning CFP games. T5 starters rose 4.4 over 5 seasons. Most of it was HS recruiting: T5 classes signed tier 4's leftovers at +5 over their generated freshmen, while T5-level prospects went unsigned. The portal added to it: mid-tier backups dropped down to start, T5 stars never moved up, and about 90 T5 bench players every 2 offseasons signed with power programs to fill thin depth charts.
+- **HS market:** `RECRUITING.above`, a prospect rated more than 3 over a school's aim discounts it (0.6 of appeal per 10 points). HS levels by tier now +1.4 +0.7 +0.2 −0.3 +1.6 (were +0.9 +0.3 +1.2 +2.4 +5.2).
+- **Portal:** a step up pays (`PORTAL.stage`) for a player who'd make the bigger school's two-deep, and those schools count in his market (`stageWin`). Thin charts set the depth bar at their worst player less `depthGap`, not at nobody (`depthBar`).
+- **Raw prospects** (new careers only; `v2` salts): a fifth of T4–T5 and under-FBS prospects start 4 lower with 7 more potential. **`PROGRAM_DEV`**: XP +0.1 at T1 to −0.1 at T5, centered. Late bloomers grow at small schools, step up through the portal and grow faster there.
+- **Season report:** T5 starters since the start +1.6 (was +4.4), T1–T5 gap change vs control −1.4 (was −4.3), entrants 11.4 a team, 85+ flowing up 60 / down 6. New flag: in-state HS shares fell (T5 41% to 24%).
+- **Movers (2 careers x 10 seasons):** T4–T5 in the final AP top 25 33 per 10 seasons (was 32), a G5 CFP win 6.0 (was 7.2). The talent drift was real and is mostly fixed; these flags' targets (10–15, ~1) look too low against SEASON.md's ~4 non-P4 teams in a real final top 25 a season, so recheck them before tuning further (MOVERS.md).
+- Tried and dropped: fewer prospects rolled for T1–T4 (left classes short, placeholder freshmen up) and boards that reach less far down (worse at T5).
+- Tests: depth bars and the step up (portal.test.ts), raw prospects and old salts (recruiting.test.ts), the coaches' XP test less the tier term; two seeded assertions loosened (polls, buried gems).
+
 ## Team movement with causes: program standing, coaches that matter (2026-12-01)
 - **Diagnosis** (`npm run movers`, docs/MOVERS.md):
   - Movement over seasons was 75% luck, plus roster age (graduation).

@@ -36,7 +36,9 @@ import { baseRoster, headCoachFor, seasonRng, squadFor, staffFor } from './world
  * - `ptScale`: overall points per logistic unit of the playing-time factor around the starting bar.
  * - `crackPt`: the PT factor at which a school counts toward his market; `marketPct` the market's percentile.
  * - `win`: this season, the last `history` seasons and the brand (the program's standing, season/standing.ts).
- *   `lossAversion`: a step down from his current program's WIN counts this much extra.
+ *   `lossAversion`: a step down from his current program's WIN counts this much extra. `stage`: a step up
+ *   counts this much extra for a player who'd make the bigger program's two-deep (the exposure, the
+ *   NFL eyes; a Group of 5 star's pull up). `stageWin`: the step that opens his market to such schools.
  * - `signShare`: the share of the players a school lost to the portal it can replace from it, on top of
  *   the spots its class held back (`portalHold`, season/recruiting.ts). National signing day, after the
  *   portal, fills the rest (docs/PORTAL.md).
@@ -57,12 +59,15 @@ import { baseRoster, headCoachFor, seasonRng, squadFor, staffFor } from './world
  * - `threshold`: the score a player needs to sign in the rounds before the last, raised by `thrOvr` per 5
  *   overall over 75 and `thrOffers` per extra offer; `floor` in the last round (`LAST_ROUND`).
  * - `depthCut`: a depth signing (not a would-be starter) needs the school in his top this-many, where a
- *   starter needs his top six.
+ *   starter needs his top six. `depthGap`: where a chart is short of a full two-deep (or three-deep), the
+ *   bar is its worst player there less this many, so a thin position never takes just anyone.
  */
 export const PORTAL = {
   rosterMax: 85,
   origin: { win: 0.5, dev: 0.15 },
   lossAversion: 2,
+  stage: 1,
+  stageWin: 0.1,
   signShare: 1,
   ptScale: 2.5,
   crackPt: 0.5,
@@ -97,6 +102,7 @@ export const PORTAL = {
   thrOffers: 0.04,
   floor: 0.25,
   depthCut: 10,
+  depthGap: 4,
   /** CPU staffs: at-risk starters they meet, and offers per position beyond the first. */
   cpuMeets: 4,
   posOffers: 2,
@@ -342,9 +348,13 @@ function homeFactor(a: Athlete, s: School): number {
   return REGION[st] && REGION[st] === REGION[s.home] ? PORTAL.home.region : PORTAL.home.away;
 }
 
-/** `ref`: his current program's WIN, so a step down from it costs extra (`lossAversion`). */
+/**
+ * `ref`: his current program's WIN, so a step down from it costs extra (`lossAversion`), and a step up
+ * pays extra (`stage`) if he'd make the school's two-deep.
+ */
 export function factors(s: School, a: Athlete, ovr: number, self?: number, promise?: CoachPromise['kind'], ref?: number): Record<Motive, number> {
-  const win = ref === undefined ? s.win : s.win - PORTAL.lossAversion * Math.max(0, ref - s.win);
+  const up = ref !== undefined && s.win > ref && ovr >= depthBar(s.chart.get(a.pos), STARTERS[a.pos] * 2) ? PORTAL.stage * (s.win - ref) : 0;
+  const win = ref === undefined ? s.win : s.win - PORTAL.lossAversion * Math.max(0, ref - s.win) + up;
   return { PT: ptFactor(s, a.pos, ovr, self, promise), WIN: win, DEV: s.dev[groupOf(a.pos)], HOME: homeFactor(a, s) };
 }
 
@@ -389,7 +399,8 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
     const follow = left?.to === s.id ? REACT.follow * left.bond : 0;
     const x = { v: m.PT * f.PT + m.WIN * f.WIN + m.DEV * f.DEV + m.HOME * f.HOME + s.room + s.extra + follow, f };
     all.push(x);
-    if (f.PT >= PORTAL.crackPt) crack.push(x);
+    // His market: the schools whose chart he'd crack, and a clear step up whose two-deep he'd make.
+    if (f.PT >= PORTAL.crackPt || (s.win >= own.win + PORTAL.stageWin && ovr >= barAt(s, a.pos, 2))) crack.push(x);
   }
   const pool = (crack.length >= PORTAL.marketMin ? crack : all).sort((x, y) => y.v - x.v);
   const pick = pool[Math.floor((1 - PORTAL.marketPct) * (pool.length - 1))];
@@ -754,8 +765,17 @@ export function setTarget(state: SeasonState, id: string, how: 'focus' | 'drop' 
 }
 
 /** The starting bar at a position: the overall of the last starter on the chart (`deep` 2: the two-deep's). */
+/**
+ * The overall to beat for the k-th spot on a chart (best first). A chart short of k players: its worst
+ * less `depthGap` (an empty one takes anyone).
+ */
+export function depthBar(chart: number[] | undefined, k: number): number {
+  if (!chart?.length) return -Infinity;
+  return chart.length >= k ? chart[k - 1] : chart[chart.length - 1] - PORTAL.depthGap;
+}
+
 function barAt(s: School, pos: Position, deep = 1): number {
-  return s.chart.get(pos)?.[STARTERS[pos] * deep - 1] ?? -Infinity;
+  return depthBar(s.chart.get(pos), STARTERS[pos] * deep);
 }
 
 /**
@@ -814,7 +834,7 @@ export function autoPortal(state: SeasonState, team: string, cuts: Map<string, {
   // The staff's own chart: its roster plus the HS commits still to join, at the services' read. A good
   // backup or a top recruit coming in keeps it out of the portal at his position.
   const view = staffChart(state, s);
-  const bar = (pos: Position, deep = 1) => view.get(pos)?.[STARTERS[pos] * deep - 1] ?? -Infinity;
+  const bar = (pos: Position, deep = 1) => (deep === 1 ? view.get(pos)?.[STARTERS[pos] - 1] ?? -Infinity : depthBar(view.get(pos), STARTERS[pos] * deep));
   const hunt = hunting(state, team, view);
   // A position it must refill first (a star left and nobody close is coming): starters there, deeper on
   // their lists. Then starters (he has the school in his top six); then, deeper on his list, players who'd

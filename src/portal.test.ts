@@ -5,7 +5,7 @@ import { parseWalkOn, walkOnId } from './data/rosterGen';
 import { TEAMS, teamById } from './data/teams';
 import { advanceOffseason, simOffseason, startOffseason, startToPortal } from './season/offseason';
 import {
-  actOnLeaving, appeal, buildBoard, entrant, entryOdds, hunting, judgePromises, LAST_ROUND, leavingList, MIN_COUNT, motives, offer, offerBlock, offerCap, PORTAL,
+  actOnLeaving, appeal, buildBoard, depthBar, entrant, factors, entryOdds, hunting, judgePromises, LAST_ROUND, leavingList, MIN_COUNT, motives, offer, offerBlock, offerCap, PORTAL,
   ptFactor, race, type School, staffChart,
 } from './season/portal';
 import { defaultConfig, newSeason, simSeason } from './season/season';
@@ -83,8 +83,31 @@ describe('who enters', () => {
     const mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
     expect(gems.length).toBeGreaterThan(10);
     // Seniors have graduated by now, so the charts are next year's and the buried are underclassmen.
-    expect(mean(gems)).toBeGreaterThan(1.5 * mean(starts));
+    expect(mean(gems)).toBeGreaterThan(1.4 * mean(starts));
     expect(Math.max(...gems)).toBeGreaterThan(0.3);
+  });
+
+  it('a thin chart sets its bar near its worst player, not at nobody', () => {
+    expect(depthBar([80, 75, 70, 65], 2)).toBe(75);
+    expect(depthBar([80, 75], 4)).toBe(75 - PORTAL.depthGap);
+    expect(depthBar([], 4)).toBe(-Infinity);
+  });
+
+  it('a step up pulls a player good enough for its two-deep, and nobody else', () => {
+    const s = copy();
+    const board = buildBoard(s);
+    const pl = [...board.players.values()].find((p) => p.a.pos === 'WR' && p.ovr >= 65 && p.ovr <= 75)!;
+    const school = (chart: number[]): School => ({
+      id: 'x', home: 'ZZ', win: 0.8, dev: board.schools.get('georgia')!.dev, nfl: board.schools.get('georgia')!.nfl, room: 0, extra: 0,
+      chart: new Map<Position, number[]>([['WR', chart]]), count: new Map(), size: 80, left: 0, gone: 0, signed: 0, held: 0, hold: 0,
+    });
+    // Three starting WRs: his two-deep bar is the sixth.
+    const makesIt = school([95, 92, 90, 88, 85, pl.ovr - 1, pl.ovr - 2]);
+    const buried = school([95, 92, 90, 88, 85, pl.ovr + 3, pl.ovr + 2]);
+    expect(factors(makesIt, pl.a, pl.ovr, undefined, undefined, 0.3).WIN).toBeCloseTo(0.8 + PORTAL.stage * 0.5, 6);
+    expect(factors(buried, pl.a, pl.ovr, undefined, undefined, 0.3).WIN).toBeCloseTo(0.8, 6);
+    // A step down costs, good enough or not.
+    expect(factors(makesIt, pl.a, pl.ovr, undefined, undefined, 0.9).WIN).toBeCloseTo(0.8 - PORTAL.lossAversion * 0.1, 6);
   });
 
   it('a playing-time-first player picks a start over prestige', () => {

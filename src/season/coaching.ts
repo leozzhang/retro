@@ -6,7 +6,7 @@ import { GROUP_POS } from '../data/emphasis';
 import { prospect } from '../data/recruits';
 import type { Position } from '../data/positions';
 import { groupOf } from './emphasis';
-import { TEAMS } from '../data/teams';
+import { teamById, TEAMS } from '../data/teams';
 import { clamp, gauss, hashString, mulberry32 } from '../engine/math';
 import { records } from './standings';
 import type { CoachCareer, CoachProgress, SeasonState } from './types';
@@ -296,6 +296,20 @@ export function progressCoaches(state: SeasonState): Record<string, CoachProgres
 export const HEAD_EFFECT = { devXp: 0.12, teachXp: 0.08, recruit: 0.3 };
 
 /**
+ * The program itself as a place to develop, by tier (T1..T5): facilities, the strength staff, practicing
+ * against better players. Added to `programXp`, in season and offseason, so a raw prospect grows slower
+ * at a small school and breaks out when he moves up (docs/PROGRESSION.md). About zero over the league.
+ */
+export const PROGRAM_DEV = { xp: [0.1, 0.05, 0, -0.05, -0.1] };
+const TIER_DEV = (() => {
+  const mean = TEAMS.reduce((a, t) => a + PROGRAM_DEV.xp[t.profile.tier - 1], 0) / TEAMS.length;
+  return PROGRAM_DEV.xp.map((x) => x - mean);
+})();
+
+/** A program's development term from its tier (`PROGRAM_DEV`, centered on the league). */
+export const tierDev = (teamId: string): number => TIER_DEV[teamById(teamId).profile.tier - 1];
+
+/**
  * The head coach's game day in the drive sim (season/simGame.ts): `perSd` overall points on both offense and
  * defense per SD of his `game` against every FBS head coach (within ±2 SD). Against the league, not the tier,
  * so a great coach at a small school stands out. CPU games only: the user's games run through the engine.
@@ -344,7 +358,7 @@ export const groupXp = (state: SeasonState, teamId: string, g: Group): number =>
  * teach. Added, not multiplied, so the league's mean stays 1 (a product of two would carry their covariance).
  */
 export function programXp(state: SeasonState, teamId: string): (pos: Position) => number {
-  const head = HEAD_EFFECT.devXp * tierZ(state).head.get(teamId)!.develop;
+  const head = HEAD_EFFECT.devXp * tierZ(state).head.get(teamId)!.develop + tierDev(teamId);
   return (pos) => 1 + head + (groupXp(state, teamId, groupOf(pos)) - 1);
 }
 

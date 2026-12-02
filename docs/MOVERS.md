@@ -116,11 +116,12 @@ The ablation rows show what each piece causes:
 ### Still open
 - **Recruiting classes don't mature into teams.** MATURATION is about 0.1 ovr per SD of class quality three years on, and the HS class is about 1% of the talent variance. Classes now differ by coach and standing, but a better class doesn't show up in the starters. The next thing to find out is why: freshmen rarely start, growth is calibrated by class to hold the ladder, and ceilings follow potential.
 - **Georgia and Ohio State** win about two-thirds of the titles in every version, standing or not. Their rosters' profile level keeps them at 88–90 every year. That's roster calibration, not standing.
-- **The low tiers are still too mobile.** Teams generally drift to T5 through the portal (+1.0 ovr a year at T5, against +0.4 at T1; the season report flags T5 starter drift). Standing no longer drifts by tier, so the portal is the lever. That's the portal work already in progress (PROGRESS.md).
+- **The low tiers' drift (2026-12-01):** most of it was HS recruiting (T5 signed T4's leftovers at +5 over its level), plus the portal. With `RECRUITING.above`, the portal's step up, depth bars, raw prospects and `PROGRAM_DEV` (PORTAL.md), the season report's T5 starters rise 1.6 over 5 seasons (was 4.4). A short run (2 careers x 10 seasons): the T5 ledger nets about +0.3 a year (portal arrivals 1.5 against 0.6 lost, graduation −3.3), T1 about −0.1.
+  - **The poll flags didn't move:** T4–T5 (all of them Group of 5) in the final AP top 25 33 per 10 seasons, a G5 CFP win 6.0. Their targets look too low: SEASON.md's real reference is about 4 non-P4 teams in a final top 25 a season (2024: Boise State, Army, UNLV, Memphis), which is about 40 per 10 seasons, and the CFP-win reference rests on two 12-team seasons. Recheck the targets against real seasons before tuning toward them.
 
 ## Next
 - **Why classes don't mature** (see "Still open").
-- **The low tiers' portal inflow,** toward FBS rates.
+- **Recheck the G5 poll and CFP targets** against real seasons (see "Still open").
 - **Show the causes in the game.** They now exist in the sim, but nothing shows them. Put them on the program pages, in the preseason news and on the story cards:
   - record vs expected wins (luck)
   - the hire and his GAME

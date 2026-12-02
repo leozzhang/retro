@@ -54,6 +54,19 @@ describe('the prospect pool', () => {
     // Another career's class is someone else.
     expect(recruitPool(2027, recruitSalt(6)).list[0].a.last + recruitPool(2027, recruitSalt(6)).list[1].a.last).not.toBe(pool.list[0].a.last + pool.list[1].a.last);
   });
+
+  it('raw prospects: the bottom of a new career\'s class has more room; an old salt\'s class rolls as before', () => {
+    const room = (salt: string) => {
+      const low = recruitPool(2027, salt).list.slice(-900);
+      return low.reduce((a, x) => a + x.a.potential - x.level, 0) / low.length;
+    };
+    const fresh = recruitSalt(5);
+    expect(fresh).toHaveLength(6);
+    // An old career's salt (4 characters) has no raw prospects: its players rebuild unchanged.
+    expect(room(fresh) - room(fresh.slice(2))).toBeGreaterThan(0.5);
+    const top = (salt: string) => recruitPool(2027, salt).list.slice(0, 300).reduce((a, x) => a + x.a.potential - x.level, 0) / 300;
+    expect(Math.abs(top(fresh) - top(fresh.slice(2)))).toBeLessThan(1);
+  });
 });
 
 describe('the cycle', () => {
@@ -85,7 +98,8 @@ describe('the cycle', () => {
     let i = 0;
     while ((rs.offers[u] ?? []).filter((id) => !rs.commits[id] || rs.commits[id] === u).length < offerCap(s)) expect(toggleOffer(s, open[i++].id)).toBe('offered');
     expect(toggleOffer(s, open[i].id)).toBe('full');
-    expect(toggleOffer(s, open[0].id)).toBe('withdrawn');
+    // An offer still standing (an offer can land a commit, or lose him to another school, at once).
+    expect(toggleOffer(s, rs.offers[u]!.find((id) => rs.commits[id] !== u)!)).toBe('withdrawn');
     const g = nextHomeGame(s)!;
     const guests = open.slice(1).filter((p) => !rs.ov[p.id]?.includes(u) && (rs.ov[p.id]?.length ?? 0) < 5).slice(0, 3);
     for (const p of guests) expect(toggleVisit(s, p.id)).toBe('hosted');

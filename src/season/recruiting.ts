@@ -48,6 +48,10 @@ import { baseRoster, headCoachFor, seasonRng, squadFor, staffFor } from './world
  *   further per 10 points of prestige it's short of its tier's mean (a weak brand recruits lower), and
  *   `reach` per 10 points its standing (season/standing.ts) sits over or under its own prestige, up to
  *   `head.lift` steps: a program on the rise reaches higher, one in a slump lower;
+ * - `above`: a prospect rated more than `at` over a school's aim (its freshman level, moved by `reach` and
+ *   the head coach like the floor) discounts it by `cost` of appeal per 10 points over: a 4-star looks past
+ *   a small program, though a rising one or a great recruiter gets in the door. Without it, the lowest
+ *   tier signs the tier above's leftovers and drifts up (docs/RECRUITING.md).
  * - `head`: the head coach as a recruiter: his share of the COACH want (`coach`, with the position coach),
  *   and how far his board's floor rises per SD of his recruit against his tier (`aim`): a great recruiter
  *   chases better players;
@@ -85,6 +89,7 @@ export const RECRUITING = {
   overCommit: 2,
   aimBelow: 5,
   reach: 2,
+  above: { at: 3, cost: 0.6 },
   board: { mult: 3, rank: 12, drop: 24, flip: 2, refresh: [3, 6, 9, 12] },
   contacts: 8,
   contact: 0.045,
@@ -142,6 +147,8 @@ export interface RSchool {
   aim: Map<Position, number>;
   /** The same, flat for the market's inner loop: by position index the board's floor and the two-deep bar (NaN: open), by group index the factors. */
   floor: Float64Array;
+  /** Where his discount for a school starts (`above`), by position index. */
+  top: Float64Array;
   bar2: Float64Array;
   fg: Float64Array;
   /** Program pipelines, and the position coaches' (seeded plus grown), by state. */
@@ -344,9 +351,10 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
     const school: RSchool = {
       id: t.id, home: TEAM_STATE[t.id] ?? 'TX', win: R.win.season * season + R.win.recent * recent + R.win.brand * brand,
       dev, nfl, coach, scout, head: headRecruit(state, t.id), chart, target: plan.target, need: plan.need, commits: mine.length, late, aim,
-      floor: new Float64Array(POSITIONS.map((p) => aim.get(p)! - R.aimBelow - R.reach * Math.max(0, TIER_PRESTIGE[prof.tier] - prof.prestige) / 10 + R.reach * clamp((stand - prof.prestige) / 10, -R.head.lift, R.head.lift) + R.head.aim * headRecruitZ(state, t.id))), bar2: new Float64Array(POSITIONS.length), fg,
+      floor: new Float64Array(POSITIONS.map((p) => aim.get(p)! - R.aimBelow - R.reach * Math.max(0, TIER_PRESTIGE[prof.tier] - prof.prestige) / 10 + R.reach * clamp((stand - prof.prestige) / 10, -R.head.lift, R.head.lift) + R.head.aim * headRecruitZ(state, t.id))), bar2: new Float64Array(POSITIONS.length), top: new Float64Array(POSITIONS.length), fg,
       pipe: state.teamState[t.id]?.pipe ?? {}, cpipe,
     };
+    for (let i = 0; i < POSITIONS.length; i++) school.top[i] = school.floor[i] + R.aimBelow + R.above.at;
     for (const p of POSITIONS) setBar(school, p);
     map.set(t.id, school);
   }
@@ -399,8 +407,11 @@ export function recruitAppeal(s: RSchool, p: Prospect): number {
   const home = st === s.home ? R.home.state : REGION[st] && REGION[st] === REGION[s.home] ? R.home.region : R.home.away;
   const gi = GROUP_IX.get(groupOf(p.pos))! * 3;
   return w.PT * pt + w.WIN * s.win + w.DEV * s.fg[gi] + w.HOME * home + w.NFL * s.fg[gi + 1] + w.COACH * s.fg[gi + 2]
-    + (p.m.dream === s.id ? R.dream : 0) + R.familiar * (s.pipe[st] ?? 0);
+    + (p.m.dream === s.id ? R.dream : 0) + R.familiar * (s.pipe[st] ?? 0) - aboveCost(s, p.pub, POS_IX.get(p.pos)!);
 }
+
+/** His discount for a school whose aim he's well over (`above`). */
+const aboveCost = (s: RSchool, pub: number, pi: number) => (pub > s.top[pi] ? (R.above.cost * (pub - s.top[pi])) / 10 : 0);
 
 /** How much he likes a school right now: its appeal plus the interest its staff built. */
 export function recruitScore(state: SeasonState, s: RSchool, p: Prospect): number {
@@ -445,7 +456,7 @@ function buildMarkets(state: SeasonState, schools: Map<string, RSchool>): Market
       const pt = Number.isNaN(bar) ? 1 : 1 / (1 + Math.exp(-(p.pub - bar) / R.pt));
       const home = st === s.home ? R.home.state : reg && reg === REGION[s.home] ? R.home.region : R.home.away;
       let v = w.PT * pt + w.WIN * s.win + w.DEV * s.fg[gi] + w.HOME * home + w.NFL * s.fg[gi + 1] + w.COACH * s.fg[gi + 2]
-        + (p.m.dream === s.id ? R.dream : 0) + R.familiar * (s.pipe[st] ?? 0);
+        + (p.m.dream === s.id ? R.dream : 0) + R.familiar * (s.pipe[st] ?? 0) - aboveCost(s, p.pub, pi);
       if (intr) v += intr[s.id] ?? 0;
       // Keep the top K, best first.
       if (n < K) n++;

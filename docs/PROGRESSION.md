@@ -122,6 +122,8 @@ Overall gained over a season by the generated depth chart's starters (11-personn
 
 It's calibrated so the generated class ladder holds once players graduate (RECRUITING.md): overall by season in the program stays about 61.5 / 66 / 68.5 / 70 / 69 over 5 seasons (generated: 61.1 / 64.5 / 68.2 / 70.6 / 71.3), and without portal entries every tier's starters hold within about 1.3. Starters gain about 1.4 in season and backups 0.2, so most of the ladder (about +5, +4, +2 a year) comes from here.
 
+**The program itself** (`PROGRAM_DEV`, `season/coaching.ts`): facilities, the strength staff and practicing against better players add to `programXp` by tier, in season and offseason: +0.1 at T1, +0.05 at T2, 0 at T3, −0.05 at T4, −0.1 at T5, centered so the league's mean stays 1. A raw prospect (RECRUITING.md) grows slower at a small school and faster once he moves up; it also holds the tier ladder against the low tiers' drift (PORTAL.md).
+
 A career row's gains include the offseason before that season (`seasonRow` measures from the last archive).
 
 ## Not built yet
