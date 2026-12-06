@@ -25,7 +25,8 @@ import { breakChance, CONTACT, dragSpeed, fallForward, jukeTackleMul, TACKLE_GAP
 import { assignRushRoles, callProtection, inPocket, passEngagement, pocketSpot, PROT, protectStep, protecting, startRep } from '../sim/passPro';
 import { matchDefense } from './matchups';
 import { alignY, BACKFIELD_DX, personnelOf, resolvePlay, type CoverClass, type ResolvedPlay } from './resolvePlay';
-import { anticRoles, expectThrow, rollOf, type AnticRole, type Expect, type ThrowSeen } from './habits';
+import { anticRoles, expectThrow, ROLL, rollOf, type AnticRole, type Expect, type ThrowSeen } from './habits';
+import { PLASTER, qbHolding } from '../sim/freelance';
 import { fieldLabel, yardsText, type PlayOutcome } from './rules';
 
 export type Phase = 'presnap' | 'snap' | 'live' | 'air' | 'run' | 'over';
@@ -71,9 +72,10 @@ export interface PlaySetup {
   /**
    * The harness's ablations (`npm run balance`, RUNFIT): blockers who stand down on a run, to measure what a
    * block is worth. `backside`: that many of the backside-most linemen who stay in; `slots`: by on-field
-   * slot. Never set in a game.
+   * slot. `freelance`: receivers stay on their routes off schedule and the coverage doesn't plaster
+   * (sim/freelance.ts); `receivers` and `plaster` turn off one half. Never set in a game.
    */
-  ablate?: { backside?: number; slots?: OffSlot[] };
+  ablate?: { backside?: number; slots?: OffSlot[]; freelance?: boolean; receivers?: boolean; plaster?: boolean };
   /**
    * An audible: the snap this one replaces, before the snap. Everyone starts where he stands in it and goes to
    * his spot in the new play (`AUDIBLE`): a shift if the formation changed, nothing moves on a quiet check.
@@ -375,6 +377,18 @@ export class Play {
   /** When the QB first got out of the pocket, and the DC's trap side in field terms (+1 larger y; 0 none). */
   rolledAt: number | null = null;
   trapSide = 0;
+  /**
+   * Off schedule (sim/freelance.ts): when the QB, still holding it behind the line, got out of the pocket
+   * (a designed rollout counts only once he's held it past `PLASTER.after`), and when the play went long
+   * enough for the coverage to plaster (`PLASTER.outWait` out of the pocket, or `PLASTER.after` in it). Null until then.
+   */
+  outAt: number | null = null;
+  extendedAt: number | null = null;
+  /** The harness's ablations: no off-schedule work, no plaster (`PlaySetup.ablate`). */
+  readonly noFreelance: boolean;
+  readonly noPlaster: boolean;
+  /** The play rolls the QB out by design (its drop is `ROLL.out` across): his roll isn't a scramble. */
+  private readonly designedRoll: boolean;
   /** Who's answering the expected throw this step (`anticRoles`), and the strongest role each played this snap. */
   antic = new Map<Player, { role: AnticRole; s: number }>();
   readonly anticLog = new Map<Player, AnticRole>();
@@ -495,6 +509,8 @@ export class Play {
 
   constructor(s: PlaySetup) {
     this.ablate = s.ablate;
+    this.noFreelance = !!(s.ablate?.freelance || s.ablate?.receivers);
+    this.noPlaster = !!(s.ablate?.freelance || s.ablate?.plaster);
     this.los = s.los;
     this.ballY = s.ballY;
     this.playDef = s.play;
@@ -531,6 +547,7 @@ export class Play {
     this.center = bySlot.get('C')!;
     this.rb = bySlot.get('RB')!;
     this.qbDrop = { x: this.qb.pos.x - s.play.drop, y: clamp(this.qb.pos.y + rp.dropY, 2, FIELD_W - 2) };
+    this.designedRoll = Math.abs(this.qbDrop.y - s.ballY) >= ROLL.out - 1;
     const rbRoute = rp.routes.RB;
     if (rbRoute === 'paFake') this.buildFake();
     const qbPath = s.play.qbPath;
@@ -1151,6 +1168,7 @@ export class Play {
         break;
     }
 
+    if (this.phase === 'live') this.trackPocket();
     for (const p of this.off) if (p !== this.controlled) thinkOffense(this, p);
     if (this.phase === 'live') matchZones(this);
     if (this.phase === 'live' && this.habits.length) this.readThrow();
@@ -1206,6 +1224,15 @@ export class Play {
 
     for (const pp of this.popups) pp.t += dt;
     this.popups = this.popups.filter((pp) => pp.t < 1.4);
+  }
+
+  /** Off schedule (sim/freelance.ts): when the QB got out of the pocket holding it, and when the play went long. */
+  private trackPocket(): void {
+    if (!qbHolding(this)) return;
+    const since = this.time - this.snapTime;
+    if (this.outAt === null && Math.abs(this.qb.pos.y - this.ballY) >= ROLL.out && (!this.designedRoll || since >= PLASTER.after)) this.outAt = this.time;
+    const ext = Math.min(this.outAt === null ? Infinity : this.outAt + PLASTER.outWait, this.snapTime + PLASTER.after);
+    if (this.extendedAt === null && this.time >= ext) this.extendedAt = ext;
   }
 
   private recordHistory(): void {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { positionOrder, reorderPosition, starters, type Squad } from './data/depth';
 import { TEAMS } from './data/teams';
 import { mulberry32, type Rng } from './engine/math';
-import { START_SLOTS } from './season/confidence';
+import { newStarters, START_SLOTS } from './season/confidence';
 import {
   carryMorale, expectedRole, MORALE, moraleContext, moraleDrivers, moraleOf, moraleReason, moraleStep, moraleTarget,
   temperament, temperamentLabel, teamMood, voice, type MoraleDriver,
@@ -142,6 +142,27 @@ describe('morale: coach decisions and the locker room', () => {
     const hit = ts.progress![qb1.id].me!;
     moraleStep(s, ts, swapped, still);
     expect(ts.progress![qb1.id].me).toBeCloseTo(hit * MORALE.decisionFade, 2);
+  });
+
+  it('a benching ends when he is back in the lineup, even on the new starter\'s rest day', () => {
+    const { s, ts, sq } = georgia();
+    const [qb1, qb2] = positionOrder(sq, 'QB');
+    const swapped = { ...sq, depth: reorderPosition(sq, 'QB', 1, 0) };
+    moraleStep(s, ts, swapped, still);
+    expect(ts.progress![qb1.id].mk).toBe('bench');
+    // QB2 started; now he sits banged up and QB1 is back: a rest day, no new decision.
+    const st = starters(swapped);
+    ts.st = Object.fromEntries(START_SLOTS.filter((x) => st[x]).map((x) => [x, st[x].id]));
+    ts.health = { [qb2.id]: 70 };
+    const back = squadFor(s, 'georgia');
+    expect(starters(back).QB.id).toBe(qb1.id);
+    expect(newStarters(s, ts, back)).toMatchObject([{ athlete: { id: qb1.id }, rest: true }]);
+    const ctx = moraleContext(s, back);
+    expect(moraleDrivers(ctx, qb1).coach).toBe(0);
+    expect(moraleReason(ctx, qb1, -0.4).text).not.toBe('BENCHED');
+    moraleStep(s, ts, back, still);
+    expect(ts.progress![qb1.id].mk).toBeUndefined();
+    expect(ts.progress![qb1.id].me).toBeUndefined();
   });
 
   it('no benching when the starter is hurt or resting', () => {

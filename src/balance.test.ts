@@ -543,6 +543,65 @@ function pocketRows(pass: PlayDef[], rng: Rng): string[] {
   return rows;
 }
 
+/**
+ * EXTEND (docs/PASSING.md, "Off schedule"): the same dropbacks thrown on time, held in the pocket, escaping it
+ * early (at 0.8 s) and throwing on the move to the routes, and rolled out of it (at 2.0 s) and thrown late, with the receivers' off-schedule work and the coverage's plaster on
+ * (ON) and off (OFF). The film room's reading QB throws (`H.extendRep`). yd/db counts sacks and picks: what the
+ * dropback was worth. The guardrail: no late row beats the on-time one (FLAG).
+ */
+function extendRows(pass: PlayDef[], rng: Rng): string[] {
+  const plays = pass.filter((p) => !p.screen);
+  const calls = CORE_CALLS.concat(DEF_CALLS.filter((c) => c.id === 'c3' || c.id === 'c2' || c.id === 'c1-robber'));
+  const configs: { label: string; rollAt: number | null; throwAt: number }[] = [
+    { label: 'pocket 2.2s', rollAt: null, throwAt: 2.2 },
+    { label: 'pocket 3.5s', rollAt: null, throwAt: 3.5 },
+    { label: 'pocket 4.5s', rollAt: null, throwAt: 4.5 },
+    { label: 'escape 1.8s', rollAt: 0.8, throwAt: 1.8 },
+    { label: 'escape 2.6s', rollAt: 0.8, throwAt: 2.6 },
+    { label: 'roll   3.5s', rollAt: 2.0, throwAt: 3.5 },
+    { label: 'roll   4.5s', rollAt: 2.0, throwAt: 4.5 },
+    { label: 'roll   5.5s', rollAt: 2.0, throwAt: 5.5 },
+  ];
+  const n = REPS * 3;
+  const rows = ['EXTEND (reading QB; legacy dropbacks vs ' + calls.map((c) => c.id).join(', ') + '; ON = off-schedule receivers + plaster, OFF = ablated)'];
+  const ydb: Record<string, number> = {};
+  for (const on of [true, false]) {
+    for (const cfg of configs) {
+      const s = { n: 0, comp: 0, int: 0, sack: 0, yards: 0, sep: 0 };
+      for (let i = 0; i < n; i++) {
+        const play = H.extendRep(M, plays[i % plays.length], calls[i % calls.length], rng, { rollAt: cfg.rollAt, throwAt: cfg.throwAt, side: i % 2 ? 1 : -1, ablate: on ? undefined : { freelance: true } });
+        const o = play.outcome;
+        if (!o) continue;
+        s.n++;
+        if (o.type === 'sack') s.sack++;
+        if (o.type === 'int' || o.type === 'pick6') {
+          s.int++;
+          s.yards -= 20; // a pick is worth about a 20-yard loss
+          continue;
+        }
+        if (play.thrown && ['tackle', 'oob', 'td'].includes(o.type)) s.comp++;
+        s.yards += o.spot - LOS;
+      }
+      const att = Math.max(1, s.n - s.sack);
+      const pct = (k: number, d: number) => `${((k / Math.max(1, d)) * 100).toFixed(0)}%`.padStart(4);
+      ydb[`${on}|${cfg.label}`] = s.yards / Math.max(1, s.n);
+      rows.push(`EXTEND ${on ? 'ON ' : 'OFF'} ${cfg.label} | comp ${pct(s.comp, att)} int ${((s.int / att) * 100).toFixed(1).padStart(4)}% sack ${pct(s.sack, s.n)} | yd/db ${(s.yards / Math.max(1, s.n)).toFixed(1).padStart(5)}`);
+    }
+  }
+  const onTime = ydb['true|pocket 2.2s'];
+  for (const cfg of configs.slice(1)) {
+    const v = ydb[`true|${cfg.label}`];
+    if (v <= onTime) continue;
+    const off = ydb[`false|${cfg.label}`];
+    rows.push(
+      cfg.label.startsWith('escape')
+        ? `FLAG EXTEND ${cfg.label}: ${v.toFixed(1)} yd/db beats the on-time throw (${onTime.toFixed(1)}): leaving the pocket early outruns the rush (OFF ${off.toFixed(1)})`
+        : `FLAG EXTEND ${cfg.label}: ${v.toFixed(1)} yd/db beats the on-time throw (${onTime.toFixed(1)}): holding it is the meta`,
+    );
+  }
+  return rows;
+}
+
 /** One POCKET or STUNT row: `REPS` dropbacks the QB never throws (`H.pocketRep`). */
 function pocketLine(plays: PlayDef[], call: DefCall, rng: Rng, game?: { kind: GameKind; side: 1 | -1 }): string {
   const pct = (k: number, n: number) => `${((k / Math.max(1, n)) * 100).toFixed(0)}%`;
@@ -620,5 +679,6 @@ it.runIf(process.env.npm_lifecycle_event === 'balance')('balance report', () => 
   if (!only || only.includes('disguise')) rows.push('', ...disguiseRows(pass, runs));
   if (!only || only.includes('throw')) rows.push('', ...throwRows(pass, mulberry32(37)));
   if (!only || only.includes('pocket')) rows.push('', ...pocketRows(pass, mulberry32(47)));
+  if (!only || only.includes('extend')) rows.push('', ...extendRows(pass, mulberry32(71)));
   writeFileSync(process.env.BAL_OUT ?? 'balance.txt', rows.join('\n'));
 }, 1_200_000);

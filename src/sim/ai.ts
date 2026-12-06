@@ -10,6 +10,7 @@ import { THROWS } from './ball';
 import { pickLane, playSide, pressEdge, runBlock } from './runBlocking';
 import { passSet, PROT, protecting, rushPath } from './passPro';
 import { celebrateWant } from './celebrate';
+import { freelance, plastered, PLASTER } from './freelance';
 
 const ZERO: Vec = { x: 0, y: 0 };
 /** Yards a scorer carries on into the end zone after crossing the goal line, before pulling up. Only for show. */
@@ -230,6 +231,11 @@ export function thinkOffense(play: Play, p: Player): void {
     else downfieldBlock(play, p, c);
     return;
   }
+  // The QB's taken off past the line: the receivers turn and block for him.
+  if (play.scramble && c === play.qb && !play.noFreelance && !p.isBlocker && p.role !== 'QB') {
+    downfieldBlock(play, p, c);
+    return;
+  }
   if (p.role === 'QB') {
     p.want = play.phase === 'snap' ? seek(p, play.qbDrop, maxSpeed(p) * 0.8, 0.8) : ZERO;
     return;
@@ -312,6 +318,8 @@ export const FIND = { base: 0.08, blind: 0.6, settle: 0.25, trail: 0.6, trailLef
 export function eyesOf(play: Play, p: Player): number {
   if (p.side === 'off') {
     if (!p.passRoute || p.isBlocker) return 0;
+    // Working open off schedule, he's looking for the QB (sim/freelance.ts); a settled slide is still set.
+    if (p.free && !(p.settle && p.free.mode === 'late')) return clamp((play.time - p.lookAt) / turnTime(p), 0, 1);
     if (p.settle) return facingQB(p, play.qb, play.time);
     return clamp((play.time - p.lookAt) / turnTime(p), 0, 1);
   }
@@ -339,6 +347,7 @@ function runRoute(play: Play, p: Player): void {
   let sp = maxSpeed(p) * 0.95;
   if (p.jam > 0) sp *= 0.45;
   while (p.routeIdx < p.route.length && dist(p.pos, p.route[p.routeIdx]) < 0.7) p.routeIdx++;
+  if (p.routeIdx >= p.route.length && p.routeDoneAt === Infinity) p.routeDoneAt = play.time;
 
   if (p.passRoute) {
     // Burst: strong from a standstill (the release, out of a plant), gentle near top speed.
@@ -360,6 +369,8 @@ function runRoute(play: Play, p: Player): void {
     }
   }
 
+  // Off schedule: the scramble drill, the end line, a hitch nobody threw to (sim/freelance.ts).
+  if (p.passRoute && freelance(play, p)) return;
   if (p.pos.x > 118.5) {
     p.want = ZERO; // back of the end zone: sit down
   } else if (p.routeIdx < p.route.length) {
@@ -643,7 +654,8 @@ function zoneScore(play: Play, d: Player, a: Extract<Assign, { kind: 'zone' }>, 
   // A receiver running out to the flat is the threat he widens for; the man he's already on scores
   // closer, so he commits instead of flipping; anyone in the area comes before one he'd only lean toward.
   const flat = outside && o.vel.y * outward > 2 ? ZONE_OUTSIDE : 0;
-  const sc = dd - flat - (o === d.zoneMark ? ZONE_STICK : 0) - (o === play.keyed ? KEY.zone : 0) + (dd > z.area ? 10 : 0);
+  const area = z.area * (plastered(play, d) ? PLASTER.area : 1);
+  const sc = dd - flat - (o === d.zoneMark ? ZONE_STICK : 0) - (o === play.keyed ? KEY.zone : 0) + (dd > area ? 10 : 0);
   return { sc, dd };
 }
 
@@ -662,7 +674,7 @@ export function matchZones(play: Play): void {
     const spot = zoneSpot(play, a);
     for (const o of recv) {
       const { sc, dd } = zoneScore(play, d, a, spot, o);
-      if (dd <= ZONE[a.spot].area * ZONE_HELP) pairs.push({ d, o, sc });
+      if (dd <= ZONE[a.spot].area * ZONE_HELP * (plastered(play, d) ? PLASTER.area : 1)) pairs.push({ d, o, sc });
     }
   }
   pairs.sort((p, q) => p.sc - q.sc);
@@ -696,8 +708,12 @@ function zoneCover(play: Play, d: Player, a: Extract<Assign, { kind: 'zone' }>):
   const qb = play.qb.pos;
   const m = d.zoneMark;
   let tgt: Vec;
-  if (m && zoneScore(play, d, a, spot, m).dd > z.area) {
+  const plaster = plastered(play, d);
+  if (m && zoneScore(play, d, a, spot, m).dd > z.area * (plaster ? PLASTER.area : 1)) {
     tgt = add(spot, limit(sub(m.pos, spot), ZONE_LEASH));
+  } else if (m && plaster) {
+    // Plastered: he carries his man wherever he goes, a step on the QB's side of him.
+    tgt = add(spot, limit(sub({ x: m.pos.x, y: m.pos.y + Math.sign(qb.y - m.pos.y) * 0.8 }, spot), ZONE_LEASH * PLASTER.leash));
   } else if (m) {
     // Short of the landmark: the faster he's coming upfield, the more he holds the landmark instead.
     const bx = m.pos.x;
@@ -781,7 +797,9 @@ function cover(play: Play, d: Player): void {
   const keyed = r === play.keyed;
   const an = play.antic.get(d);
   const peek = an && an.role === 'lane' ? ANTIC.lag * an.s : 0;
-  const lagFrames = Math.round(((0.6 - (d.r.mcv / 100) * 0.35 + LEAN_FX.eyes * Math.max(0, d.lean.run)) * (keyed ? 1 - KEY.lag : 1) + peek) * 60);
+  // The play's gone long: he plasters to his man, eyes off the QB (sim/freelance.ts `PLASTER`).
+  const plaster = plastered(play, d) ? PLASTER.manLag : 1;
+  const lagFrames = Math.round(((0.6 - (d.r.mcv / 100) * 0.35 + LEAN_FX.eyes * Math.max(0, d.lean.run)) * (keyed ? 1 - KEY.lag : 1) * plaster + peek) * 60);
   const hist = play.history.get(r.id);
   const at = hist && hist.length ? Math.max(0, hist.length - 1 - lagFrames) : -1;
   // What he saw a moment ago, carried along the way the man was going then (`MAN_TRAIL`): the lag costs him

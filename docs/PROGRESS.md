@@ -1,6 +1,37 @@
 # Progress
 
-_Last updated: 2026-12-01_
+_Last updated: 2026-12-05_
+
+## Off schedule: receivers work open after the route (2026-12-05)
+- **Problem:** receivers ran their routes and froze:
+  - a hitch stood in its window forever
+  - verticals sat down at the back of the end zone
+  - nobody reacted to the QB rolling out
+  - when he crossed the line they kept running routes
+- **New (`sim/freelance.ts`, docs/PASSING.md "Off schedule"):**
+  - **The scramble drill:** short goes deep, deep comes back, the backside comes across, everyone drifts with the QB and never stops.
+    - **Revised after playtest feedback:** leaving the pocket to escape pressure no longer breaks the routes. A man still on his route keeps running it, so the QB can throw it on the move. He breaks off only after the QB has been out 1.7–2.1 s; a man whose route is done waits 0.55–0.9 s. The plaster waits 0.8 s too.
+  - **The end line:** verticals work laterally along it instead of running into it.
+  - **Late in the pocket:** a settled route with no ball slides along the line, at most 4 yd, staying set.
+  - **Blocking:** when the QB crosses the line, the receivers block for him.
+  - **Ratings:** `rte` sets the reaction and the scans; misjudging a spot is a hash, not rng.
+- **The balance lever, the plaster (`PLASTER`):** once a play is extended, man defenders' lag drops, and underneath zones match wider and carry farther.
+- **Fixed on the way:** a receiver off his route now carries on along his line once the ball's thrown. He used to pull up while the QB had led him, and the ball went to the defense.
+- **Measured:**
+  - The EXTEND section in `npm run balance` (`H.extendRep`; ablations `PlaySetup.ablate.freelance` / `receivers` / `plaster`): no late row is near the on-time throw.
+  - The old rollout exploit (5–7 yd/dropback on deep balls to receivers running forever) is gone.
+  - Drives: moving throws 2.1% → 2.7%, the other rows within noise.
+  - **Season report** (3 seasons, against the same code without this change):
+    - points 27.0 a team-game (was 27.1)
+    - one-score games 33.8% (33.5%)
+    - USER GAMES engine 24.9 points and 384 yd (23.6 and 371; the schedule row 23.6 and 373 against 24.0 and 381), within noise both ways
+    - the same flags as before
+- **Tests:** `src/freelance.test.ts`. The kick test's seeds changed with the engine games (src/engineDrive.test.ts).
+- **Open:**
+  - Not in-game playtested yet.
+  - `npm run userdef` and `npm run film` aren't rerun. No play data changed, so the film payoff table isn't regenerated.
+  - Throws caught mid-adjustment (3.5 s rolls) are picked often.
+  - The CPU QB's escape logic (`CPU_QB.escape`) doesn't know about the drill yet: he could wait for a receiver to come open.
 
 ## Balancing the tiers: HS market, the portal's step up, raw prospects (2026-12-01)
 - **Diagnosis:** T4–T5 too often in the AP top 25 and G5 winning CFP games. T5 starters rose 4.4 over 5 seasons. Most of it was HS recruiting: T5 classes signed tier 4's leftovers at +5 over their generated freshmen, while T5-level prospects went unsigned. The portal added to it: mid-tier backups dropped down to start, T5 stars never moved up, and about 90 T5 bench players every 2 offseasons signed with power programs to fill thin depth charts.

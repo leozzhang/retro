@@ -213,3 +213,59 @@ The THROW rows throw each type to one route against the man and the zone calls. 
 
 ## Defenders sitting on a throw (2026-11-14)
 A defender who has learned the user's throw (DEFENSE.md, "The players learn your throws") sits in the lane with his eyes on the QB. A flat bullet through him is a tip or a pick by the existing `TIP` model. A lob sails over him, and a touch pass gets over him when it's thrown early enough. So against a defense sitting on the out, the lob over the top and the vacated drag are the counters. The THROW rows don't change: they have no throws on record.
+
+## Off schedule: receivers after the route (`FREELANCE`, `PLASTER` in sim/freelance.ts; 2026-12-05)
+Receivers used to run their routes and then freeze: a hitch stood in its window forever, a vertical ran into the back of the end zone and sat down, and nobody reacted to the QB leaving the pocket. Now a receiver hands his route over to `freelance` when one of three rules fires (in this order):
+- **The scramble drill** (`drill`): the QB is out of the pocket (`ROLL.out` across from the ball) with the ball, behind the line. A designed rollout (a boot's drop) counts only once he has held it past `PLASTER.after` out there.
+  - **Leaving the pocket to escape the rush isn't a broken play.** A man still on his route keeps running it, since the QB is throwing to it on the move. He breaks off only once the QB has been out `breakOff` s (2.1 → 1.7 by `rte`).
+  - A man whose route is done gives the QB `wait` s out there (0.9 → 0.55) and sits `settleBeat` s at the end of his route, then works the drill.
+  - Short goes deep (to `climbTo`), deep comes back (to `backTo`), a back behind the line stays the outlet.
+  - The backside works across toward the QB (`cross`). Everyone drifts with him (`follow` s of his run across).
+  - At his spot he doesn't stop: he keeps working across with the QB at `drift` of his top speed, and up the sideline once he runs out of field.
+- **The end line** (`end`): a receiver who could only just pull up short of `endBack` works along the end line instead of running into it.
+- **Late in the pocket** (`late`): a route that ends on a spot (a hitch, a curl, a stick) and gets no ball `hold` s after he got there (less with `rte`). He slides along the line, at most `slide` yd, at most `maxMoves` times. He moves at `slideSpeed`, under `SET_MAX_SPEED`, so he stays set to catch. Straight routes that carry on keep running.
+
+**The spot** (`findVoid`, by `look`):
+- He picks from candidates around his rule's anchor. Each is scored by:
+  - how open it is when he gets there, against defenders closing at `close` of their speed
+  - a clear lane from the QB (`lane`)
+  - room from his teammates' spots (`spacing`)
+  - the trip (`travel`)
+- His first look under a rule takes the best spot. After that he looks every `scan` s and moves only for a spot `margin` better.
+- A worse route runner misjudges the spots by up to `noise` yd × (1 − rte/100). That's a hash of his slot and the snap clock, not the play's rng, so a snap replays identically.
+- **Once the ball is in the air, a freelancing receiver carries on the way he was going** until he finds it. The QB leads him along his velocity (`cpuAim`), and pulling up at the spot left those balls to the defense.
+
+**What keeps it from being the meta:**
+- He drifts: `speed` of top speed, no burst, no plant. A man defender's reaction lag costs him on breaks, not on a drift.
+- **The plaster** (`PLASTER`): once the play is extended (`outWait` s out of the pocket, or `after` s in it), each defender, `react` s later (sooner with `prc`):
+  - a man defender's lag × `manLag`
+  - underneath zones match `area` × wider and carry their man `leash` × farther
+- Throwing on the move already costs aim (`aimLag`), and the rush keeps coming.
+- When the QB crosses the line, the receivers stop their routes and block for him (`downfieldBlock`).
+
+**Ablations** (`PlaySetup.ablate`, harness only): `freelance` turns off both halves, `receivers` or `plaster` turns off one.
+
+**Measured** (`npm run balance`, EXTEND; `BAL_ONLY=extend` runs it alone in about a minute). The reading QB throws the legacy dropbacks against six calls, 360 reps a row:
+- on time
+- held in the pocket
+- escaping at 0.8 s and throwing on the move to the routes
+- rolled out at 2.0 s and thrown late
+
+ON is this section's rules, OFF is the ablation:
+
+| | ON comp | ON yd/db | OFF comp | OFF yd/db |
+|---|---|---|---|---|
+| pocket 2.2 s (on time) | 60% | 11.2 | 58% | 11.8 |
+| pocket 3.5 s | 49% | 2.9 | 50% | 3.5 |
+| escape, thrown 1.8 s | 56% | 12.1 | 58% | 12.4 |
+| escape, thrown 2.6 s | 58% | 13.5 | 50% | 11.7 |
+| roll, thrown 3.5 s | 54% | 6.5 | 54% | 8.6 |
+| roll, thrown 4.5 s | 48% | 7.1 | 43% | 6.2 |
+| roll, thrown 5.5 s | 52% | 1.4 | 33% | 4.6 |
+
+- **Escaping the rush is the same play with the feature on or off:** the receivers are still on their routes, so the throw on the move goes where the route goes.
+- **Holding it out there doesn't pay.** Rolled out and thrown late, the completion rate holds (48–54%, against 33–54% off), because receivers come back to the QB instead of running off. The yards per dropback stay well under the on-time throw.
+- **FLAG (from before this section, also with it off):** escaping at 0.8 s beats the on-time pocket throw (12–13.5 yd/db against 11.2), because the rush rarely catches a QB who leaves that early (1% sacks). The harness QB sprints straight across with no contain to beat. Check how much of it is the harness before tuning contain.
+- **The harness caveats:** its QB reads separation, not windows, and never throws it away, so its sack and pick rates run high.
+- **Engine drives** (`npm run drives`, 60 games): throws on the move 2.1% → 2.7% of a pocket passer's dropbacks, his ypa 7.8 → 7.9, scramble rates and points per drive within noise.
+- **The core rows:** with the same seeds, no snap changes at a 1.2 s hold. At 2.2 and 3.2 s, 3–5% of snaps change (a hitch sliding). The rest of the PASS, PA, THROW, DEF and PLAY rows move with the shared rng stream. Runs, kicks, POCKET and STUNT are byte-identical; ADAPT is unchanged but for 0.1 in one screens row.

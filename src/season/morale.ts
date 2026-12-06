@@ -286,7 +286,9 @@ export function moraleDrivers(ctx: MoraleContext, a: Athlete): MoraleDrivers {
     role = gap < 0 ? MORALE.roleW * t.pride * gap : Math.min(MORALE.roleUp, MORALE.roleW * gap);
   }
   const team = MORALE.teamW * t.team * ctx.mood.value;
-  const coach = ctx.ts?.progress?.[a.id]?.me ?? 0;
+  // A benching is over once he's back in a starting slot (`moraleStep` clears it after his next game).
+  const me = ctx.ts?.progress?.[a.id]?.me ?? 0;
+  const coach = me < 0 && START_SLOTS.includes(ctx.slotOf.get(a.id) ?? '') ? 0 : me;
   const v = voice(a, ctx.slotOf.has(a.id));
   const w = ctx.room.w - v;
   const room = w > 0 ? (MORALE.roomW * (ctx.room.m - v * moraleOf(ctx.ts, a))) / w : 0;
@@ -353,6 +355,16 @@ export function moraleStep(state: SeasonState, ts: TeamState, squad: Squad, rng:
     if (!p.me) continue;
     p.me = round2(p.me * MORALE.decisionFade);
     if (Math.abs(p.me) < 0.02) {
+      delete p.me;
+      delete p.mk;
+    }
+  }
+  // Back in a starting slot, by any road (a rest day for the man who took his job, a reshuffle): the
+  // benching is over. Without this, a fill-in who got the job back on a rest day kept "BENCHED" for weeks.
+  const lineup = starters(squad);
+  for (const s of START_SLOTS) {
+    const p = lineup[s] && prog[lineup[s].id];
+    if (p?.mk === 'bench') {
       delete p.me;
       delete p.mk;
     }

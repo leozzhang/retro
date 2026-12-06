@@ -132,6 +132,46 @@ export function passRep(
   return { play, o: play.outcome, catchX, target };
 }
 
+/**
+ * One extended dropback (the balance report's EXTEND rows; sim/freelance.ts): the QB holds it, rolls out to
+ * `side` at `rollAt` s (null: he stays in the pocket), and at `throwAt` s throws as the film room's QB reads
+ * (`READ`: the deepest man `open` yd clear, else the most open), on the move if he's rolling. `ablate` turns
+ * off the receivers' off-schedule work and the plaster.
+ */
+export function extendRep(
+  m: Matchup, playDef: PlayDef, call: DefCall, rng: Rng, o: { rollAt: number | null; throwAt: number; side: 1 | -1; ablate?: PlaySetup['ablate'] }, los = LOS,
+) {
+  const play = newPlay(m, playDef, call, rng, los, o.ablate ? { ablate: o.ablate } : undefined);
+  play.snap();
+  const roll = { ...fakeInput, axis: () => ({ x: 0, y: o.side }) } as unknown as Input;
+  let thrown = false;
+  for (let t = 0; t < 15 && play.phase !== 'over'; t += STEP) {
+    const since = play.time - play.snapTime;
+    if (!thrown && play.phase === 'live' && play.carrier === play.qb && !play.scramble && since >= o.throwAt) {
+      let best = null as null | { p: Player; sep: number; depth: number };
+      let read = null as null | { p: Player; sep: number; depth: number };
+      for (const r of play.off) {
+        if (!isEligible(r) || r === play.qb || r.isBlocker || since < r.routeDelay || r.pos.y < 0.5 || r.pos.y > FIELD_W - 0.5) continue;
+        let sep = Infinity;
+        for (const d of play.def) sep = Math.min(sep, dist(d.pos, r.pos));
+        const depth = Math.min(r.pos.x - los, READ.cap);
+        if (!best || sep > best.sep) best = { p: r, sep, depth };
+        if (sep >= READ.open && (!read || depth > read.depth)) read = { p: r, sep, depth };
+      }
+      const pick = read ?? best;
+      if (pick) {
+        const { aim, kind } = play.cpuAim(pick.p);
+        play.throwBall(aim, kind);
+        thrown = true;
+      }
+    }
+    // Rolling out: sideways along the line until the throw, a yard or two off the sideline at most.
+    const rolling = o.rollAt !== null && since >= o.rollAt && !thrown && play.carrier === play.qb && Math.abs(play.qb.pos.y - FIELD_W / 2) < FIELD_W / 2 - 5;
+    play.update(STEP, rolling ? roll : fakeInput, cam);
+  }
+  return play;
+}
+
 /** RPO: the auto-QB pulls it and throws the tagged route this long after the snap. */
 export const RPO_THROW = 1.3;
 

@@ -7,6 +7,7 @@ import { add, clamp, len, lerp, limit, norm, scale, sub, type Vec } from '../eng
 import type { Pose, Uniform } from '../render/sprites';
 import { celebrationPose, tickCelebration, type Celebrating } from './celebrate';
 import type { ProtectJob, RushRole } from './passPro';
+import type { Free } from './freelance';
 
 export type Side = 'off' | 'def';
 
@@ -105,6 +106,10 @@ export interface Player {
   lookDepth: number;
   /** When his head came around to the QB (Infinity until then). */
   lookAt: number;
+  /** When he got to the end of his route's waypoints (Infinity until then). */
+  routeDoneAt: number;
+  /** Off schedule (sim/freelance.ts): the rule he's working open by and the spot he's going to; null on his route. */
+  free: Free | null;
   /**
    * 0..1: how much he has the QB in view right now (sim/ai.ts `eyesOf`). Receivers: head turned to the QB.
    * Defenders: facing the backfield rather than trailing his man with his back turned.
@@ -245,6 +250,8 @@ export function makePlayer(side: Side, rp: RosterPlayer, uniform: Uniform, pos: 
     look: 1,
     lookDepth: Infinity,
     lookAt: Infinity,
+    routeDoneAt: Infinity,
+    free: null,
     eyes: 0,
     findAt: Infinity,
     gather: 0,

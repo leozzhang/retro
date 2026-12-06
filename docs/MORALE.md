@@ -50,6 +50,7 @@ His **target** is his baseline plus four signed terms (`moraleDrivers`, `moraleT
 - **Lost his starting job** while healthy and not resting: -0.5 × pride. It doesn't matter whose chart made the call, the staff's or the user's. A slumping starter the staff sit is benched too.
 - **Won a job** (any new starter who isn't covering a rest day): +0.2.
 - Either keeps `decisionFade` (0.75) of itself each team game.
+- **A benching ends when he's back in a starting slot**, by any road: winning the job back, a rest day for the man who took it, a reshuffle. The step clears it, and the drivers ignore a negative decision while he starts, so the card never reads STARTING-and-BENCHED. Before this, a fill-in benched when the starter came back, then put back in on that starter's rest day, kept "BENCHED" for weeks while starting (342 starter-weeks in one season showed it; now 0).
 
 **Locker room** (`roomW` × his teammates' morale, weighted by voice). It uses last week's morale, so there's no feedback within a week. An unhappy senior leader drags the room; happy leaders lift it.
 
