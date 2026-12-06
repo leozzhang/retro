@@ -2227,6 +2227,8 @@ export class Game {
     const s = this.season!;
     if (l.kind === 'team') this.toProgram(l.id);
     else if (l.kind === 'game') this.toGame(l.id);
+    // A high school recruit: his row on the recruiting page.
+    else if (this.toRecruitOn(l.id)) return;
     // A former player of the user's opens on his plaque.
     else if (l.team === s.config.userTeamId && s.alumni?.[l.id]?.exit) this.toProgram(l.team, PROGRAM_TABS.indexOf('ALUMNI'), l.id);
     // From a game page every player opens in the registry, so Esc comes back to the game.
@@ -2569,6 +2571,28 @@ export class Game {
   private toRecruit(): void {
     this.screen = 'recruit';
     this.recruitView = newRecruitView(this.season!);
+  }
+
+  /**
+   * Recruiting on one prospect (a clicked recruit's name): his row on the BOARD, else in the CLASS,
+   * else in SEARCH with every prospect shown. False when he isn't in this cycle's class.
+   */
+  private toRecruitOn(id: string): boolean {
+    const s = this.season!;
+    if (!s.recruiting || !prospect(id)) return false;
+    const tries = [{ tab: RECRUIT_TABS.indexOf('BOARD'), filter: 1 }, { tab: RECRUIT_TABS.indexOf('CLASS'), filter: 1 }, { tab: RECRUIT_TABS.indexOf('SEARCH'), filter: 0 }];
+    for (const t of tries) {
+      const v = { ...newRecruitView(s), ...t, chip: 0 };
+      const rows = recruitRows(s, v);
+      const at = rows.indexOf(id);
+      if (at < 0) continue;
+      const shown = RECRUIT_TABS[v.tab] === 'CLASS' ? 22 : RECRUIT_ROWS;
+      Object.assign(v, { sel: at, top: Math.max(0, Math.min(at - Math.floor(shown / 2), rows.length - shown)) });
+      this.recruitView = v;
+      this.screen = 'recruit';
+      return true;
+    }
+    return false;
   }
 
   /**

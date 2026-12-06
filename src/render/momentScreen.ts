@@ -483,8 +483,13 @@ function drawDecision(g: CanvasRenderingContext2D, m: Moment, team: Team, t: num
       hero(g, team, p.skin, r.x + 52, r.y + 128, 4, chosen ? 'cheer' : 'stand', 1);
       text(g, `#${p.num} ${p.pos}`, r.x + 100, r.y + 40, { color: '#ffffff', shadow: false });
       text(g, `${p.cls}  ${p.stars}-STAR`, r.x + 100, r.y + 54, { color: SOFT, shadow: false });
-      text(g, `${p.ovr}`, r.x + 100, r.y + 70, { size: 16, color: p.ovr >= 80 ? GREEN : '#ffffff' });
-      text(g, 'OVR', r.x + 140, r.y + 76, { color: DIM, shadow: false });
+      if (p.cls === 'RECRUIT') {
+        // Recruits are stars and the scouting report: never an overall.
+        if (p.rank) text(g, `NO. ${p.rank} NATL`, r.x + 100, r.y + 72, { color: DIM, shadow: false });
+      } else {
+        text(g, `${p.ovr}`, r.x + 100, r.y + 70, { size: 16, color: p.ovr >= 80 ? GREEN : '#ffffff' });
+        text(g, 'OVR', r.x + 140, r.y + 76, { color: DIM, shadow: false });
+      }
     }
     wrap(o.sub, 32).slice(0, 4).forEach((w, j) => text(g, w, r.x + 12, r.y + 140 + j * 11, { color: SOFT, shadow: false }));
     if (chosen) text(g, 'YOUR DECISION', r.x + r.w / 2, r.y + r.h - 14, { color: GOLD, align: 'center' });
