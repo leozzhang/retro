@@ -14,8 +14,9 @@ import { text } from './text';
 
 /**
  * Redshirt requests (season/redshirts.ts): the week's players asking to sit out the year, one screen.
- * Every row starts granted; a click (or its number) turns it to DENY and back. ACCEPT ALL grants
- * everyone, CONFIRM sends the answers as they stand. Esc leaves them on HOME; a week later the staff answers.
+ * Every row starts granted; a click (or its number) turns it to DENY and back. CONFIRM sends the
+ * answers as they stand (with none denied, it grants everyone). Esc leaves them on HOME; any still
+ * unanswered when the next week runs are granted.
  */
 
 export interface RedshirtView {
@@ -33,10 +34,9 @@ const GREEN = '#7dff9a';
 const RED = '#ff7a7a';
 
 const LIST_Y = 78;
-const ROW_H = 22;
+const ROW_H = 21;
 export const REDSHIRT_ROWS = 10;
-export const ACCEPT_ALL_BTN = { x: VIEW_W / 2 - 150, y: 316, w: 140, h: 16 };
-export const CONFIRM_BTN = { x: VIEW_W / 2 + 10, y: 316, w: 140, h: 16 };
+export const CONFIRM_BTN = { x: VIEW_W / 2 - 90, y: 316, w: 180, h: 16 };
 
 export function redshirtRowRect(i: number): { x: number; y: number; w: number; h: number } {
   return { x: 40, y: LIST_Y + i * ROW_H, w: VIEW_W - 80, h: ROW_H - 3 };
@@ -85,8 +85,8 @@ export function drawRedshirts(g: CanvasRenderingContext2D, s: SeasonState, v: Re
     text(g, `${s.teamState[s.config.userTeamId]?.progress?.[a.id]?.gp ?? 0}/${DEPARTURES.redshirtGames}`, 476, y, { color: SOFT, shadow: false });
     text(g, denied ? 'DENY' : 'GRANT', r.x + r.w - 10, y, { align: 'right', color: denied ? RED : GREEN, shadow: false });
   });
-  if (asks.length > REDSHIRT_ROWS) text(g, `+${asks.length - REDSHIRT_ROWS} MORE: THE STAFF GRANTS THEM`, VIEW_W / 2, LIST_Y + REDSHIRT_ROWS * ROW_H + 2, { align: 'center', color: DIM, shadow: false });
-  button(g, ACCEPT_ALL_BTN, 'ACCEPT ALL', v);
+  if (asks.length > REDSHIRT_ROWS) text(g, `+${asks.length - REDSHIRT_ROWS} MORE: GRANTED`, VIEW_W / 2, LIST_Y + REDSHIRT_ROWS * ROW_H + 2, { align: 'center', color: DIM, shadow: false });
+  text(g, 'ESC: DECIDE LATER FROM HOME. UNANSWERED BY NEXT WEEK, ALL ARE GRANTED.', VIEW_W / 2, CONFIRM_BTN.y - 12, { align: 'center', color: DIM, shadow: false });
   button(g, CONFIRM_BTN, v.deny.size ? `CONFIRM (${v.deny.size} DENIED)` : 'CONFIRM', v);
-  drawHint(g, '1-9, 0 OR CLICK: GRANT/DENY  A: ACCEPT ALL  ENTER: CONFIRM  ESC: DECIDE LATER');
+  drawHint(g, '1-9, 0 OR CLICK: GRANT/DENY  ENTER: CONFIRM  ESC: DECIDE LATER');
 }

@@ -56,7 +56,7 @@ import {
 import { addToBoard, dropFromBoard, inHome, releasable, setHold, staffFill, toggleOffer, toggleTop, toggleVisit, portalHold } from '../season/recruiting';
 import { prospect } from '../data/recruits';
 import { answerRedshirts, pendingAsks } from '../season/redshirts';
-import { ACCEPT_ALL_BTN, CONFIRM_BTN, drawRedshirts, newRedshirtView, REDSHIRT_ROWS, redshirtRowRect, type RedshirtView } from '../render/redshirtScreen';
+import { CONFIRM_BTN, drawRedshirts, newRedshirtView, REDSHIRT_ROWS, redshirtRowRect, type RedshirtView } from '../render/redshirtScreen';
 import { careerList, careerRowAt as careerRowAt0, careerTabAt as careerTabAt0, modeAt as modeAt0, newCareerView } from '../render/careerScreen';
 import { beginLinks, linkAt as linkAt0, overLink, type Link } from '../render/links';
 import { drawProgram, programScrollMax, programTabAt as programTabAt0, programTabCount, PROGRAM_TABS, type ProgramView } from '../render/programScreen';
@@ -1598,7 +1598,7 @@ export class Game {
     this.screen = 'redshirts';
   }
 
-  /** Redshirt requests: a row (or its number) toggles GRANT/DENY; A accepts all, Enter confirms, Esc leaves them on HOME. */
+  /** Redshirt requests: a row (or its number) toggles GRANT/DENY; Enter or CONFIRM sends them, Esc leaves them on HOME. */
   private updateRedshirts(input: Input): void {
     const s = this.season!;
     const v = this.redshirtView;
@@ -1616,7 +1616,6 @@ export class Game {
       this.save();
       this.screen = 'season';
     };
-    if (input.hit('KeyA') || (pressed && inBox(ACCEPT_ALL_BTN, x, y))) return send(new Set());
     if (input.hit('Enter', 'Space') || (pressed && inBox(CONFIRM_BTN, x, y))) return send(v.deny);
     const keys = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'];
     for (let i = 0; i < Math.min(asks.length, REDSHIRT_ROWS); i++) {

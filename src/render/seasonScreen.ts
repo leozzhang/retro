@@ -505,7 +505,7 @@ function drawWeekStory(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonVie
     text(g, about.t, b.x + 8, b.y + 17, { color: '#ffffff', shadow: false });
     y = b.y + b.h + 6;
   } else if (pendingAsks(s).length) {
-    // Redshirt requests left for later (season/redshirts.ts): the staff answers them next week.
+    // Redshirt requests left for later (season/redshirts.ts): any still open next week are granted.
     const b = DECIDE_BTN;
     const n = pendingAsks(s).length;
     g.fillStyle = inBox(b, v.mx, v.my) ? '#3a3010' : '#2a240c';

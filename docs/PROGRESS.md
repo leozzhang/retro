@@ -12,7 +12,7 @@ _Last updated: 2026-12-06_
   - **Requests:** a weekly logit per eligible non-starter (`REDSHIRT`). Buried freshmen ask most, blue-chippers less, and an unhappy upperclassman to save the year. CPU staffs answer at once: no to their two-deep, or a position below its floor.
   - **Granted:** `Progress.rs`/`rsw`. `squadFor` lays `Athlete.sitting` on him, and `healthy()` reads it, so he's off every lineup until the offseason. He earns `PROGRESSION.redshirtXp` each game week. The depth chart shows him in OUT as `RS`.
   - **Denied:** `MORALE.rsDeniedHit` times pride, a coach decision that fades (`mk: 'rsDenied'`, "DENIED A REDSHIRT").
-  - **The user's screen** (`render/redshirtScreen.ts`): opens after the Week Wrap. Every row starts at GRANT; click or number to DENY; A accepts all; Enter confirms. Esc leaves them on HOME's YOUR CALL card, and his staff answers whatever's still open the next week. It doesn't follow the depth chart delegation.
+  - **The user's screen** (`render/redshirtScreen.ts`): opens after the Week Wrap. Every row starts at GRANT; click or number to DENY; one CONFIRM button (Enter) sends them, so with nothing denied it grants all. Esc leaves them on HOME's YOUR CALL card; whatever's still open when the next week runs is granted (the screen says so). It doesn't follow the depth chart delegation.
   - The recruiting plan (`classPlan`) counts a sitting senior as returning.
 - **Measured:**
   - Redshirt diagnostic, 2 seasons:

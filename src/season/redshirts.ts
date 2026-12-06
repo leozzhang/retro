@@ -16,8 +16,8 @@ import { seasonRng, squadFor } from './world';
  * he's off the field until the offseason (`Athlete.sitting`, season/world.ts) and works on the scout
  * team (`PROGRESSION.redshirtXp`); the year doesn't count toward his class. Told no, he takes it like
  * a benching (`MORALE.rsDeniedHit`). CPU staffs answer at once (`staffAnswer`); the user's requests
- * wait for him on their own screen after the Week Wrap (render/redshirtScreen.ts), and his staff
- * answers any still open a week later. A freshman, sophomore or junior who never asks and plays 4 games
+ * wait for him on their own screen after the Week Wrap (render/redshirtScreen.ts), and any still
+ * open when the next week runs are granted. A freshman, sophomore or junior who never asks and plays 4 games
  * or fewer still takes the redshirt at season's end (season/departures.ts); a senior who never asks
  * moves on.
  *
@@ -143,18 +143,14 @@ export function pendingAsks(state: SeasonState): RedshirtAsk[] {
 }
 
 /**
- * The week's redshirt step (season/season.ts): the user's requests left from last week go to his staff,
- * then, in the regular season from `fromWeek`, every team's players may ask. CPU staffs answer at once;
+ * The week's redshirt step (season/season.ts): the user's requests left unanswered from last week are
+ * granted, then, in the regular season from `fromWeek`, every team's players may ask. CPU staffs answer at once;
  * the user's wait in `TeamState.rsAsk`.
  */
 export function redshirtWeek(state: SeasonState, week: number): RedshirtAsk[] {
   const user = state.config.userTeamId;
   const uts = state.teamState[user];
-  if (uts?.rsAsk?.length) {
-    const stale = uts.rsAsk;
-    delete uts.rsAsk;
-    for (const ask of stale) settleAsk(state, user, ask, staffSays(state, user, ask));
-  }
+  if (uts?.rsAsk?.length) answerRedshirts(state, new Set());
   if (state.phase !== 'regular' || week < REDSHIRT.fromWeek) return [];
   let mine: RedshirtAsk[] = [];
   for (const t of TEAMS) {

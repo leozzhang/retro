@@ -64,7 +64,7 @@ describe('redshirt requests', () => {
     expect(moraleReason(moraleContext(s, sq), sq.athletes.find((x) => x.id === a.id)!, -0.5).text).toBe('DENIED A REDSHIRT');
   });
 
-  it("the user's requests wait for him; ones he leaves are answered by his staff a week later", () => {
+  it("the user's requests wait for him; ones he leaves are granted a week later", () => {
     const s = newSeason(defaultConfig('georgia'), 5);
     while (!pendingAsks(s).length && s.week < 8) advanceWeek(s);
     const asks = pendingAsks(s);
@@ -76,11 +76,12 @@ describe('redshirt requests', () => {
     expect(pendingAsks(copy)).toEqual([]);
     expect(copy.teamState.georgia.progress[asks[0].id].mk).toBe('rsDenied');
     for (const ask of asks.slice(1)) expect(copy.teamState.georgia.progress[ask.id].rsw).toBeDefined();
-    // Left alone: next week the staff answers every one.
+    // Left alone: next week every one is granted.
     advanceWeek(s);
     for (const ask of asks) {
       const p = s.teamState.georgia.progress![ask.id];
-      expect(p.rsw !== undefined || p.mk === 'rsDenied').toBe(true);
+      expect(p.rsw).toBe(asks[0].week + 1);
+      expect(p.mk).not.toBe('rsDenied');
     }
   }, 120_000);
 });

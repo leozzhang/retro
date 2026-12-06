@@ -43,7 +43,7 @@ During the regular season, a player can ask to sit out the rest of the year. He 
   - The depth chart lists him in OUT as `RS`, and his card reads REDSHIRTING.
 - **Denied:** a coach decision under his morale, `MORALE.rsDeniedHit` (0.4) times pride, fading like a benching. The card's reason reads DENIED A REDSHIRT, and the portal reads the morale.
 - **CPU staffs** answer at once (`staffAnswer`): no to anyone in his position's two-deep, or who would leave it under `floor` (2) healthy bodies a starter.
-- **The user** sees the week's requests on one screen after the Week Wrap (`render/redshirtScreen.ts`). Every row starts at GRANT; a click or its number turns it to DENY. A accepts all, Enter confirms. Esc leaves them on HOME (the YOUR CALL card), and his staff answers whatever's still open the next week. The depth chart delegation doesn't change this: the requests always come to the user.
+- **The user** sees the week's requests on one screen after the Week Wrap (`render/redshirtScreen.ts`). Every row starts at GRANT; a click or its number turns it to DENY. One CONFIRM button (Enter) sends the answers as they stand, so with nothing denied it grants everyone. Esc leaves them on HOME (the YOUR CALL card); whatever's still open when the next week runs is granted, and the screen says so above the button. The depth chart delegation doesn't change this: the requests always come to the user.
 
 Measured (redshirt diagnostic, 2 seasons, all 138 teams):
 
