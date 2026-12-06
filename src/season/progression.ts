@@ -56,6 +56,11 @@ export const PROGRESSION = {
   confXp: 0.1,
   /** XP multiplier per unit of morale (season/morale.ts), as practice effort: 0.9 miserable to 1.1 fired up. */
   moraleXp: 0.1,
+  /**
+   * XP a week for a player sitting out an elected redshirt (season/redshirts.ts): scout team and the
+   * weight room, before his multiplier. Under a rotation backup's game XP, so sitting never beats playing.
+   */
+  redshirtXp: 55,
 };
 
 /** XP multiplier by development trait. */
@@ -226,14 +231,20 @@ export function progressTeam(
   const events: LevelUpEvent[] = [];
   for (const a of squad.athletes) {
     const g = grades.get(a.id);
-    if (!g || g.team !== squad.team.id || !g.snaps) continue;
+    const played = !!g && g.team === squad.team.id && g.snaps > 0;
+    // A redshirt he elected: a week of scout team and the weight room, no game and no tags.
+    if (!played && !a.sitting) continue;
     const p = (prog[a.id] ??= { xp: 0, lvl: 0, d: {} });
-    p.gp = (p.gp ?? 0) + 1;
     const mult = xpMultiplier(a, p, moraleOf(ts, a)).total;
-    p.xp += Math.round(gameXp(g) * mult * program(a.pos));
-    const tags = (p.tags ??= {});
-    for (const [k, v] of Object.entries(g.tags) as [RatingKey, number][]) tags[k] = round1((tags[k] ?? 0) + v);
-    if (focus) for (const [k, v] of practiceTags(a.pos, g.share, focus.staff, focus.picks)) tags[k] = round1((tags[k] ?? 0) + v);
+    if (played) {
+      p.gp = (p.gp ?? 0) + 1;
+      p.xp += Math.round(gameXp(g) * mult * program(a.pos));
+      const tags = (p.tags ??= {});
+      for (const [k, v] of Object.entries(g.tags) as [RatingKey, number][]) tags[k] = round1((tags[k] ?? 0) + v);
+      if (focus) for (const [k, v] of practiceTags(a.pos, g.share, focus.staff, focus.picks)) tags[k] = round1((tags[k] ?? 0) + v);
+    } else {
+      p.xp += Math.round(PROGRESSION.redshirtXp * mult * program(a.pos));
+    }
     const r = { ...a.r };
     // A breakout raised his potential, and his ceilings with it.
     // A transfer's ceilings come from the roster he was generated on.

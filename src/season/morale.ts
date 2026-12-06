@@ -28,8 +28,9 @@ import type { Progress, SeasonGame, SeasonState, TeamState } from './types';
  *   (`formWeights`, newest first), `rankW` for an AP rank, `streakW` per straight loss past two (down to
  *   `streakCap`), and fading bumps for rivalry games, bowl eligibility, bowl and playoff games (`events`),
  *   each keeping `eventFade` of itself per game since.
- * - Coach decisions: losing the job costs `benchHit` (times pride), winning it lifts `jobLift`; either
- *   keeps `decisionFade` of itself each team game.
+ * - Coach decisions: losing the job costs `benchHit` (times pride), being denied a redshirt
+ *   `rsDeniedHit` (times pride), winning the job lifts `jobLift`; each keeps `decisionFade` of itself
+ *   each team game.
  * - `roomW` times the voice-weighted morale of his teammates. Voice is his leadership times `classVoice`,
  *   halved off the field (`benchVoice`).
  * - `offseason`: share of his distance from his baseline carried into next season.
@@ -58,6 +59,8 @@ export const MORALE = {
   events: { rivalryWin: 0.4, rivalryLoss: -0.3, bowlEligible: 0.25, postseasonWin: 0.4, playoff: 0.2 },
   eventFade: 0.6,
   benchHit: 0.5,
+  /** Asked to redshirt and was told no (season/redshirts.ts): times pride, fading as a benching does. */
+  rsDeniedHit: 0.4,
   jobLift: 0.2,
   decisionFade: 0.75,
   roomW: 0.15,
@@ -336,7 +339,7 @@ export function moraleReason(ctx: MoraleContext, a: Athlete, m: number): { drive
       return { driver: pick, text: TEAM_TEXT[k][up ? 0 : 1] };
     }
     case 'coach':
-      return { driver: pick, text: up ? 'WON THE JOB' : 'BENCHED' };
+      return { driver: pick, text: up ? 'WON THE JOB' : ctx.ts?.progress?.[a.id]?.mk === 'rsDenied' ? 'DENIED A REDSHIRT' : 'BENCHED' };
     default:
       return { driver: pick, text: up ? 'LOCKER ROOM UPBEAT' : 'UNHAPPY VETERANS' };
   }
@@ -388,6 +391,12 @@ export function moraleStep(state: SeasonState, ts: TeamState, squad: Squad, rng:
     mo[a.id] = round2(clamp(m + MORALE.rate * (target - m) + MORALE.noise * gauss(rng), -1, 1));
   }
   ts.mo = mo;
+}
+
+/** A redshirt request turned down: a coach decision under his morale, like a benching (it fades). */
+export function denyRedshirtMorale(p: Progress, a: Pick<Athlete, 'id'>): void {
+  p.me = round2(-MORALE.rsDeniedHit * temperament(a).pride);
+  p.mk = 'rsDenied';
 }
 
 /** Into a new season: morale carries `offseason` of its distance from his baseline; coach decisions clear. */

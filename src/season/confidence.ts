@@ -163,7 +163,8 @@ export function restDay(replaced: Athlete): boolean {
  * that earns nothing. A rest day (`restDay`) is neither, and is checked first.
  */
 export function sparkReason(newcomer: Athlete, replaced: Athlete, slot: string, replacedConf: number): SparkReason | null {
-  if (!healthy(replaced)) return 'injured';
+  // A redshirt he elected (season/redshirts.ts) isn't an injury: the job is judged as a benching.
+  if (!healthy(replaced) && !replaced.sitting) return 'injured';
   if (replacedConf <= CONFIDENCE.slump) return 'slumping';
   const pos = SLOT_POS[slot];
   if (overall(newcomer.r, pos) >= overall(replaced.r, pos)) return 'outplayed';

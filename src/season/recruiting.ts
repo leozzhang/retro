@@ -247,12 +247,13 @@ const lateCycle = (state: SeasonState) => state.phase === 'offseason' && !!state
  * spots it holds for the portal (`hold`). Once departures have run: the room left under the cap
  * (`roster` has the early signees and transfers on it; open commits count against it).
  */
-function classPlan(roster: { pos: Position; year: string }[], hold: number, late: boolean): { target: number; need: Map<Position, number> } {
+function classPlan(roster: { pos: Position; year: string; sitting?: boolean }[], hold: number, late: boolean): { target: number; need: Map<Position, number> } {
   const count = new Map<Position, number>();
   const leaving = new Map<Position, number>();
   for (const a of roster) {
     count.set(a.pos, (count.get(a.pos) ?? 0) + 1);
-    if (!late && a.year === 'SR') leaving.set(a.pos, (leaving.get(a.pos) ?? 0) + 1);
+    // A senior sitting out a redshirt he elected (season/redshirts.ts) is back next year.
+    if (!late && a.year === 'SR' && !a.sitting) leaving.set(a.pos, (leaving.get(a.pos) ?? 0) + 1);
   }
   const out = [...leaving.values()].reduce((a, b) => a + b, 0);
   const attrition = late ? 0 : R.attrition;
@@ -325,7 +326,7 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
     const roster = squadFor(state, t.id).athletes;
     const chart = new Map<Position, number[]>();
     for (const a of roster) {
-      if (a.year === 'SR') continue;
+      if (a.year === 'SR' && !a.sitting) continue;
       let c = chart.get(a.pos);
       if (!c) chart.set(a.pos, (c = []));
       c.push(overall(a.r, a.pos) + R.growth);

@@ -55,6 +55,8 @@ import {
 } from '../render/recruitScreen';
 import { addToBoard, dropFromBoard, inHome, releasable, setHold, staffFill, toggleOffer, toggleTop, toggleVisit, portalHold } from '../season/recruiting';
 import { prospect } from '../data/recruits';
+import { answerRedshirts, pendingAsks } from '../season/redshirts';
+import { ACCEPT_ALL_BTN, CONFIRM_BTN, drawRedshirts, newRedshirtView, REDSHIRT_ROWS, redshirtRowRect, type RedshirtView } from '../render/redshirtScreen';
 import { careerList, careerRowAt as careerRowAt0, careerTabAt as careerTabAt0, modeAt as modeAt0, newCareerView } from '../render/careerScreen';
 import { beginLinks, linkAt as linkAt0, overLink, type Link } from '../render/links';
 import { drawProgram, programScrollMax, programTabAt as programTabAt0, programTabCount, PROGRAM_TABS, type ProgramView } from '../render/programScreen';
@@ -129,7 +131,7 @@ import {
 } from './rules';
 import { newWind, nextQuarterWind, windLabel } from './wind';
 
-type Screen = 'title' | 'exhibition' | 'slots' | 'newTeam' | 'newSettings' | 'settings' | 'roster' | 'season' | 'team' | 'program' | 'office' | 'playbook' | 'prep' | 'portal' | 'carousel' | 'departures' | 'recruit' | 'call' | 'play' | 'kick' | 'defense' | 'notice' | 'final' | 'game' | 'wrap' | 'audio';
+type Screen = 'title' | 'exhibition' | 'slots' | 'newTeam' | 'newSettings' | 'settings' | 'roster' | 'season' | 'team' | 'program' | 'office' | 'playbook' | 'prep' | 'portal' | 'carousel' | 'departures' | 'recruit' | 'redshirts' | 'call' | 'play' | 'kick' | 'defense' | 'notice' | 'final' | 'game' | 'wrap' | 'audio';
 
 /**
  * What the call screen offers: the full playbook, the choice after a touchdown,
@@ -681,6 +683,9 @@ export class Game {
   private carouselView: CarouselView = newCarouselView();
   private departuresView: DeparturesView = { tab: 0, sel: 0, top: 0, mx: 0, my: 0, note: '' };
   private recruitView: RecruitView = { tab: 0, chip: 0, filter: 1, sel: 0, top: 0, mx: 0, my: 0, note: '' };
+  private redshirtView: RedshirtView = newRedshirtView();
+  /** The week whose redshirt requests opened on their own (`year:week`): after that they wait on HOME. */
+  private redshirtsShown = '';
   /** Starred play ids: the playbook page sets them, the call screen's STARRED chip shows them. */
   private starred = loadStarred();
   /** The user's book for this game: his OC's (`data/offStyles.ts`). */
@@ -796,6 +801,9 @@ export class Game {
         break;
       case 'recruit':
         this.updateRecruit(input);
+        break;
+      case 'redshirts':
+        this.updateRedshirts(input);
         break;
       case 'call':
         this.updateCall(dt, input);
@@ -1563,12 +1571,60 @@ export class Game {
     this.seasonView = newSeasonView();
     // A week just played: its moments first (season/moments.ts). With the wrap off they're just marked seen.
     const s = this.season;
-    if (!s || (s.seenMoments ?? 0) >= (s.moments?.length ?? 0)) return;
-    const list = unseenWrap(s);
-    if (list.length) this.openWrap(list, false);
-    else {
+    if (s && (s.seenMoments ?? 0) < (s.moments?.length ?? 0)) {
+      const list = unseenWrap(s);
+      if (list.length) {
+        this.openWrap(list, false);
+        return;
+      }
       markSeen(s);
       this.save();
+    }
+    // The week's redshirt requests come after its wrap (season/redshirts.ts).
+    this.maybeRedshirts();
+  }
+
+  /** The week's redshirt requests, once a week on the way to the hub; after that they wait on HOME. */
+  private maybeRedshirts(): boolean {
+    const s = this.season;
+    if (!s || !pendingAsks(s).length || this.redshirtsShown === `${s.year}:${s.week}`) return false;
+    this.redshirtsShown = `${s.year}:${s.week}`;
+    this.toRedshirts();
+    return true;
+  }
+
+  private toRedshirts(): void {
+    this.redshirtView = newRedshirtView();
+    this.screen = 'redshirts';
+  }
+
+  /** Redshirt requests: a row (or its number) toggles GRANT/DENY; A accepts all, Enter confirms, Esc leaves them on HOME. */
+  private updateRedshirts(input: Input): void {
+    const s = this.season!;
+    const v = this.redshirtView;
+    const { x, y, pressed } = input.mouse;
+    v.mx = x;
+    v.my = y;
+    const asks = pendingAsks(s);
+    if (!asks.length || input.hit('Escape', 'Backspace')) {
+      this.screen = 'season';
+      return;
+    }
+    const send = (deny: Set<string>) => {
+      answerRedshirts(s, deny);
+      sfx('select');
+      this.save();
+      this.screen = 'season';
+    };
+    if (input.hit('KeyA') || (pressed && inBox(ACCEPT_ALL_BTN, x, y))) return send(new Set());
+    if (input.hit('Enter', 'Space') || (pressed && inBox(CONFIRM_BTN, x, y))) return send(v.deny);
+    const keys = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'];
+    for (let i = 0; i < Math.min(asks.length, REDSHIRT_ROWS); i++) {
+      if (!input.hit(keys[i]) && !(pressed && inBox(redshirtRowRect(i), x, y))) continue;
+      const id = asks[i].id;
+      if (v.deny.has(id)) v.deny.delete(id);
+      else v.deny.add(id);
+      sfx('nav');
     }
   }
 
@@ -1593,7 +1649,7 @@ export class Game {
     const back = this.wrapBack;
     this.wrapBack = undefined;
     if (back) back();
-    else this.screen = 'season';
+    else if (!this.maybeRedshirts()) this.screen = 'season';
   }
 
   /**
@@ -1676,6 +1732,11 @@ export class Game {
       const d = (s.moments ?? []).filter((x) => x.kind === 'decision' && x.arc === pend.id).pop();
       if (d) this.openWrap([d], true);
       return !!d;
+    }
+    // Redshirt requests left for later share the decision's card (render/seasonScreen.ts).
+    if (!pend && pendingAsks(s).length && (input.hit('Enter') || at(DECIDE_BTN))) {
+      this.toRedshirts();
+      return true;
     }
     return false;
   }
@@ -5530,6 +5591,10 @@ export class Game {
     }
     if (this.screen === 'recruit') {
       drawRecruit(g, this.season!, this.recruitView);
+      return;
+    }
+    if (this.screen === 'redshirts') {
+      drawRedshirts(g, this.season!, this.redshirtView);
       return;
     }
     if (this.screen === 'prep') {

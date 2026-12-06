@@ -31,6 +31,8 @@ export interface Athlete {
   health?: number;
   /** -1..1, laid on from the season (season/confidence.ts). Undefined is 0. */
   conf?: number;
+  /** Sitting out the season on a redshirt he elected (season/redshirts.ts): unavailable, like an injury. */
+  sitting?: boolean;
   /** A real player from the team research (docs/ROSTERS.md). */
   real?: boolean;
 }

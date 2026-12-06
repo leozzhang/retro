@@ -67,13 +67,18 @@ function draftClass(state: SeasonState): Prospect[] {
   return out.sort((x, y) => y.value - x.value);
 }
 
-/** The season he redshirts, if this season earns one: few games, as a true freshman or after a season-ending injury. */
+/**
+ * The season he redshirts, if this season earns one: 4 games or fewer with his redshirt unused (the
+ * NCAA rule; a season-ending injury early is the same case), for a freshman, sophomore or junior. One
+ * he elected during the season (season/redshirts.ts) is already taken. A senior keeps the year only by
+ * electing it or on a season-ending injury (a medical redshirt): one who never asked moves on, and the
+ * recruiting plan counts on his spot.
+ */
 function redshirtFor(state: SeasonState, team: string, a: Athlete): number | undefined {
   const p = state.teamState[team]?.progress?.[a.id];
   if (p?.rs !== undefined || a.redshirt || (p?.gp ?? 0) > DEPARTURES.redshirtGames) return undefined;
-  const fresh = a.year === 'FR';
-  const medical = (state.injuryLog ?? []).some((e) => e.id === a.id && e.season);
-  return fresh || medical ? state.year : undefined;
+  if (a.year === 'SR' && !(state.injuryLog ?? []).some((e) => e.id === a.id && e.season)) return undefined;
+  return state.year;
 }
 
 /**

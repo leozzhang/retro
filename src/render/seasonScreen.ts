@@ -14,6 +14,7 @@ import { LEADER_CATEGORIES, leaders, seasonStats } from '../season/stats';
 import type { SeasonGame, SeasonState, Storyline } from '../season/types';
 import { headlineMoment, lastWeekMoments } from '../season/moments';
 import { pendingDecisions } from '../season/storylines';
+import { pendingAsks } from '../season/redshirts';
 import { squadFor } from '../season/world';
 import { drawHint } from './hud';
 import { drawPips } from './momentArt';
@@ -502,6 +503,17 @@ function drawWeekStory(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonVie
     text(g, 'YOUR CALL (ENTER)', b.x + 8, b.y + 4, { color: GOLD, shadow: false });
     const about = storyTag(s, pend, 27);
     text(g, about.t, b.x + 8, b.y + 17, { color: '#ffffff', shadow: false });
+    y = b.y + b.h + 6;
+  } else if (pendingAsks(s).length) {
+    // Redshirt requests left for later (season/redshirts.ts): the staff answers them next week.
+    const b = DECIDE_BTN;
+    const n = pendingAsks(s).length;
+    g.fillStyle = inBox(b, v.mx, v.my) ? '#3a3010' : '#2a240c';
+    g.fillRect(b.x, b.y, b.w, b.h);
+    g.fillStyle = GOLD;
+    g.fillRect(b.x, b.y, 2, b.h);
+    text(g, 'REDSHIRTS (ENTER)', b.x + 8, b.y + 4, { color: GOLD, shadow: false });
+    text(g, `${n} ASK${n === 1 ? 'S' : ''} TO SIT OUT THE YEAR`, b.x + 8, b.y + 17, { color: '#ffffff', shadow: false });
     y = b.y + b.h + 6;
   }
   const m = headlineMoment(s);

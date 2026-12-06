@@ -30,9 +30,15 @@ export function squadFor(state: SeasonState, teamId: string): Squad {
   const prog = ts.progress ?? {};
   let levels = 0;
   let form = '';
+  // Redshirts he elected this season (season/redshirts.ts): off the field until the offseason.
+  const sit = new Set<string>();
   for (const [id, p] of Object.entries(prog)) {
     levels += p.lvl;
     if (p.c || p.sp || p.bh || p.dev || p.pot) form += `${id}:${p.c ?? 0}:${p.sp ?? 0}:${p.bh ?? 0}:${p.dev ?? ''}:${p.pot ?? 0},`;
+    if (sittingOut(state, p)) {
+      sit.add(id);
+      form += `${id}:rs,`;
+    }
   }
   const key = `${levels}|${JSON.stringify(inj)}|${JSON.stringify(hp)}|${form}|${JSON.stringify(ts.st ?? null)}|${ts.gp ?? 0}|${(state.injuryLog ?? []).length}|${rosterKey(ts)}|${ts.pin ? `${ts.pin.slot}:${ts.pin.id}` : ''}`;
   const hit = cache.get(ts);
@@ -46,11 +52,13 @@ export function squadFor(state: SeasonState, teamId: string): Squad {
       const w = inj[a.id];
       const h = hp[a.id];
       const c = confOf(p);
-      if (!w && !d && h === undefined && !c && !p?.dev && !p?.pot) return a;
+      const s = sit.has(a.id);
+      if (!w && !d && h === undefined && !c && !p?.dev && !p?.pot && !s) return a;
       return {
         ...a,
         ...(d ? { r: applyDelta(a.r, d) } : {}),
         ...(w ? { injury: { ...w } } : {}),
+        ...(s ? { sitting: true } : {}),
         ...(h !== undefined ? { health: h } : {}),
         ...(c ? { conf: c } : {}),
         ...(p?.dev ? { dev: p.dev } : {}),
@@ -71,6 +79,11 @@ export function squadFor(state: SeasonState, teamId: string): Squad {
   const squad = { team: base.team, athletes, depth };
   cache.set(ts, { key, depth: ts.depth, squad });
   return squad;
+}
+
+/** Sitting out this season on a redshirt he elected (season/redshirts.ts), until the offseason. */
+export function sittingOut(state: Pick<SeasonState, 'year' | 'phase'>, p: { rs?: number; rsw?: number } | undefined): boolean {
+  return p?.rsw !== undefined && p.rs === state.year && state.phase !== 'offseason';
 }
 
 /**

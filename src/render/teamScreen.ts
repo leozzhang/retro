@@ -255,8 +255,9 @@ function drawPlayerTab(
   const ty = y + 5;
   const hurt = !healthy(a);
   const hp = healthOf(a);
-  const label = hurt ? (a.injury!.season ? 'SZN' : `${a.injury!.weeks}W`) : slot ?? String(rank + 1);
-  text(g, label, x + 8, ty, { color: hurt ? RED : slot ? GOLD : DIM, shadow: false });
+  // A redshirt he elected sits with the injured, marked RS (season/redshirts.ts).
+  const label = a.sitting ? 'RS' : hurt ? (a.injury!.season ? 'SZN' : `${a.injury!.weeks}W`) : slot ?? String(rank + 1);
+  text(g, label, x + 8, ty, { color: a.sitting ? SOFT : hurt ? RED : slot ? GOLD : DIM, shadow: false });
   text(g, `#${a.num}`, x + 46, ty, { color: SOFT, shadow: false });
   // Unhappy: a small frown between his number and his name.
   if (o.unhappy) face(g, x + 71, ty + 1, -1, 5);
@@ -428,8 +429,8 @@ function drawCard(
   const playing = overall(fitRatings(a), a.pos);
   const start = slot ? `  STARTING ${slot}` : '';
   // Kept short of the XP bar; a banged-up starter's slot is on his tab.
-  const status = !healthy(a) ? `${outText(a.injury!)}: ${a.injury!.type}` : sore ? `BANGED UP: ${h}% HEALTH` : `HEALTHY${start}`;
-  text(g, status.slice(0, 30), x, CARD_TOP + 66, { color: !healthy(a) ? RED : sore ? ORANGE : GREEN });
+  const status = a.sitting ? 'REDSHIRTING: OUT FOR THE YEAR' : !healthy(a) ? `${outText(a.injury!)}: ${a.injury!.type}` : sore ? `BANGED UP: ${h}% HEALTH` : `HEALTHY${start}`;
+  text(g, status.slice(0, 30), x, CARD_TOP + 66, { color: a.sitting ? SOFT : !healthy(a) ? RED : sore ? ORANGE : GREEN });
   drawConf(g, a, p, x, CONF_Y);
   const overConf = v.mx >= CARD_X && v.mx < CARD_R && v.my >= CONF_Y - 1 && v.my < CONF_Y + 10;
   drawMorale(g, mc, a, x, MORALE_Y);

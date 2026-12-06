@@ -95,6 +95,7 @@ His **target** is his baseline plus four signed terms (`moraleDrivers`, `moraleT
 - **Speed:** a season takes 2.60 s (was 2.32 s). `positionOrders` (`data/depth.ts`) builds every position's order in one pass for the context.
 
 ## Built on morale
+- **Redshirts** ([RECRUITING.md](RECRUITING.md), "Redshirts players ask for"): an unhappy upperclassman is likelier to ask to sit out the year. A request turned down is a coach decision under his morale, `rsDeniedHit` (0.4) times pride, fading as a benching does (`mk: 'rsDenied'`, reason DENIED A REDSHIRT). A player sitting out has no role term: he chose to sit.
 - **Transfer portal** ([PORTAL.md](PORTAL.md)): low morale pushes a player toward entering, the room's mood is a small term in a school's appeal, a transfer's morale resets to his baseline plus a fresh-start bump, and a player who comes back unplaced takes a hit.
 
 ## Not built yet (morale is designed to feed these)
@@ -102,5 +103,4 @@ His **target** is his baseline plus four signed terms (`moraleDrivers`, `moraleT
 - **Talking to players** in season. The portal's leaving list has meetings and promises (a start or snaps, judged after the season: kept lifts morale, broken drops it; [PORTAL.md](PORTAL.md)), but there's no in-season talk yet.
 - **Captains:** naming one lifts him, and a captain's voice counts more in the room.
 - **Position changes** offered for playing time. A move to a new position is also a coach decision.
-- **Redshirts:** a happier player accepts one more readily.
 - **Pulled mid-game:** waits for mid-game substitutions.

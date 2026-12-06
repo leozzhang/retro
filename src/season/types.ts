@@ -256,7 +256,7 @@ export interface Progress {
   pot?: number;
   /** A coach decision under his morale (season/morale.ts): signed, and what it was. It fades. */
   me?: number;
-  mk?: 'bench' | 'job';
+  mk?: 'bench' | 'job' | 'rsDenied';
   /** He transferred in: from where, and the offseason of which year (season/portal.ts). */
   tr?: { from: string; year: number };
   /** A coach's promise (season/portal.ts): a starting job or more snaps in season `year`, judged after it. */
@@ -272,6 +272,10 @@ export interface Progress {
   gp?: number;
   /** The season he redshirted: it doesn't count toward his class (season/classes.ts). */
   rs?: number;
+  /** The week he elected to redshirt in season `rs` (season/redshirts.ts): he sits the rest of it. */
+  rsw?: number;
+  /** The season he asked to redshirt (once a season, granted or not). */
+  rq?: number;
 }
 
 export interface CoachPromise {
@@ -324,6 +328,16 @@ export interface TeamState {
    * he's healthy, this season. User team only; a user-edited chart takes the decision directly instead.
    */
   pin?: { slot: string; id: string };
+  /** The user's players asking to redshirt, waiting on his answer (season/redshirts.ts). User team only. */
+  rsAsk?: RedshirtAsk[];
+}
+
+/** A player's request to redshirt: who, the week he asked, and where he stood on the depth chart. */
+export interface RedshirtAsk {
+  id: string;
+  week: number;
+  /** His place at his position, 1 the starter. */
+  depth: number;
 }
 
 /** Includes `HC`: the head coach's chair. */

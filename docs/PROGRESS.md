@@ -1,6 +1,35 @@
 # Progress
 
-_Last updated: 2026-12-05_
+_Last updated: 2026-12-06_
+
+## Redshirts players ask for (2026-12-06)
+- **Problem** (a redshirt diagnostic over 3 seasons):
+  - Only true freshmen (or medical cases) could redshirt. Sophomores and juniors who sat lost the year.
+  - A redshirt year had no in-season growth (+0.0 OVR), because XP only came from snaps.
+  - There was nothing to decide.
+- **New (`season/redshirts.ts`, docs/RECRUITING.md "Redshirts players ask for"):**
+  - **Fix 1:** at season's end, a freshman, sophomore or junior with 4 or fewer games keeps the year. A senior keeps it only by electing it, or on a season-ending injury. A senior who never asked moves on, so the recruiting plan can count on his spot; the first try let them stay and put a team over the cap at the portal.
+  - **Requests:** a weekly logit per eligible non-starter (`REDSHIRT`). Buried freshmen ask most, blue-chippers less, and an unhappy upperclassman to save the year. CPU staffs answer at once: no to their two-deep, or a position below its floor.
+  - **Granted:** `Progress.rs`/`rsw`. `squadFor` lays `Athlete.sitting` on him, and `healthy()` reads it, so he's off every lineup until the offseason. He earns `PROGRESSION.redshirtXp` each game week. The depth chart shows him in OUT as `RS`.
+  - **Denied:** `MORALE.rsDeniedHit` times pride, a coach decision that fades (`mk: 'rsDenied'`, "DENIED A REDSHIRT").
+  - **The user's screen** (`render/redshirtScreen.ts`): opens after the Week Wrap. Every row starts at GRANT; click or number to DENY; A accepts all; Enter confirms. Esc leaves them on HOME's YOUR CALL card, and his staff answers whatever's still open the next week. It doesn't follow the depth chart delegation.
+  - The recruiting plan (`classPlan`) counts a sitting senior as returning.
+- **Measured:**
+  - Redshirt diagnostic, 2 seasons:
+    - about 10.8 requests a team a season, 8–10% denied by CPU staffs
+    - elected redshirts +1.0 OVR in season, against freshman starters +2.0 and backups who played 5+ games +0.5
+    - 72% of true freshmen redshirt
+  - Season report (5 seasons, against the report from before):
+    - redshirts a team-offseason 14.9 (was 12.2)
+    - largest roster 85
+    - the class ladder holds, with a few more fifth-years
+    - unhappy players a team 3.7 (4.0)
+    - no new flags
+- **Tests:** `src/redshirts.test.ts` (new); the departures test now covers every class.
+- **Open:**
+  - The request screen hasn't been checked in the app yet.
+  - The depth chart still doesn't protect the 4-game limit for players who never asked.
+  - `src/defBrain.test.ts` "keeps his lean within its budget" times out at 30 s on this machine. It does the same on the code before this change.
 
 ## Bigger breakouts: a real jump in potential (2026-12-05)
 - **Problem:** a breakout gave a flat +2 potential and a 4–6 point breakthrough. Most breakout players are backups near their potential, so it was worth about +2 OVR all told: a 74 went to a 76 ceiling and stalled.

@@ -40,7 +40,7 @@ The current season's row is never stored. `liveSeason` builds it on demand until
 | `portal` | Entered the portal, came back to his school, or had no offer he liked |
 | `transfer` | Signed with a new school |
 | `left` | Left FBS |
-| `redshirt` | Took a redshirt year (4 or fewer games as a true freshman, or a season-ending injury) |
+| `redshirt` | Took a redshirt year: elected in season ("Elects to redshirt in week N"), or at season's end with 4 or fewer games (a freshman to junior, or a senior on a season-ending injury) |
 | `graduated` | Out of eligibility |
 | `declared` | Declared early for the NFL draft |
 | `drafted` | Drafted (round, pick and city), or an early entrant who went undrafted |

@@ -15,7 +15,7 @@ A class is never stored. `classIn(gen, year, rs)` works it out:
 The offseason is `carousel` → `departures` → `portal` → `signing` (PORTAL.md has the reasons for the order).
 - **Round 0, the declare watch:** the user's underclassmen with at least `DEPARTURES.watch` (15%) odds of declaring, with their projected round. MEET (`meet.n`, 3): the odds are `base` plus `team` per point of his team trait, less a first- or second-round projection. A good talk takes `lift` (1.5) off his logit. CPU staffs (and a delegated user, F) meet their 2 likeliest.
 - **Advancing round 0 runs the stage:**
-  1. **Redshirts.** A player who hasn't redshirted and took snaps in 4 or fewer games (`Progress.gp`, counted in `progressTeam`) takes the year, if he's a true freshman or had a season-ending injury (a medical redshirt, which can keep a senior).
+  1. **Redshirts.** A freshman, sophomore or junior who hasn't redshirted and took snaps in 4 or fewer games (`Progress.gp`, counted in `progressTeam`) takes the year. A senior keeps it only if he elected it during the season or had a season-ending injury (a medical redshirt); one who never asked moves on, so the recruiting plan can count on his spot. A redshirt elected in season (below) is already taken.
   2. **Declarations.** Anyone 3+ seasons out of high school (a JR, RS SO and up) who isn't out of eligibility. The logit is `byPick` by projected pick (from +2.6 for a top-16 projection to −5 undrafted), plus `pride` and `team` per point of his temperament (the proud go, the team-first stay), plus `last` with one season left. The projection is his rank in the draft class as if everyone declared.
   3. **The draft** (`season/draft.ts`). The class is every senior out of eligibility plus the declarers. Value is:
      - overall plus `posValue` (QB +4, OT and DE +2.5 ... K and P −9 to −10)
@@ -27,6 +27,36 @@ The offseason is `carousel` → `departures` → `portal` → `signing` (PORTAL.
   4. Everyone graduating or declaring leaves (`dropPlayer`). Each gets career story lines (`graduated`/`declared`, `drafted`, or "goes undrafted"), and the draft lands in `SeasonSummary.draft`. The news (`'draft'` kind, carried into next season's week 0) covers the departures count, the first pick, the top conference and every user pick.
 - **Round 1** shows who left. Advancing it opens the portal (the early signees join their rosters first). `DeparturesState.left` counts the players lost per team.
 - **After signing day,** placeholder freshmen (`makeFreshman`) fill what the signed class and transfers left, to 85 (about 1.6 a team with recruiting). They start at the team's generated-freshman level (`freshmanOffset`: how far its generated true freshmen sit from their unit targets) with spread `LEVEL_SD`.
+
+### Redshirts players ask for (`season/redshirts.ts`, tuning `REDSHIRT`)
+During the regular season, a player can ask to sit out the rest of the year. He must have his redshirt unused, 4 or fewer games played, be healthy, not be starting, and ask only once a season. The real version: since the 2018 four-game rule, players often elect a redshirt mid-season. Usually it's a buried freshman, now and then a benched upperclassman saving the year, and coaches can say no.
+- **Who asks** (a logit per eligible player a week, from week `fromWeek`, 2):
+  - `base` (−6.3), plus `fresh` (+2.4) for a true freshman
+  - `buried` (+0.6) per spot below his position's starters, up to `buriedCap` (4); `twoDeep` (−1.5) off a backup in the two-deep
+  - `stars` (−0.9) off a freshman per star over 3: a blue-chipper expects to play
+  - `unhappy` (+3) per point of morale under 0, for an upperclassman saving the year
+  - `deadline` (+1) at 4 games played, his last chance
+- **Granted:**
+  - `Progress.rs` is the season and `rsw` the week.
+  - `squadFor` lays `Athlete.sitting` on him until the offseason. `healthy()` reads it, so he's off every lineup: sim, engine, the live game, subs.
+  - Each game week he earns `PROGRESSION.redshirtXp` (55) times his multiplier: scout team and the weight room.
+  - The depth chart lists him in OUT as `RS`, and his card reads REDSHIRTING.
+- **Denied:** a coach decision under his morale, `MORALE.rsDeniedHit` (0.4) times pride, fading like a benching. The card's reason reads DENIED A REDSHIRT, and the portal reads the morale.
+- **CPU staffs** answer at once (`staffAnswer`): no to anyone in his position's two-deep, or who would leave it under `floor` (2) healthy bodies a starter.
+- **The user** sees the week's requests on one screen after the Week Wrap (`render/redshirtScreen.ts`). Every row starts at GRANT; a click or its number turns it to DENY. A accepts all, Enter confirms. Esc leaves them on HOME (the YOUR CALL card), and his staff answers whatever's still open the next week. The depth chart delegation doesn't change this: the requests always come to the user.
+
+Measured (redshirt diagnostic, 2 seasons, all 138 teams):
+
+| Measure | Result |
+| --- | --- |
+| Requests a team a season | about 10.8, mostly weeks 2–6 |
+| Denied by CPU staffs | 8–10% |
+| Requests by class | FR about 75%; SO, JR and SR the rest (mostly in the first season, before generated upperclassmen have used theirs) |
+| True freshmen who end up redshirting | 72–73% (was 66–71%) |
+| In-season OVR: elected redshirts | +1.0 to +1.1 |
+| In-season OVR: freshman starters / backups who played 5+ games | +1.9 to +2.3 / +0.5 |
+
+So a buried freshman develops better sitting than playing garbage-time snaps, but never better than starting.
 
 ### Offseason growth
 See [PROGRESSION.md](PROGRESSION.md#offseason-growth). Returning players grow as the next season opens; incoming freshmen don't.
@@ -54,7 +84,8 @@ The real-world references are approximate, from general knowledge, not a verifie
 - **T4 and T5 still rise** through the portal's drop-downs (PORTAL.md flags). Without portal entries, every tier holds within 1.3.
 - **The Group of 5 is under-drafted** (about 22 picks against about 30), because its best players sit well below the power programs' in overall. That's the steep-talent-gap issue in PROGRESS.md.
 - **Class sizes come in waves.** Most generated true freshmen redshirt in the first offseason, so graduating classes swing between about 12 and 21 a team in the early years.
-- **Most true freshmen redshirt,** because backups barely play in season. The depth chart doesn't manage the 4-game limit yet, and there's no REDSHIRT toggle on the team page.
+- **Most true freshmen redshirt,** because backups barely play in season, and most of them ask for it (above). The depth chart doesn't manage the 4-game limit for players who never asked: a fifth game in garbage time burns the year.
+- **The first season's burst:** generated sophomores and juniors who never redshirted now keep a year at 4 or fewer games. In the first offseason that's about 8 a team, then about 1.
 - **Saves grow:** graduates' careers are kept, and redshirt and graduation lines add up (CAREERS.md).
 - **`SAVE_VERSION` is unchanged.** Every new field is optional, so a saved season continues; an old save mid-offseason at the portal skips departures that year.
 

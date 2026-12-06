@@ -134,8 +134,9 @@ export function reorderPosition(squad: Squad, pos: Position, from: number, to: n
   return depth;
 }
 
+/** Available to play: not injured, and not sitting out a redshirt he elected (season/redshirts.ts). */
 export function healthy(a: Athlete): boolean {
-  return !a.injury || a.injury.weeks <= 0;
+  return !a.sitting && (!a.injury || a.injury.weeks <= 0);
 }
 
 /** Healthy enough to play but not at full health. */

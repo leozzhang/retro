@@ -130,4 +130,4 @@ A career row's gains include the offseason before that season (`seasonRow` measu
 - Aging past college (nothing after the draft).
 - Practice focus is built as weekly emphases ([COACHES.md](COACHES.md)), for the user's team only so far.
 - Per-game grades on the card. (Confidence and morale have their own rows.)
-- In season, a player who doesn't play still earns nothing, including a redshirting freshman (he grows in the offseason).
+- In season, a player who doesn't play still earns nothing (he grows in the offseason). The exception is a redshirt he elected ([RECRUITING.md](RECRUITING.md)): `PROGRESSION.redshirtXp` (55) a game week, times his multiplier. That's about +1 OVR over a season, under a freshman starter's +2.

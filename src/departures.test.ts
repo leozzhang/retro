@@ -118,19 +118,25 @@ describe('departures', () => {
     }
   });
 
-  it('true freshmen who barely played keep a year; ones who played more don\'t', () => {
+  it('freshmen to juniors who barely played keep a year (once a career); ones who played more don\'t', () => {
     let kept = 0;
     let lost = 0;
+    let upper = 0;
     const pre = copy();
     for (const t of TEAMS) {
-      // His team's true freshmen at season's end, still there (a transfer's progress moved with him).
+      // His team's players at season's end, still there (a transfer's progress moved with him).
       const still = new Set(baseRoster(old, t.id).map((x) => x.id));
       for (const x of squadFor(pre, t.id).athletes) {
-        if (x.year !== 'FR' || x.redshirt || !still.has(x.id)) continue;
+        // Seniors keep a year only by electing it or a medical (season/departures.ts `redshirtFor`).
+        if (!still.has(x.id) || x.year === 'SR') continue;
         const p = old.teamState[t.id].progress?.[x.id];
-        if ((p?.gp ?? 0) <= DEPARTURES.redshirtGames) {
+        if (x.redshirt) {
+          // His redshirt is used: never a second.
+          expect(p?.rs).toBeUndefined();
+        } else if ((p?.gp ?? 0) <= DEPARTURES.redshirtGames) {
           expect(p?.rs).toBe(old.year);
           kept++;
+          if (x.year !== 'FR') upper++;
         } else {
           expect(p?.rs).toBeUndefined();
           lost++;
@@ -138,6 +144,7 @@ describe('departures', () => {
       }
     }
     expect(kept).toBeGreaterThan(200);
+    expect(upper).toBeGreaterThan(50);
     expect(lost).toBeGreaterThan(50);
   });
 

@@ -386,9 +386,10 @@ function medicalSection(opp: Squad): ScoutSection {
   for (const [slot, ids] of Object.entries(opp.depth)) {
     if (!MAIN_SLOTS.includes(slot)) continue;
     const top = byId.get(ids[0]);
-    if (!top || healthy(top) || seen.has(top.id)) continue;
+    // Hurt, not a redshirt sitting out (season/redshirts.ts).
+    if (!top || healthy(top) || !top.injury || seen.has(top.id)) continue;
     seen.add(top.id);
-    const inj = top.injury!;
+    const inj = top.injury;
     const next = on[slot];
     items.push({ tier: 1, text: `OUT: ${slot} ${short(top)} (${inj.type.toUpperCase()}${inj.season ? ', SEASON' : `, ${inj.weeks}W`})${next ? `. ${short(next)} STARTS.` : '.'}` });
   }

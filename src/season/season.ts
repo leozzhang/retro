@@ -26,6 +26,7 @@ import { joinYear } from '../data/rosterGen';
 import { GAME_SIM, settleTie, simGame, winOdds } from './simGame';
 import { emphasisMods, groupOf, type TeamMods } from './emphasis';
 import { openRecruiting, recruitWeek } from './recruiting';
+import { redshirtWeek } from './redshirts';
 import { seasonOpener } from './offseasonMoments';
 import { STANDARD } from '../data/emphasis';
 import { autoGamePlan, type GamePlan } from './staff';
@@ -318,6 +319,11 @@ const results: WeekStep = (state, ctx) => {
   for (const e of worst.slice(0, INJURY_NEWS)) told(e);
 };
 
+/** Redshirts (season/redshirts.ts): players ask to sit out the year; staffs answer, the user's wait for the Week Wrap. */
+const redshirt: WeekStep = (state, ctx) => {
+  redshirtWeek(state, ctx.week);
+};
+
 /** Recruiting (season/recruiting.ts): contacts, this week's official visitors, offers, commits and flips; the early signing period at week 15. */
 const recruit: WeekStep = (state, ctx) => {
   recruitWeek(state, ctx.week);
@@ -429,6 +435,7 @@ export const WEEK_STEPS: { name: string; run: WeekStep }[] = [
   { name: 'play', run: play },
   { name: 'progress', run: progress },
   { name: 'results', run: results },
+  { name: 'redshirt', run: redshirt },
   { name: 'story', run: story },
   { name: 'rankings', run: rankings },
   { name: 'recruit', run: recruit },
