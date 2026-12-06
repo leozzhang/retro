@@ -49,9 +49,11 @@ export const CONFIDENCE = {
 
 /**
  * Breakouts: over a sparked player's first `games` team games, at least `minStarts` starts averaging a
- * performance z of `z` or better. He moves up a dev trait, gains `potential`, and gets a breakthrough.
+ * performance z of `z` or better. He moves up a dev trait, and his potential jumps: to `potential` (a
+ * range, drawn) over the higher of his potential and his overall, so a player already past his potential
+ * gets the full room. And a breakthrough of `points` rating points, bigger than an ordinary one's.
  */
-export const BREAKOUT = { games: 4, minStarts: 3, z: 0.55, potential: 2 };
+export const BREAKOUT = { games: 4, minStarts: 3, z: 0.55, potential: [5, 8] as [number, number], points: [7, 10] as [number, number] };
 
 const DEV_ORDER: DevTrait[] = ['normal', 'impact', 'star', 'elite'];
 
@@ -146,6 +148,8 @@ export interface BreakoutEvent {
   from: DevTrait;
   to: DevTrait;
   d: RatingDelta;
+  /** His potential before and after. */
+  pot: [number, number];
 }
 
 /** A banged-up starter sitting to heal: no spark for his backup, no penalty for him. */
@@ -228,16 +232,20 @@ export function newStarters(state: SeasonState, ts: TeamState, squad: Squad): Ne
 }
 
 /**
- * The breakout itself: one dev trait up, more potential, and a breakthrough level-up drawn against the
- * raised ceilings. `a` is the player as he took the field, `base` his generated self.
+ * The breakout itself: one dev trait up, a big jump in potential, and a big breakthrough level-up drawn
+ * against the raised ceilings. `a` is the player as he took the field (his potential includes any earlier
+ * raise), `base` his generated self.
  */
 function breakOut(state: SeasonState, p: Progress, a: Athlete, base: Athlete, week: number, rng: Rng): Omit<BreakoutEvent, 'team'> {
   const from = a.dev;
   const to = DEV_ORDER[Math.min(DEV_ORDER.length - 1, DEV_ORDER.indexOf(from) + 1)];
   p.bo = state.year;
   p.dev = to;
-  p.pot = (p.pot ?? 0) + BREAKOUT.potential;
-  const up = levelUp({ ...a.r }, { ...base, potential: base.potential + p.pot }, {}, rng, true);
+  const [lo, hi] = BREAKOUT.potential;
+  const raise = Math.max(0, overall(a.r, a.pos) - a.potential) + lo + Math.floor(rng() * (hi - lo + 1));
+  const potAfter = Math.min(99, a.potential + raise);
+  p.pot = (p.pot ?? 0) + (potAfter - a.potential);
+  const up = levelUp({ ...a.r }, { ...base, potential: base.potential + p.pot }, {}, rng, true, BREAKOUT.points);
   if (Object.keys(up.d).length) {
     p.lvl++;
     if (p.up?.week !== week) p.up = { week, d: {} };
@@ -247,7 +255,7 @@ function breakOut(state: SeasonState, p: Progress, a: Athlete, base: Athlete, we
     }
     p.up.big = true;
   }
-  return { athlete: a, from, to, d: up.d };
+  return { athlete: a, from, to, d: up.d, pot: [a.potential, potAfter] };
 }
 
 /**

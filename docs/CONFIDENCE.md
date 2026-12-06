@@ -75,11 +75,13 @@ A banged-up starter sitting to heal (under `HEALTH.restBelow`) is a rest day: no
 - A spark opens a **window** of 4 team games. If he starts at least 3 of them and averages a performance z of 0.55 or better (`BREAKOUT`), he breaks out once the window closes.
 - **He gets:**
   - one dev trait up (`Progress.dev`; elite stays elite)
-  - +2 potential (`Progress.pot`), and the per-rating ceilings rise with it
-  - a guaranteed breakthrough level-up (`levelUp` with `force`), drawn against the raised ceilings
+  - a big jump in potential (`Progress.pot`): 5–8 (`BREAKOUT.potential`, drawn) over the higher of his potential and his overall, so a player already past his potential gets the full room. The per-rating ceilings rise with it.
+  - a guaranteed breakthrough level-up (`levelUp` with `force`) of 7–10 points (`BREAKOUT.points`, against a regular breakthrough's 4–6), drawn against the raised ceilings: about +2.5–3 OVR that week
 - **Once a career** (`Progress.bo`).
 - **News:** `BREAKOUT: <name> (<TEAM> <POS>) NORMAL TO IMPACT +2 RBK +1 PBK`. Always for the user's team, and the top two elsewhere each week (real players first).
-- The potential bump matters most for upperclassmen. Without it, a player at his potential would gain almost nothing from the dev step, because `potentialFactor` dominates his XP.
+- **The scene** (`drawBreakout`) shows the dev badge, OVR rolling up, and POT rolling up in gold under it (`Moment.pot`).
+- **It's his own ceiling, not the job's.** The jump is measured on him alone, never against the starter he replaced. A 74 behind a 78 will likely pass him; a 65 who filled in for an injured 88 becomes a good player, not automatically a better one.
+- **Why it's this big:** with the old flat +2, a breakout was worth about +2 OVR all told. Most breakout players are backups near their potential, and `potentialFactor` cuts their XP to 0.15× with under a point of room. Breakouts are rare (about 1 in 10 sparks, ~50 a season nationally, once a career), so a big reward barely moves league talent.
 
 ## 6. Why benching a starter doesn't pay
 The worry: a starter and a slightly worse backup, and the best move is always to bench the starter to farm the backup's spark and a breakout.
@@ -98,7 +100,8 @@ The season report's FARMING CHECK runs it: Georgia swapping QB1 and QB2 every we
 | Starters' confidence SD (every regular week) | 0.30 | about 0.3 |
 | Starters beyond ±0.6 | 3.5% | about 5% |
 | Sparks per team-season | 3.7 (injured 2.4, slumping 0.5, outplayed 0.9) | 2–4, most after injuries |
-| Sparks that break out | 9.5% (49 a season nationally) | about 1 in 10 |
+| Sparks that break out | 11.5% (60 a season nationally) | about 1 in 10 |
+| Breakout players by season's end | +3.5 OVR on the season (sparks without one +0.9), 7.0 room left, 68% rated over the man they replaced | a real jump, not a sure starter |
 | Team-seasons with a slumping QB benched | 5.8% | 5–10% |
 
 - **2026-11-20, the mix:** 2 seasons.

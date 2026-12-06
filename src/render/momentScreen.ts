@@ -204,8 +204,14 @@ function drawBreakout(g: CanvasRenderingContext2D, m: Moment, team: Team, t: num
     rise(g, 'OVR', x + 200, 96, seg(t, 1.5, 0.3), { color: DIM });
     text(g, t >= 1.5 ? `${rolled(m.n[0], m.n[1], seg(t, 1.5, 0.9))}` : '', x + 236, 92, { size: 16, color: GREEN });
   }
-  if (m.d && t >= 1.6) ratingBars(g, m.d, seg(t, 1.6, 0.9), x, 124);
-  lines(g, m.lines, x, 206, t, 2.2, 'left', 40);
+  // The new ceiling under it, in gold: a breakout is a jump in what he can become.
+  const dy = m.pot ? 14 : 0;
+  if (m.pot) {
+    rise(g, 'POT', x + 200, 116, seg(t, 1.7, 0.3), { color: DIM });
+    text(g, t >= 1.7 ? `${rolled(m.pot[0], m.pot[1], seg(t, 1.7, 0.9))}` : '', x + 236, 112, { size: 16, color: GOLD });
+  }
+  if (m.d && t >= 1.6) ratingBars(g, m.d, seg(t, 1.6, 0.9), x, 124 + dy);
+  lines(g, m.lines, x, 206 + dy, t, 2.2, 'left', 40);
 }
 
 function drawBreakthrough(g: CanvasRenderingContext2D, m: Moment, team: Team, t: number): void {

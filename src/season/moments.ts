@@ -184,11 +184,11 @@ export function weekMoments(state: SeasonState, week: number, ev: WeekEvents): M
       const ago = week - spark.week + 1;
       lines.push(`${ago} WEEKS AGO HE STEPPED IN FOR ${spark.reason === 'injured' ? 'THE INJURED ' : ''}${withPos({ pos: rep.pos, name: athleteName(rep) })}.`);
     }
-    lines.push(`NOW: ${DEV_LABEL[e.to].toUpperCase()} TALENT, ${deltaText(e.d)}`);
+    lines.push(e.pot ? `NOW: ${DEV_LABEL[e.to].toUpperCase()} TALENT, POTENTIAL ${e.pot[0]} TO ${e.pot[1]}` : `NOW: ${DEV_LABEL[e.to].toUpperCase()} TALENT, ${deltaText(e.d)}`);
     add({
       key: `bo:${e.athlete.id}`, kind: 'breakout', tier: 3, w: 3 + (MOMENTS.posW[p.pos] ?? 0.5), title: 'BREAKOUT',
       sub: `${withPos(p)} HAS ARRIVED`, lines, p, d: e.d, dev: [e.from, e.to],
-      n: [overall(e.athlete.r, e.athlete.pos), p.ovr],
+      n: [overall(e.athlete.r, e.athlete.pos), p.ovr], ...(e.pot ? { pot: e.pot } : {}),
     });
   }
   for (const e of ev.levelUps.filter((x) => x.team === u && x.big && !broke.has(x.athlete.id))) {

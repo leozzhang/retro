@@ -95,7 +95,7 @@ Confidence and morale are both stored per player and move after each game (CONFI
   - `up`: the week of his last level-up and what it raised
   - `tags`: performance tags since his last level-up
   - confidence, sparks, breakouts and the dev and potential a breakout raised: see CONFIDENCE.md (`g`, the last 3 grades, is gone; old saves keep it harmlessly)
-- **Breakouts raise potential** (`Progress.pot`), and `progressTeam`'s ceilings use the raised potential.
+- **Breakouts raise potential** (`Progress.pot`, 5–8 over the higher of his potential and overall), and `progressTeam`'s and `offseasonGrowth`'s ceilings use the raised potential. The breakout's own breakthrough draws `BREAKOUT.points` (7–10) through `levelUp`'s `points` override.
 - **`squadFor`** adds `d` to the generated ratings. Once anyone has leveled, it rebuilds the staff depth chart, so a player who passes a teammate moves up. Squads are cached per team state and rebuilt only when levels, injuries or the user's chart change.
 - **`nextSeason`** carries progress into the next year, so ALL means all time.
 - **Save size:** progress adds about 0.9 MB, so a full season packs to about 2.6 MB (localStorage holds about 5 MB). `SAVE_VERSION` is unchanged: the field is optional, so old saves load.

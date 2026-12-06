@@ -2,6 +2,20 @@
 
 _Last updated: 2026-12-05_
 
+## Bigger breakouts: a real jump in potential (2026-12-05)
+- **Problem:** a breakout gave a flat +2 potential and a 4–6 point breakthrough. Most breakout players are backups near their potential, so it was worth about +2 OVR all told: a 74 went to a 76 ceiling and stalled.
+- **New (`BREAKOUT`, `breakOut` in `season/confidence.ts`; docs/CONFIDENCE.md section 5):**
+  - The potential jumps 5–8 (drawn) over the higher of his potential and his overall. It's his own ceiling, never measured against the starter he replaced, so a low backup who breaks out becomes a good player, not automatically a better one.
+  - The breakout's breakthrough is 7–10 points (`BREAKOUT.points`, through a new `points` override on `levelUp`).
+  - The BREAKOUT scene shows POT rolling up in gold under OVR (`BreakoutEvent.pot`, `Moment.pot`). Its NOW line reads `POTENTIAL <old> TO <new>`.
+- **Season report** (5 seasons, same seeds, old code vs new): a new row under breakouts, "by season's end".
+  - Breakout players gained +3.5 OVR on the season (was +2.5). They have 7.0 room left to potential (was 3.5), so the rest lands in the offseason. 68% are rated over the man they replaced (was 56%).
+  - The breakout count is unchanged (60 a season), and the growth table, scores and flags are within noise.
+- **Open:**
+  - The BREAKOUT scene's new POT row isn't checked in the app yet.
+  - `npm run season` at 5 seasons runs past the report's 600 s vitest timeout on this machine (~11 min). It reports a failure, but the file is written in full.
+  - `npm test` on this machine: 7 season-length tests (coaching, confidence, defBrain, injuries, moments) time out at their 20–30 s limits with the files run in parallel. All pass run one at a time.
+
 ## Off schedule: receivers work open after the route (2026-12-05)
 - **Problem:** receivers ran their routes and froze:
   - a hitch stood in its window forever

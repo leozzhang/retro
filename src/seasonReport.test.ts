@@ -276,6 +276,39 @@ function confidence(seasons: SeasonState[], sample: ConfSample): string[] {
   const by = (r: string) => sparks.filter((e) => e.reason === r).length / teamSeasons;
   const outs = log.filter((e) => e.kind === 'breakout');
   const sparkedOut = outs.length / Math.max(1, sparks.length);
+  // What a breakout is worth by season's end: his overall gained on the season (against sparked players
+  // who didn't break out), room left to his raised potential, and how often he's now rated over the man he replaced.
+  const worth = { bo: [] as number[], not: [] as number[], room: [] as number[], over: 0, pairs: 0 };
+  for (const s of seasons) {
+    const squads = new Map<string, Map<string, { now: number; pot: number; gen: number }>>();
+    const at = (team: string, id: string) => {
+      if (!squads.has(team)) {
+        const gen = new Map(buildSquad(teamById(team)).athletes.map((a) => [a.id, a]));
+        squads.set(team, new Map(squadFor(s, team).athletes.map((a) => {
+          const g = gen.get(a.id);
+          return [a.id, { now: overallRaw(a.r, a.pos), pot: a.potential, gen: g ? overallRaw(g.r, g.pos) : NaN }];
+        })));
+      }
+      return squads.get(team)!.get(id);
+    };
+    const broke = new Set((s.confLog ?? []).filter((e) => e.kind === 'breakout').map((e) => e.id));
+    for (const e of (s.confLog ?? []).filter((x) => x.kind === 'spark')) {
+      const me = at(e.team, e.id);
+      if (!me || Number.isNaN(me.gen)) continue;
+      if (!broke.has(e.id)) {
+        worth.not.push(me.now - me.gen);
+        continue;
+      }
+      worth.bo.push(me.now - me.gen);
+      worth.room.push(me.pot - me.now);
+      const rep = e.rep ? at(e.team, e.rep) : undefined;
+      if (rep) {
+        worth.pairs++;
+        if (me.now > rep.now) worth.over++;
+      }
+    }
+  }
+  const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
   return [
     '', 'CONFIDENCE (docs/CONFIDENCE.md). Targets: starters SD about 0.3, about 5% beyond +/-0.6; 2-4 sparks per team-season (most after injuries);',
     'about 1 in 10 sparks break out; a starting QB sat for a slump in 5-10% of team-seasons.',
@@ -283,6 +316,8 @@ function confidence(seasons: SeasonState[], sample: ConfSample): string[] {
     `sparks per team-season ${(sparks.length / teamSeasons).toFixed(2)}: injured ${by('injured').toFixed(2)}, ` +
       `slumping ${by('slumping').toFixed(2)}, outplayed ${by('outplayed').toFixed(2)}`,
     `breakouts per season ${(outs.length / seasons.length).toFixed(1)} (${pctText(sparkedOut)} of sparks; window ${BREAKOUT.games} games, z ${BREAKOUT.z})`,
+    `  by season's end: +${avg(worth.bo).toFixed(1)} OVR on the season (sparks without one +${avg(worth.not).toFixed(1)}), ` +
+      `${avg(worth.room).toFixed(1)} room to potential left, ${pctText(worth.over / Math.max(1, worth.pairs))} rated over the man they replaced`,
     `in-form starters the user benched for weaker players per season ${(log.filter((e) => e.kind === 'bench').length / seasons.length).toFixed(2)}`,
     `team-seasons with a slumping QB benched ${pctText(sample.qbSlumps / teamSeasons)}`,
   ];

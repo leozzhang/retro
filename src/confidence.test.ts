@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CONF, confRatings, leverage, NO_CONF } from './data/confidence';
 import { buildDepth, buildSquad, freshSquad, positionOrder, reorderPosition, starters, teamConf } from './data/depth';
 import { teamById } from './data/teams';
+import { overall } from './data/positions';
 import { mulberry32 } from './engine/math';
 import { simulateDrive, type SimPlay } from './game/rules';
 import {
@@ -236,11 +237,17 @@ describe('confidence over a season', () => {
     expect(outs).toHaveLength(1);
     const p = progress(s, qb2);
     expect(p.bo).toBe(s.year);
-    expect(p.pot).toBe(BREAKOUT.potential);
+    // The jump is measured from the higher of his potential and his overall as he broke out.
+    const [lo, hi] = BREAKOUT.potential;
+    const [before, after] = outs[0].pot;
+    const floor = Math.max(before, overall(outs[0].athlete.r, outs[0].athlete.pos));
+    expect(after - floor).toBeGreaterThanOrEqual(Math.min(lo, 99 - floor));
+    expect(after - floor).toBeLessThanOrEqual(hi);
+    expect(p.pot).toBe(after - base.potential);
     expect(p.dev).not.toBe(base.dev === 'elite' ? undefined : base.dev);
     expect(p.up?.big).toBe(true);
     const now = squadFor(s, 'georgia').athletes.find((a) => a.id === qb2)!;
-    expect(now.potential).toBe(base.potential + BREAKOUT.potential);
+    expect(now.potential).toBe(after);
     expect(Object.values(outs[0].d).reduce((x, y) => x + (y ?? 0), 0)).toBeGreaterThan(0);
     expect(p.sw).toBeUndefined();
   });

@@ -181,11 +181,12 @@ export function pointWeight(r: Ratings, base: Athlete, k: RatingKey, tags: Ratin
 /**
  * One level-up: a few points (or a breakthrough's more), each drawn by `pointWeight` and re-weighted
  * after it lands. `r` is his current ratings and is raised in place; returns what changed. With every
- * rating at its ceiling nothing lands, and it's no breakthrough. `force` makes it a breakthrough (a breakout's).
+ * rating at its ceiling nothing lands, and it's no breakthrough. `force` makes it a breakthrough (a breakout's),
+ * drawing `points` instead of `breakPoints` when given.
  */
-export function levelUp(r: Ratings, base: Athlete, tags: RatingDelta, rng: Rng, force = false): { d: RatingDelta; big: boolean } {
+export function levelUp(r: Ratings, base: Athlete, tags: RatingDelta, rng: Rng, force = false, points?: [number, number]): { d: RatingDelta; big: boolean } {
   const big = force || rng() < PROGRESSION.breakOdds;
-  const [lo, hi] = big ? PROGRESSION.breakPoints : PROGRESSION.points;
+  const [lo, hi] = big ? (points ?? PROGRESSION.breakPoints) : PROGRESSION.points;
   const roll = lo + Math.floor(rng() * (hi - lo + 1));
   const n = scaledPoints(roll, base.pos, big ? 2 : 1, rng);
   const d: RatingDelta = {};

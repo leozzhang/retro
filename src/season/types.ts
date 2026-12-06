@@ -917,6 +917,8 @@ export interface Moment {
   q?: MomentPlayer;
   /** A number that rolls: rank or overall, from and to. */
   n?: [number, number];
+  /** A breakout's potential, from and to. */
+  pot?: [number, number];
   /** Every rank in `n` is real (a class ranking, 1 to 138): no NR past 25 the way the AP poll has. */
   ranked?: boolean;
   d?: RatingDelta;
