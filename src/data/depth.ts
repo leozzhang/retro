@@ -255,6 +255,12 @@ export interface TeamRatings {
 
 /** Team overalls from whoever is healthy and starting now, playing hurt included, so an injury shows up right away. */
 export function teamRatings(squad: Squad): TeamRatings {
+  const r = teamRatingsRaw(squad);
+  return { off: Math.round(r.off), def: Math.round(r.def), st: Math.round(r.st), ovr: Math.round(r.ovr) };
+}
+
+/** `teamRatings` unrounded: for measuring talent change (season/programStory.ts). */
+export function teamRatingsRaw(squad: Squad): TeamRatings {
   const s = starters(squad);
   const unit = (w: Record<string, number>) => {
     let sum = 0;
@@ -276,12 +282,7 @@ export function teamRatings(squad: Squad): TeamRatings {
   const off = o.sum / o.tot;
   const def = d.sum / d.tot;
   const st = (k.sum + retAvg * RETURN_WEIGHT) / (k.tot + (ret.length ? RETURN_WEIGHT : 0));
-  return {
-    off: Math.round(off),
-    def: Math.round(def),
-    st: Math.round(st),
-    ovr: Math.round(off * 0.45 + def * 0.45 + st * 0.1),
-  };
+  return { off, def, st, ovr: off * 0.45 + def * 0.45 + st * 0.1 };
 }
 
 /**

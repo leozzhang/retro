@@ -365,6 +365,9 @@ export function programXp(state: SeasonState, teamId: string): (pos: Position) =
 /** The head coach's recruit against his tier, clipped like the rest (season/recruiting.ts aims a board by it). */
 export const headRecruitZ = (state: SeasonState, teamId: string): number => tierZ(state).head.get(teamId)!.recruit;
 
+/** The head coach's develop against his tier (the story tells it, season/programStory.ts). */
+export const headDevelopZ = (state: SeasonState, teamId: string): number => tierZ(state).head.get(teamId)!.develop;
+
 /** A program's game-day edge in overall points from its head coach's `game` (`COACH_EDGE`). */
 export const coachEdge = (state: SeasonState, teamId: string): number => COACH_EDGE.perSd * (tierZ(state).game.get(teamId) ?? 0);
 

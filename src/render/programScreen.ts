@@ -7,6 +7,7 @@ import { latestPoll, rankIn } from '../season/polls';
 import { coachTenure, headlines, ordinal, pastSeasons, teamNews, trophies, type Headline, type Trophies } from '../season/program';
 import { records, recordText, standings } from '../season/standings';
 import { seasonStats, type SeasonLine } from '../season/stats';
+import { seasonTag } from '../season/programStory';
 import type { SeasonState } from '../season/types';
 import { squadFor, staffFor } from '../season/world';
 import { alumniHint, drawAlumni, type AlumniView } from './alumniScreen';
@@ -26,6 +27,7 @@ import { text } from './text';
  */
 
 export const PROGRAM_TABS = ['OVERVIEW', 'SEASON', 'HISTORY', 'NEWS', 'REGISTRY', 'ALUMNI'] as const;
+const TAB = (name: (typeof PROGRAM_TABS)[number]) => PROGRAM_TABS.indexOf(name);
 
 /** ALUMNI is the user's program only. */
 export function programTabCount(s: SeasonState, team: string): number {
@@ -81,8 +83,8 @@ const plain = (t: string, n: number): string[] => wrapSpans(t, [], n).map((l) =>
 
 /** How many lines of HISTORY's or NEWS's list there are, and how many show, for the scroll. */
 export function programScrollMax(s: SeasonState, v: ProgramView): number {
-  if (v.tab === 2) return Math.max(0, pastSeasons(s, v.team).length - HIST_ROWS);
-  if (v.tab === 3) return Math.max(0, newsList(s, v.team).length - NEWS_ROWS);
+  if (v.tab === TAB('HISTORY')) return Math.max(0, pastSeasons(s, v.team).length - HIST_ROWS);
+  if (v.tab === TAB('NEWS')) return Math.max(0, newsList(s, v.team).length - NEWS_ROWS);
   return 0;
 }
 
@@ -109,27 +111,16 @@ export function drawProgram(g: CanvasRenderingContext2D, s: SeasonState, v: Prog
     text(g, label, b.x + b.w / 2, b.y + 4, { align: 'center', color: on ? GOLD : hover ? '#ffffff' : '#d8dde4', shadow: on ? undefined : false });
   });
 
-  switch (v.tab) {
-    case 1:
-      drawSeasonTab(g, s, v);
-      break;
-    case 2:
-      drawHistoryTab(g, s, v);
-      break;
-    case 3:
-      drawNewsTab(g, s, v);
-      break;
-    case 4:
-      drawCareer(g, s, squadFor(s, v.team), v.career);
-      break;
-    case 5:
-      drawAlumni(g, s, v.alumni);
-      break;
-    default:
-      drawOverview(g, s, v);
-  }
+  const tab = PROGRAM_TABS[v.tab];
+  if (tab === 'SEASON') drawSeasonTab(g, s, v);
+  else if (tab === 'HISTORY') drawHistoryTab(g, s, v);
+  else if (tab === 'NEWS') drawNewsTab(g, s, v);
+  else if (tab === 'REGISTRY') drawCareer(g, s, squadFor(s, v.team), v.career);
+  else if (tab === 'ALUMNI') drawAlumni(g, s, v.alumni);
+  else drawOverview(g, s, v);
   const keys = `1-${programTabCount(s, v.team)} OR CLICK: PAGE`;
-  drawHint(g, v.tab === 5 ? alumniHint(v.alumni) : v.tab === 4 ? CAREER_HINT : v.tab === 2 || v.tab === 3 ? `${keys}  WHEEL OR W/S: SCROLL  CLICK A NAME  ESC: BACK` : `${keys}  CLICK A NAME TO OPEN IT  ESC: BACK`);
+  const tag = tab === 'HISTORY' ? historyTagAt(s, v) : '';
+  drawHint(g, tag ? tag : tab === 'ALUMNI' ? alumniHint(v.alumni) : tab === 'REGISTRY' ? CAREER_HINT : tab === 'HISTORY' || tab === 'NEWS' ? `${keys}  WHEEL OR W/S: SCROLL  CLICK A NAME  ESC: BACK` : `${keys}  CLICK A NAME TO OPEN IT  ESC: BACK`);
 }
 
 // ------------------------------------------------------------ OVERVIEW
@@ -445,6 +436,11 @@ function drawHistoryTab(g: CanvasRenderingContext2D, s: SeasonState, v: ProgramV
     const y = hy + 12 + i * 11;
     const c = r.nc ? GOLD : r.live ? ACCENT : '#ffffff';
     text(g, String(r.year), cols.year, y, { color: c, shadow: false });
+    // A dynasty season with a story to tell: hover it for the season's tag.
+    if (r.dyn && rowTag(s, id, r.year)) {
+      g.fillStyle = inBox({ x: L_X, y: y - 2, w: VIEW_W - 12, h: 11 }, v.mx, v.my) ? GOLD : DIM;
+      g.fillRect(L_X + 2, y + 2, 3, 3);
+    }
     text(g, (CONF_SHORT[r.conf] ?? r.conf).toUpperCase().slice(0, 11), cols.conf, y, { color: SOFT, shadow: false });
     text(g, `${r.w}-${r.l}`, cols.wl, y, { color: r.w > r.l ? '#ffffff' : '#cfd6df', shadow: false });
     text(g, r.conf === 'Independent' ? '-' : `${r.cw}-${r.cl}`, cols.cwl, y, { color: SOFT, shadow: false });
@@ -454,6 +450,25 @@ function drawHistoryTab(g: CanvasRenderingContext2D, s: SeasonState, v: ProgramV
   });
   if (!rows.length) text(g, 'NO SEASONS ON RECORD YET', x, hy + 12, { color: DIM, shadow: false });
   if (rows.length > HIST_ROWS) text(g, `${v.scroll + 1}-${Math.min(rows.length, v.scroll + HIST_ROWS)}/${rows.length}`, VIEW_W - 14, ty + 4, { align: 'right', color: DIM, shadow: false });
+}
+
+/** A dynasty season's tag (season/programStory.ts `seasonTag`): what stood out. */
+function rowTag(s: SeasonState, id: string, year: number): string {
+  const h = s.history.find((x) => x.year === year);
+  if (h) return seasonTag(s, year, h.teams?.[id]?.why);
+  return '';
+}
+
+/** HISTORY: the hovered dynasty season's tag, for the hint line. */
+function historyTagAt(s: SeasonState, v: ProgramView): string {
+  const rows = pastSeasons(s, v.team).slice().reverse();
+  const hy = HIST_TABLE_Y + 18;
+  const i = Math.floor((v.my - (hy + 10)) / 11);
+  if (v.mx < L_X || v.mx > VIEW_W - 6 || i < 0 || i >= HIST_ROWS) return '';
+  const r = rows[v.scroll + i];
+  if (!r?.dyn) return '';
+  const tag = rowTag(s, v.team, r.year);
+  return tag ? `${r.year}: ${tag}` : '';
 }
 
 // ------------------------------------------------------------ NEWS
@@ -479,7 +494,7 @@ function newsList(s: SeasonState, id: string): { l: RichLine; c: string }[] {
       out.push({ l: { t: label, spans: [] }, c: ACCENT });
       head = label;
     }
-    const c = h.w >= 8 ? GOLD : h.kind === 'upset' ? '#ff9a5a' : h.kind === 'injury' ? RED : h.kind === 'portal' ? '#c9a0ff' : h.kind === 'carousel' ? '#8fd4ff' : '#ffffff';
+    const c = h.w >= 8 ? GOLD : h.kind === 'upset' ? '#ff9a5a' : h.kind === 'injury' ? RED : h.kind === 'portal' ? '#c9a0ff' : h.kind === 'carousel' ? '#8fd4ff' : h.kind === 'spotlight' ? '#ffd98a' : '#ffffff';
     for (const l of newsRich(s, h, NEWS_CHARS)) out.push({ l, c });
   }
   m.set(key, out);

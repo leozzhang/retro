@@ -189,7 +189,7 @@ export interface Poll {
 
 export interface NewsItem {
   week: number;
-  kind: 'upset' | 'performance' | 'poll' | 'heisman' | 'postseason' | 'result' | 'coach' | 'progress' | 'injury' | 'portal' | 'carousel' | 'draft' | 'recruiting';
+  kind: 'upset' | 'performance' | 'poll' | 'heisman' | 'postseason' | 'result' | 'coach' | 'progress' | 'injury' | 'portal' | 'carousel' | 'draft' | 'recruiting' | 'spotlight';
   text: string;
   teams: string[];
   /** The game it's about (`SeasonGame.id`), for a link to its page. */
@@ -640,6 +640,46 @@ export interface TeamYear {
   /** W-L against teams in the AP top 25 at kickoff, and in one-score games (8 or fewer), postseason included. */
   big?: [number, number];
   close?: [number, number];
+  /** What explains the season, for the program's STORY (season/programStory.ts). Missing in older saves. */
+  why?: YearWhy;
+}
+
+/**
+ * The facts behind one team's season (season/programStory.ts): talent, luck, the roster's turnover, the
+ * staff. The preseason half is taken when the season opens (`SeasonState.pre`), the rest when it ends.
+ * Numbers only; missing fields are none or unknown.
+ */
+export interface YearWhy {
+  /** Team overall (unrounded, one decimal) at the opener and at the end. */
+  o0?: number;
+  o1: number;
+  /** Wins over the pregame odds (`TeamState.xw`): luck, plus the head coach's game-day edge it doesn't price. */
+  lk: number;
+  /** The opener's starting QB: id and overall; `qn` when he didn't start last season. */
+  qb?: string;
+  qo?: number;
+  qn?: 1;
+  /** Last season's starters back, and those lost: graduated, declared for the draft, transferred out. */
+  ret?: number;
+  lost?: [number, number, number];
+  /** The opener's starters who came through the portal that offseason, and the best of them. */
+  tin?: number;
+  ttop?: string;
+  /** The opener's starters by the HS class they signed in: [class year, starters], 2+ only. */
+  cs?: [number, number][];
+  /** The class that enrolled this season: its rank among FBS on signing day. */
+  cr?: number;
+  /** The head coach and his season in the chair (1 is his first). */
+  hc: string;
+  hy: number;
+  /** His game-day edge in overall points (season/coaching.ts `coachEdge`); missing for the user. */
+  ge?: number;
+  /** Starter-weeks lost to injury. */
+  inj?: number;
+  /** Mean roster morale at the end, -1..1. */
+  mo?: number;
+  /** Program standing at the opener (season/standing.ts). */
+  st: number;
 }
 
 /** A news item kept past its season for a team's page (season/program.ts `archiveChronicle`). */
@@ -867,6 +907,8 @@ export interface SeasonState {
   stories?: Storyline[];
   /** The user's starting lineup as the season ended (slot to id), kept for the new season's opener (season/offseasonMoments.ts). Display only. */
   lineup?: Record<string, string>;
+  /** This season's opener facts by team, until the season's row is written (season/programStory.ts `openWhy`). */
+  pre?: Record<string, Partial<YearWhy>>;
 }
 
 /** A player as a moment shows him, copied in so the card survives roster changes. */

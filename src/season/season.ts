@@ -14,6 +14,7 @@ import { athleteName, generatedAthlete, type Squad } from '../data/depth';
 import { checkOffice } from './achievements';
 import { archiveSeason, storyWeek } from './career';
 import { archiveChronicle, seasonRows } from './program';
+import { closeWhy, openWhy, spotlights } from './programStory';
 import { archiveCoaches, coachEdge, programXp, progressCoaches } from './coaching';
 import { carryConfidence, confidenceStep, type BreakoutEvent, type SparkReason } from './confidence';
 import { emptyEvents, mergeWeek, weekMoments, type WeekEvents } from './moments';
@@ -80,6 +81,9 @@ export function newSeason(config: SeasonConfig, seed: number, year: number = CAL
   if (config.length === 'open') openRecruiting(state);
   // The new year's opener: who arrived, who replaces whom (season/offseasonMoments.ts).
   if (prev?.phase === 'offseason') seasonOpener(prev, state);
+  // The opener's facts for the programs' stories (season/programStory.ts).
+  openWhy(prev?.phase === 'offseason' ? prev : undefined, state);
+  if (prev) state.news.push(...spotlights(state));
   return state;
 }
 
@@ -359,6 +363,13 @@ function selection(state: SeasonState, week: number): void {
   if (heisman) state.news.push({ week, kind: 'heisman', teams: [heisman.team], text: `${heisman.name} (${teamById(heisman.team).school}) wins the Heisman Trophy` });
 }
 
+/** The season's rows with each team's story facts (season/programStory.ts). */
+function withWhy(state: SeasonState, rows: ReturnType<typeof seasonRows>): ReturnType<typeof seasonRows> {
+  for (const [id, row] of Object.entries(rows)) row.why = closeWhy(state, id);
+  delete state.pre;
+  return rows;
+}
+
 /** Phase changes and next week's postseason games. */
 const transition: WeekStep = (state, ctx) => {
   const week = ctx.week;
@@ -378,7 +389,7 @@ const transition: WeekStep = (state, ctx) => {
       const heisman = state.awards.find((a) => a.id === 'heisman')?.finalists[0];
       state.history.push({
         year: state.year, champion: champ, heisman: heisman?.name, heismanTeam: heisman?.team,
-        ...yearRecord(state), teams: seasonRows(state),
+        ...yearRecord(state), teams: withWhy(state, seasonRows(state)),
       });
       archiveSeason(state);
       syncAlumni(state);

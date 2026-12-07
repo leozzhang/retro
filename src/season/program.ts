@@ -377,6 +377,8 @@ export function newsWeight(n: Pick<NewsItem, 'kind' | 'text' | 'teams'>, team: s
       return /class/i.test(t) ? 3 : 1;
     case 'performance':
       return 2;
+    case 'spotlight':
+      return 4;
     default:
       return 1;
   }

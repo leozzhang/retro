@@ -114,20 +114,29 @@ The ablation rows show what each piece causes:
 - **Standing** spreads the titles: with the static brand there were 8 distinct champions; with standing, 12–13.
 
 ### Still open
-- **Recruiting classes don't mature into teams.** MATURATION is about 0.1 ovr per SD of class quality three years on, and the HS class is about 1% of the talent variance. Classes now differ by coach and standing, but a better class doesn't show up in the starters. The next thing to find out is why: freshmen rarely start, growth is calibrated by class to hold the ladder, and ceilings follow potential.
+- **Recruiting classes:** see "Why classes don't move programs" below.
 - **Georgia and Ohio State** win about two-thirds of the titles in every version, standing or not. Their rosters' profile level keeps them at 88–90 every year. That's roster calibration, not standing.
 - **The low tiers' drift (2026-12-01):** most of it was HS recruiting (T5 signed T4's leftovers at +5 over its level), plus the portal. With `RECRUITING.above`, the portal's step up, depth bars, raw prospects and `PROGRAM_DEV` (PORTAL.md), the season report's T5 starters rise 1.6 over 5 seasons (was 4.4). A short run (2 careers x 10 seasons): the T5 ledger nets about +0.3 a year (portal arrivals 1.5 against 0.6 lost, graduation −3.3), T1 about −0.1.
   - **The poll flags didn't move:** T4–T5 (all of them Group of 5) in the final AP top 25 33 per 10 seasons, a G5 CFP win 6.0. Their targets look too low: SEASON.md's real reference is about 4 non-P4 teams in a final top 25 a season (2024: Boise State, Army, UNLV, Memphis), which is about 40 per 10 seasons, and the CFP-win reference rests on two 12-team seasons. Recheck the targets against real seasons before tuning toward them.
 
+## Why classes don't move programs (2026-12-06)
+Signees were tracked through 8 seasons in memory, and the report rerun at 4 careers x 10 seasons.
+
+| Hypothesis | Finding | Verdict |
+|---|---|---|
+| Classes get poached by the portal | 75% of signees are still with the signing team in year 3 and 16% have transferred. The leavers are slightly better (29% starting vs 16%). | No |
+| Development is too slow | Year-3 overall tracks signing level (r 0.94, slope 1.01): +5, +8, +9.2 and +9.8 by years 1–4. 5* start 68% in years 2–3, 4* 52%, 3* 37%. | No |
+| Overall doesn't reach wins | +1 team overall is about +0.37 expected wins a season (+0.3 across teams). | No: it's the same link graduation moves through |
+| **Classes barely differ** | Within a program, class level varies by 1.7 levels (SD) around its norm, and almost none of that is explained: r 0.11 with standing, about 0.01 levels per win. +1 SD of class gives +0.25 to +0.35 overall by y+3. By year 6, a program's own signees hold 73–75% of its starting slots. | **The cause** |
+
+**Why the classes barely differ.** Standing hardly moves within a program: its SD over 10 seasons is 1.5 points, because it's half the fixed brand, decayed over 8 seasons and quantile-mapped. Two levers were tried and **reverted**, because neither moved classes:
+- **The board's aim follows standing and last season.** The aim moved by levels-at-standing, plus 0.3 of last season, within ±6. The aim then spread with an SD of 2.1 levels across teams, and the class's slope on standing tripled (0.125 to 0.35 levels a point). But class SD went only from 1.70 to 1.85, and MATURATION didn't improve (0.16 at y+3, within noise).
+- **Recruits weigh recent winning over the brand** (`win`: season 0.4, recent 0.35, brand 0.25). Classes still moved 0.013 levels per win.
+
+The market evens a class out. A rising school's raised board loses its top targets to bigger brands. Late offers and signing day (`signingOffers`, which reach `aimBelow` x 2 under the floor) then fill the class at the usual level. Playing time (`pt`) works against a deep roster too. In real FBS, class rankings are just as sticky; a program moves through the portal and the coach, and its classes follow years later. Making classes swing would mean reworking the market (the signing-day backfill, the PT bar), which risks the tier calibration. That's left as an option.
+
 ## Next
-- **Why classes don't mature** (see "Still open").
+- **Classes:** if they should move programs more, rework the market (see above). Measure with MATURATION and the class-level slope on wins.
 - **Recheck the G5 poll and CFP targets** against real seasons (see "Still open").
-- **Show the causes in the game.** They now exist in the sim, but nothing shows them. Put them on the program pages, in the preseason news and on the story cards:
-  - record vs expected wins (luck)
-  - the hire and his GAME
-  - returning starters and experience (the graduation channel)
-  - classes maturing
-  - the portal haul
-  - the QB change
-  - standing against prestige
+- **Showing the causes:** done. See the fan pulse's `why` line, the HISTORY tags and the PROGRAM SPOTLIGHT news (docs/PROGRAM.md, "Why a program moved"). Next: check that the story's top reason agrees with this report's ledger. That needs `TeamYear.why` in the movers rows.
 - **The elite-QB bonus,** if a big QB upgrade still matters little (+1.0 wins now).

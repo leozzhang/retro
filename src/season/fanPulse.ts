@@ -1,4 +1,5 @@
 import { standingOf } from './standing';
+import { PROGRAM_STORY, pulseWhy } from './programStory';
 import { athleteName, starters } from '../data/depth';
 import { RIVALRIES } from '../data/season/rivalries';
 import { teamById, type Team } from '../data/teams';
@@ -27,7 +28,7 @@ import { squadFor } from './world';
 export type Tone = 'hope' | 'worry' | 'calm';
 
 /** What a point is about. The page shows at most one per group while other groups have something to say. */
-export type Group = 'results' | 'race' | 'coach' | 'players' | 'rivals' | 'peers' | 'history' | 'offseason' | 'texture';
+export type Group = 'results' | 'race' | 'coach' | 'players' | 'rivals' | 'peers' | 'history' | 'offseason' | 'texture' | 'why';
 
 export interface TalkingPoint {
   /** -1 (worry) .. 1 (hope). */
@@ -56,6 +57,8 @@ export interface Pulse {
 export const PULSE = {
   /** Talking points shown. */
   points: 5,
+  /** The weight of the `why` point (a program off its normal, season/programStory.ts): enough to always make the five. */
+  whyWeight: 6,
   /** The mood: the weighted mean of every signal's score, stretched. */
   stretch: 1.4,
   /** Salience jitter (±), from the hash, so equal stories take turns. */
@@ -111,6 +114,7 @@ const GROUP: Record<string, Group> = {
   qb: 'players', heisman: 'players', injury: 'players',
   rival: 'rivals', rivalStreak: 'rivals', rivalCoach: 'rivals', rivalWeek: 'rivals', rivalSeason: 'rivals',
   peer: 'peers', oldCoach: 'peers', poached: 'peers',
+  why: 'why',
   trend: 'history', glory: 'history', drought: 'history', natDrought: 'history', playoffWait: 'history', firstPlayoff: 'history',
   newConf: 'history', bowlStreak: 'history', bowlDrought: 'history', best: 'history', heismanLore: 'history', milestone: 'history',
   class: 'offseason', fiveStar: 'offseason', inState: 'offseason', draft: 'offseason', firstPick: 'offseason', draftHaul: 'offseason',
@@ -502,6 +506,12 @@ function coreSignals(c: Ctx): void {
     const ws = lastThree.map((r) => r.w).join(', ');
     if (z - a >= 4) say('trend', 0.55, 1.5, [`${ws} WINS THE LAST THREE YEARS: THE ARROW IS POINTING UP.`, `${ws} WINS. THE CLIMB IS REAL.`]);
     else if (a - z >= 4) say('trend', -0.55, 1.5, [`WINS HAVE GONE ${ws} THE LAST THREE YEARS. FANS HAVE NOTICED.`, `${ws} WINS. THE SLIDE HAS FANS WORRIED.`]);
+  }
+  // ---- why: a program off what's expected of it, and the one reason the fans give (season/programStory.ts).
+  // Salient enough to make the five, pushing out the least important point.
+  if (state.history.length || gp >= PROGRAM_STORY.liveGames) {
+    const w = pulseWhy(state, id);
+    if (w) say('why', w.up ? 0.7 : -0.7, PULSE.whyWeight, w.text, w.teams);
   }
   const lastNat = tro.nat[tro.nat.length - 1];
   if (lastNat && lastNat < state.year && state.year - lastNat <= 2) say('glory', 0.6, 1.8, [`STILL RIDING HIGH FROM THE ${lastNat} NATIONAL TITLE.`, `THE ${lastNat} TITLE RINGS STILL SHINE.`]);

@@ -10,6 +10,7 @@ Everything here is **display only**. The sim never reads the history, the chroni
 | Each team's season in the dynasty | `SeasonSummary.teams` (`TeamYear`), written by `seasonRows` when the season completes (`season/season.ts`) |
 | Seasons, trophies, coach tenure, news salience, the chronicle | `season/program.ts` (`PROGRAM`) |
 | The fan pulse | `season/fanPulse.ts` (`PULSE`), its stories `season/fanStories.ts` (`STORIES`) |
+| Why a program moved: the fans' one line | `season/programStory.ts` (`PROGRAM_STORY`), the facts in `TeamYear.why` |
 | The page | `render/programScreen.ts`; the registry tab is `render/careerScreen.ts` |
 | Clickable names | `render/links.ts` |
 
@@ -151,9 +152,49 @@ The real 2021–25 seasons don't have these, so rivalry streaks and big-game rec
 - **HISTORY:**
   - the all-time record, title years, playoffs, conference titles and bowls
   - Heismans and the dynasty's first-round picks
-  - a season-by-season table, newest first, which the wheel scrolls
+  - a season-by-season table, newest first, which the wheel scrolls. A dot marks a dynasty season whose facts stand out; hovering it shows the season's tag in the hint line ("+2.1 WINS OF LUCK", "NEW HEAD COACH", "9 TRANSFERS START", "NO. 4 CLASS ARRIVES")
 - **NEWS:** this season's team news, then the chronicle, under season and week headers.
 - **REGISTRY:** the PLAYER REGISTRY (formerly PLAYER STATS), for any team.
+
+## Why a program moved
+When a program is well off what's expected of it, the fan pulse says why in one line (`pulseWhy`, `season/programStory.ts`). Ohio State in the top 10 gets nothing. Ohio State unranked, or Georgia Southern in the top 10, gets a line. Display only.
+
+- **The facts** (`TeamYear.why`, `YearWhy`). Taken for every team, in two halves:
+  - **When a season opens** (`openWhy`, at the end of `newSeason`, into `SeasonState.pre`): healthy team overall `o0`, the starting QB, standing, and after a real offseason:
+    - last season's starters back and lost (graduated, declared, transferred), from the careers' roles
+    - a new QB
+    - transfers starting, and the best of them
+    - starters by the HS class they signed in here
+    - the enrolling class's rank
+  - **When it ends** (`closeWhy`): end overall `o1`, luck `lk` (`TeamState.xw`), the head coach and his year, his game-day edge `ge`, starter-weeks hurt, mean morale.
+  - Old saves have none of this, so their lines come from the records alone.
+- **The normal** (`normalOf`): the dynasty average (wins a 12-game season) of the `peers` (15) programs whose generated rosters are nearest its own, itself included. Before any season, it's a line fit of wins against talent (`winsFit`, slope `winsPerOvr`).
+- **When there's a line.** A shift is worth explaining when either of these is off the normal:
+  - the latest season (a season in progress counts after `liveGames`, 5) by `season` (3.5) wins
+  - the last `span` (3) seasons' mean by `move` (2.5) wins
+
+  After 3 seasons, about 22 of 138 programs had one.
+- **The reason** (`whyProgram`). Every candidate is scored in wins a season, signed, and the strongest pushing the way the program moved is told, with a detail:
+  - **Talent,** split by who fills each starting slot now against the generated roster's starter there (weighted like `teamRatings`, net of the league's drift, scaled to the measured talent):
+    - the QB
+    - transfers (the best one and his old school)
+    - an HS class (its year and rank). A strong recruiter with a strong pipeline state tells it as his legend there.
+    - holdovers from the old roster
+    - walk-ons
+  - **Development:** in-season growth against the league, and the head coach's develop when it's 1+ SD off.
+  - **Luck:** for another program, a made-up reason off the field (`LUCK_UP`, `LUCK_DOWN`: a shoe deal, sleep pods, a stray dog; dorm construction, an NIL collective that didn't pay, a moved statue), after the one-score record when that's lopsided ("10-4 in one-score games, and the fans have a theory. ..."). They cite no numbers, so they never contradict the page.
+    - A run keeps one story: the pick is keyed by the season the run, on this side of the normal, began.
+    - `need: 'history'` stories go only to programs with prestige `PROGRAM_STORY.history`+, and `'underdog'` ones only to those below `underdog`.
+    - The user's program never gets one: its luck is told by the one-score record when that's lopsided, else as bounces.
+  - **The head coach's game-day edge.**
+  - **Turnover:** starters back against the league, 3+ off.
+  - **Injuries:** 1.8 times the norm or more.
+  - **The locker room.** Morale −0.1 or lower, or 4+ starters lost to the portal, reads as "recent locker-room drama has the program unsettled", with a detail. High morale reads as a tight room.
+  - **A new head coach:** a culture reset, or growing pains.
+  - The details are picked by hash (team, year), so they're stable.
+- **In the pulse:** the `why` point (its own group, weight `PULSE.whyWeight`). It always makes the five, pushing out the least important point.
+- **News:** each preseason, `spotlights` writes PROGRAM SPOTLIGHT news (kind `spotlight`, weight 4, so the chronicle keeps it). It covers the `spotlight` (2) biggest risers and fallers over the span, never the user's program, each with its one line.
+- **HISTORY:** a dot marks a finished dynasty season whose facts stand out. Hovering it shows the season's tag in the hint line (`seasonTag`: "+2.1 WINS OF LUCK", "NEW HEAD COACH", "9 TRANSFERS START").
 
 ## Links
 - **What a click opens:**

@@ -1,6 +1,42 @@
 # Progress
 
-_Last updated: 2026-12-06_
+_Last updated: 2026-12-07_
+
+## Made-up luck stories (2026-12-07)
+- When luck is why another program is off its normal, the fan pulse's why line now gives a made-up off-field reason: 18 for a rise, 20 for a fall (`LUCK_UP`, `LUCK_DOWN` in season/programStory.ts; docs/PROGRAM.md).
+  - It follows the one-score record when that's lopsided.
+  - A run keeps one story.
+  - Stories about a storied past or an underdog are gated by prestige.
+  - The user's program keeps the factual lines.
+- **Measured:** tests pass. On a 3-season save, 14 luck lines used 12 different stories.
+
+## Why programs rise and fall: the diagnosis and the STORY tab (2026-12-06)
+- **Why classes don't mature into better teams** (docs/MOVERS.md, "Why classes don't move programs"):
+  - Not poaching: 75% of signees are still with the signing team in year 3.
+  - Not development: year-3 overall tracks signing level, slope 1.01.
+  - Not the overall-to-wins link: about +0.37 wins per point.
+  - **The cause:** classes barely differ within a program (SD 1.7 levels), and standing hardly moves (SD 1.5 points over 10 seasons).
+- **Two recruiting levers tried and reverted** (no measurable change in classes):
+  - the board's aim following standing and last season
+  - recruits weighing recent winning over the brand
+
+  The market evens a class out (signing-day backfill, playing time). Reworking it is left as an option.
+- **New: why a program moved** (`season/programStory.ts`, docs/PROGRAM.md "Why a program moved"):
+  - **The facts:** each team's season facts in `TeamYear.why`. At the opener: talent, the QB, starters back and lost, transfers and classes starting, class rank, standing. At the end: luck, the head coach, his game-day edge, injuries, morale.
+  - **The fan pulse's `why` line:** one reason with a detail, only for a program well off its normal (its 15 nearest peers' dynasty average). That's 3.5 wins in its latest season, or 2.5 a season over 3. The line always makes the five. It covers talent by who fills each starting slot (the QB, transfers, HS classes, holdovers), development, luck, game day, turnover, injuries, the locker room (low morale), or a new coach.
+  - A STORY tab was built first and removed at the user's request; it should stay in the pulse.
+  - **News:** preseason PROGRAM SPOTLIGHT for the biggest risers and fallers, with the same line.
+  - **HISTORY:** a dot and a hover tag for each standout dynasty season.
+  - `teamRatingsRaw` (unrounded) in data/depth.ts, `headDevelopZ` in season/coaching.ts.
+- **Measured:**
+  - `npm test` all pass (new `src/programStory.test.ts`).
+  - The season report (5 seasons) is identical to HEAD apart from timing; the save is +4 KB a season gzipped.
+  - After 3 simulated seasons, 22 of 138 programs have a line; Ohio State, Alabama and Georgia, about where they should be, have none.
+  - Checked in the app (headless Chrome): Texas A&M (2-10) leads with locker-room drama, and Georgia Southern (11-2) with its portal haul.
+- **Open:**
+  - The story's top reason hasn't been checked against the movers ledger. That needs `TeamYear.why` in the movers rows.
+  - Luck is still the most common reason (about half the lines), told as close games or bounces.
+  - The HISTORY hover wasn't checked live; the headless mouse is overwritten each frame.
 
 ## Redshirts players ask for (2026-12-06)
 - **Problem** (a redshirt diagnostic over 3 seasons):
