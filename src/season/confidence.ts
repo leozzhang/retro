@@ -1,3 +1,4 @@
+import { CULTURE, simCulture } from './culture';
 import type { Athlete, DevTrait } from '../data/athletes';
 import { healthOf, healthy, HEALTH, starters, type Squad } from '../data/depth';
 import { overall, POS_ROLE, SLOT_POS, type Position } from '../data/positions';
@@ -125,10 +126,13 @@ export function gameZ(g: GameGrade, pos: Position, seen?: GameSeen, slot?: strin
   return clamp((parts.reduce((t, [k, z]) => t + k * z, 0) / w) * (w / norm), -CONFIDENCE.zCap, CONFIDENCE.zCap);
 }
 
-/** One game's step: confidence moves toward the game's performance, more for more playing time. */
-export function updateConfidence(p: Progress, g: GameGrade, pos?: Position, seen?: GameSeen, slot?: string): void {
+/**
+ * One game's step: confidence moves toward the game's performance, more for more playing time. `rate`
+ * scales the move: a SWAGGER program swings faster, a DISCIPLINED one steadier (season/culture.ts).
+ */
+export function updateConfidence(p: Progress, g: GameGrade, pos?: Position, seen?: GameSeen, slot?: string, rate = 1): void {
   const perf = Math.tanh((pos ? gameZ(g, pos, seen, slot) : perfZ(g)) / CONFIDENCE.perfScale);
-  const w = CONFIDENCE.rate * Math.sqrt(clamp(g.share, 0, 1));
+  const w = CONFIDENCE.rate * rate * Math.sqrt(clamp(g.share, 0, 1));
   const c = p.c ?? 0;
   p.c = round3(clamp(c + w * (perf - c), -1, 1));
 }
@@ -284,9 +288,10 @@ export function confidenceStep(
   const lineup = starters(squad);
   const slotOf = new Map(START_SLOTS.filter((sl) => lineup[sl]).map((sl) => [lineup[sl].id, sl]));
   const look = (id: string) => seen && { line: seen.lines.get(id), edge: seen.edge };
+  const rate = 1 + CULTURE.fx.confRate * simCulture(state, team).style;
   for (const a of squad.athletes) {
     const g = gradeOf(a.id);
-    if (g) updateConfidence(entry(a.id), g, a.pos, look(a.id), slotOf.get(a.id));
+    if (g) updateConfidence(entry(a.id), g, a.pos, look(a.id), slotOf.get(a.id), rate);
   }
   for (const p of Object.values(prog)) {
     if (!p.bh) continue;

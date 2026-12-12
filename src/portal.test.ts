@@ -99,7 +99,7 @@ describe('who enters', () => {
     const pl = [...board.players.values()].find((p) => p.a.pos === 'WR' && p.ovr >= 65 && p.ovr <= 75)!;
     const school = (chart: number[]): School => ({
       id: 'x', home: 'ZZ', win: 0.8, dev: board.schools.get('georgia')!.dev, nfl: board.schools.get('georgia')!.nfl, room: 0, extra: 0,
-      chart: new Map<Position, number[]>([['WR', chart]]), count: new Map(), size: 80, left: 0, gone: 0, signed: 0, held: 0, hold: 0,
+      chart: new Map<Position, number[]>([['WR', chart]]), count: new Map(), size: 80, left: 0, gone: 0, signed: 0, held: 0, hold: 0, cu: { build: 0, room: 0, style: 0, reach: 0 },
     });
     // Three starting WRs: his two-deep bar is the sixth.
     const makesIt = school([95, 92, 90, 88, 85, pl.ovr - 1, pl.ovr - 2]);
@@ -116,7 +116,7 @@ describe('who enters', () => {
     const pl = [...board.players.values()].find((p) => motives(p.a).PT >= 0.45 && p.a.pos === 'WR')!;
     const school = (win: number, chart: number[]): School => ({
       id: 'x', home: 'ZZ', win, dev: board.schools.get('georgia')!.dev, nfl: board.schools.get('georgia')!.nfl, room: 0, extra: 0,
-      chart: new Map<Position, number[]>([['WR', chart]]), count: new Map(), size: 80, left: 0, gone: 0, signed: 0, held: 0, hold: 0,
+      chart: new Map<Position, number[]>([['WR', chart]]), count: new Map(), size: 80, left: 0, gone: 0, signed: 0, held: 0, hold: 0, cu: { build: 0, room: 0, style: 0, reach: 0 },
     });
     const blueBlood = school(0.9, [pl.ovr + 6, pl.ovr + 5, pl.ovr + 4, pl.ovr + 3]);
     const startsHere = school(0.4, [pl.ovr - 5, pl.ovr - 6, pl.ovr - 7]);

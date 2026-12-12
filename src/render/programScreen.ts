@@ -8,7 +8,7 @@ import { coachTenure, headlines, ordinal, pastSeasons, teamNews, trophies, type 
 import { records, recordText, standings } from '../season/standings';
 import { seasonStats, type SeasonLine } from '../season/stats';
 import { seasonTag } from '../season/programStory';
-import { AXES, AXIS_INFO, CULTURE, cultureOf, identityWords } from '../season/culture';
+import { AXES, AXIS_INFO, CULTURE, cultureFacts, cultureOf, identityWords, leanWord } from '../season/culture';
 import type { SeasonState } from '../season/types';
 import { squadFor, staffFor } from '../season/world';
 import { alumniHint, drawAlumni, type AlumniView } from './alumniScreen';
@@ -150,22 +150,30 @@ function pulseOf(s: SeasonState, id: string): Pulse {
   return p;
 }
 
+/**
+ * OVERVIEW: on the left the fan pulse, and the big headlines under it; on the right the trophy case, the
+ * program's identity with what it stands on, and the last five seasons.
+ */
 function drawOverview(g: CanvasRenderingContext2D, s: SeasonState, v: ProgramView): void {
   drawPulse(g, s, v.team);
+  drawHeadlines(g, s, v.team);
   drawTrophies(g, trophies(s, v.team));
   drawIdentity(g, s, v.team);
   drawLastFive(g, s, v.team);
-  drawHeadlines(g, s, v.team);
 }
+
+/** Where the fan pulse ends and the headlines start, on the left. */
+const PULSE_B = 254;
+const HEAD_Y = PULSE_B + 6;
 
 function drawPulse(g: CanvasRenderingContext2D, s: SeasonState, id: string): void {
   const p = pulseOf(s, id);
-  card(g, L_X, TOP, L_W, BOTTOM - TOP, 'FAN PULSE', `EXPECTATION: ${p.expect}`);
+  card(g, L_X, TOP, L_W, PULSE_B - TOP, 'FAN PULSE', `EXPECTATION: ${p.expect}`);
   const x = L_X + 8;
   const w = L_W - 16;
-  text(g, p.label, x, TOP + 24, { size: 16, color: moodColor(p.mood) });
+  text(g, p.label, x, TOP + 20, { size: 16, color: moodColor(p.mood) });
   // The meter: five bands from red to green, and where the fans are.
-  const my = TOP + 48;
+  const my = TOP + 42;
   const bands = [RED, '#ffae5a', '#e6e6e6', '#c8f07a', GREEN];
   bands.forEach((c, i) => {
     g.fillStyle = c;
@@ -180,13 +188,13 @@ function drawPulse(g: CanvasRenderingContext2D, s: SeasonState, id: string): voi
   text(g, 'THRILLED', x + w, my + 10, { align: 'right', color: DIM, shadow: false });
 
   g.fillStyle = RULE;
-  g.fillRect(x, TOP + 78, w, 1);
-  text(g, 'WHAT THE FANS ARE SAYING', x, TOP + 84, { color: SOFT, shadow: false });
-  let y = TOP + 100;
+  g.fillRect(x, TOP + 64, w, 1);
+  text(g, 'WHAT THE FANS ARE SAYING', x, TOP + 69, { color: SOFT, shadow: false });
+  let y = TOP + 84;
   const chars = Math.floor((w - 12) / 8);
   for (const pt of p.points) {
     const lines = newsRich(s, { text: pt.text, teams: [id, ...(pt.teams ?? [])] }, chars);
-    if (y + lines.length * 11 > BOTTOM - 4) break;
+    if (y + lines.length * 11 > PULSE_B - 4) break;
     g.fillStyle = TONE[pt.tone];
     g.fillRect(x, y + 2, 4, 4);
     lines.forEach((l, i) => drawRich(g, { t: l.t.trimStart(), spans: l.spans.map((sp) => ({ ...sp, start: sp.start - (l.t.length - l.t.trimStart().length) })) }, x + 12, y + i * 11, { color: i === 0 ? '#ffffff' : '#e6e6e6', shadow: false }));
@@ -219,7 +227,8 @@ function drawTrophies(g: CanvasRenderingContext2D, t: Trophies): void {
 }
 
 const ID_Y = TOP + 92;
-const ID_H = 66;
+const ID_H = 124;
+const pct = (x: number | undefined) => (x === undefined ? '-' : `${Math.round(x * 100)}%`);
 
 /** The program's culture (season/culture.ts): the words it's known by, and where it sits on each axis. */
 function drawIdentity(g: CanvasRenderingContext2D, s: SeasonState, id: string): void {
@@ -245,10 +254,26 @@ function drawIdentity(g: CanvasRenderingContext2D, s: SeasonState, id: string): 
     g.fillStyle = Math.abs(v) >= CULTURE.word ? GOLD : SOFT;
     g.fillRect(at - 1, y, 3, 8);
   });
+  // What it stands on: the facts against the FBS average, and the head coach's lean.
+  const { f, mean, coach } = cultureFacts(s, id);
+  g.fillStyle = RULE;
+  g.fillRect(x, ID_Y + 66, right - x, 1);
+  const lines: [string, string][] = [
+    [`FR/SO STARTS ${pct(f.young)}`, `FBS ${pct(mean.young)}`],
+    [`TRANSFERS ${pct(f.transfer)} OF ROSTER`, `FBS ${pct(mean.transfer)}`],
+    [`IN-STATE ${pct(f.inState)} OF ROSTER`, `FBS ${pct(mean.inState)}`],
+    [`BENCHINGS ${f.bench === undefined ? '-' : f.bench.toFixed(2)} A GAME`, `FBS ${mean.bench === undefined ? '-' : mean.bench.toFixed(2)}`],
+  ];
+  if (coach) lines.push([`HEAD COACH LEANS ${leanWord(coach) ?? 'NOWHERE'}`, '']);
+  lines.forEach(([l, r], i) => {
+    const y = ID_Y + 71 + i * 10;
+    text(g, l, x, y, { color: '#cfd6df', shadow: false });
+    if (r) text(g, r, right, y, { align: 'right', color: DIM, shadow: false });
+  });
 }
 
 const FIVE_Y = ID_Y + ID_H + 6;
-const FIVE_H = 76;
+const FIVE_H = BOTTOM - FIVE_Y;
 
 function drawLastFive(g: CanvasRenderingContext2D, s: SeasonState, id: string): void {
   const rows = pastSeasons(s, id).slice(-5);
@@ -259,7 +284,7 @@ function drawLastFive(g: CanvasRenderingContext2D, s: SeasonState, id: string): 
   }
   const col = R_W / 5;
   const base = FIVE_Y + FIVE_H - 14;
-  const maxH = 30;
+  const maxH = 36;
   rows.forEach((r, i) => {
     const cx = R_X + col * i + col / 2;
     const h = Math.max(2, Math.round((r.w / 15) * maxH));
@@ -272,15 +297,14 @@ function drawLastFive(g: CanvasRenderingContext2D, s: SeasonState, id: string): 
   });
 }
 
-const HEAD_Y = FIVE_Y + FIVE_H + 6;
 
 const when = (s: SeasonState, h: Pick<Headline, 'year' | 'week'>) =>
   `${h.year}${h.year === s.year && h.week > 0 ? ` WEEK ${h.week}` : h.week === 0 ? ' OFFSEASON' : ''}`;
 
 function drawHeadlines(g: CanvasRenderingContext2D, s: SeasonState, id: string): void {
-  card(g, R_X, HEAD_Y, R_W, BOTTOM - HEAD_Y, 'BIG HEADLINES');
-  const x = R_X + 8;
-  const chars = Math.floor((R_W - 16) / 8);
+  card(g, L_X, HEAD_Y, L_W, BOTTOM - HEAD_Y, 'BIG HEADLINES');
+  const x = L_X + 8;
+  const chars = Math.floor((L_W - 16) / 8);
   let y = HEAD_Y + 20;
   const list = headlines(s, id, 4);
   if (!list.length) text(g, 'NOTHING BIG YET', x, y, { color: DIM, shadow: false });

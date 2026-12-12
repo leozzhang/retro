@@ -1,3 +1,4 @@
+import { fitText, simCulture } from '../season/culture';
 import { coachName, GROUPS, type Group } from '../data/coaches';
 import { athleteName } from '../data/depth';
 import { heightLabel } from '../data/athletes';
@@ -9,6 +10,7 @@ import { groupOf } from '../season/emphasis';
 import {
   classRanks, coachPipe, evaluation, inHomeOpen, knownWants, marketRank, nextHomeGame, offerCap, pipeLabel, portalHold, recruitClass, RECRUITING,
   RSTANDING_LABEL, standingOf3, statusOf, topSchools, userNeeds, visitGame, type RStanding,
+  prospectLean,
 } from '../season/recruiting';
 import type { SeasonState } from '../season/types';
 import { staffFor } from '../season/world';
@@ -259,6 +261,11 @@ function drawCard(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView, i
   } else text(g, 'NOT EVALUATED YET: PUT HIM ON THE BOARD', 10, line(3), { color: DIM, shadow: false });
   const wants = knownWants(s, id);
   text(g, `WANTS: ${wants.length ? wants.map((w) => WANT_LABEL[w]).join(', ') : '?'}`, 10, line(5), { color: SOFT, shadow: false });
+  // How his leanings fit your program's identity (season/culture.ts), once you know what he wants.
+  if (wants.length) {
+    const fit = fitText(prospectLean(p), simCulture(s, u));
+    text(g, `FIT: ${fit.text}`, VIEW_W - 10, line(5), { align: 'right', color: fit.tone > 0 ? GREEN : fit.tone < 0 ? ORANGE : DIM, shadow: false });
+  }
   const tops = topSchools(s, p, 4);
   const st = statusOf(s, id);
   const rank = marketRank(s, p, u);

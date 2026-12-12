@@ -1,3 +1,4 @@
+import { CULTURE, fitScore, recruitLean, simCulture, type Culture } from './culture';
 import { standingOf as programStanding } from './standing';
 import { GROUPS, parseCoachId, type Group } from '../data/coaches';
 import { athleteName } from '../data/depth';
@@ -154,6 +155,8 @@ export interface RSchool {
   /** Program pipelines, and the position coaches' (seeded plus grown), by state. */
   pipe: Record<string, number>;
   cpipe: Record<Group, Record<string, number>>;
+  /** Its culture as the sim reads it (season/culture.ts `simCulture`), for the fit term. */
+  cu: Culture;
 }
 
 // ---------------------------------------------------------------- pipelines
@@ -353,7 +356,7 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
       id: t.id, home: TEAM_STATE[t.id] ?? 'TX', win: R.win.season * season + R.win.recent * recent + R.win.brand * brand,
       dev, nfl, coach, scout, head: headRecruit(state, t.id), chart, target: plan.target, need: plan.need, commits: mine.length, late, aim,
       floor: new Float64Array(POSITIONS.map((p) => aim.get(p)! - R.aimBelow - R.reach * Math.max(0, TIER_PRESTIGE[prof.tier] - prof.prestige) / 10 + R.reach * clamp((stand - prof.prestige) / 10, -R.head.lift, R.head.lift) + R.head.aim * headRecruitZ(state, t.id))), bar2: new Float64Array(POSITIONS.length), top: new Float64Array(POSITIONS.length), fg,
-      pipe: state.teamState[t.id]?.pipe ?? {}, cpipe,
+      pipe: state.teamState[t.id]?.pipe ?? {}, cpipe, cu: simCulture(state, t.id),
     };
     for (let i = 0; i < POSITIONS.length; i++) school.top[i] = school.floor[i] + R.aimBelow + R.above.at;
     for (const p of POSITIONS) setBar(school, p);
@@ -408,7 +411,20 @@ export function recruitAppeal(s: RSchool, p: Prospect): number {
   const home = st === s.home ? R.home.state : REGION[st] && REGION[st] === REGION[s.home] ? R.home.region : R.home.away;
   const gi = GROUP_IX.get(groupOf(p.pos))! * 3;
   return w.PT * pt + w.WIN * s.win + w.DEV * s.fg[gi] + w.HOME * home + w.NFL * s.fg[gi + 1] + w.COACH * s.fg[gi + 2]
-    + (p.m.dream === s.id ? R.dream : 0) + R.familiar * (s.pipe[st] ?? 0) - aboveCost(s, p.pub, POS_IX.get(p.pos)!);
+    + (p.m.dream === s.id ? R.dream : 0) + R.familiar * (s.pipe[st] ?? 0) - aboveCost(s, p.pub, POS_IX.get(p.pos)!) + cultureFit(s, p);
+}
+
+const leans = new Map<string, Culture>();
+/** His leanings by axis (season/culture.ts), centered within his star level. */
+export function prospectLean(p: Prospect): Culture {
+  let l = leans.get(p.id);
+  if (!l) leans.set(p.id, (l = recruitLean(p.m, p.stars)));
+  return l;
+}
+
+/** How his leanings fit the school's culture, in appeal (`CULTURE.fx.fit`). */
+export function cultureFit(s: RSchool, p: Prospect): number {
+  return CULTURE.fx.fit * fitScore(prospectLean(p), s.cu);
 }
 
 /** His discount for a school whose aim he's well over (`above`). */
@@ -448,6 +464,7 @@ function buildMarkets(state: SeasonState, schools: Map<string, RSchool>): Market
     const w = p.m.wants;
     const st = p.a.hometown.state;
     const reg = REGION[st];
+    const lean = prospectLean(p);
     const pi = POS_IX.get(p.pos)!;
     const gi = GROUP_IX.get(groupOf(p.pos))! * 3;
     let n = 0;
@@ -457,7 +474,7 @@ function buildMarkets(state: SeasonState, schools: Map<string, RSchool>): Market
       const pt = Number.isNaN(bar) ? 1 : 1 / (1 + Math.exp(-(p.pub - bar) / R.pt));
       const home = st === s.home ? R.home.state : reg && reg === REGION[s.home] ? R.home.region : R.home.away;
       let v = w.PT * pt + w.WIN * s.win + w.DEV * s.fg[gi] + w.HOME * home + w.NFL * s.fg[gi + 1] + w.COACH * s.fg[gi + 2]
-        + (p.m.dream === s.id ? R.dream : 0) + R.familiar * (s.pipe[st] ?? 0) - aboveCost(s, p.pub, pi);
+        + (p.m.dream === s.id ? R.dream : 0) + R.familiar * (s.pipe[st] ?? 0) - aboveCost(s, p.pub, pi) + CULTURE.fx.fit * fitScore(lean, s.cu);
       if (intr) v += intr[s.id] ?? 0;
       // Keep the top K, best first.
       if (n < K) n++;

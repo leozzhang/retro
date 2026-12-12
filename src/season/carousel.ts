@@ -1,3 +1,4 @@
+import { headLean, leanAdj } from './culture';
 import { standingOf } from './standing';
 import {
   applyCoachDelta, coachAs, coachName, COACH_ROLES, COACH_TITLE, GA, GROUPS, staffLevel, type AnyRole, type Coach, type CoachRole, type HeadCoach, type RatingName,
@@ -399,6 +400,12 @@ export function treeOf(state: SeasonState, root: string): { id: string; team: st
 export const TREE_SCORE: Partial<Record<AnyRole, number>> = { HC: 3, OC: 1, DC: 1 };
 export const treeScore = (tree: { role: AnyRole }[]) => tree.reduce((a, x) => a + (TREE_SCORE[x.role] ?? 0), 0);
 
+/** What a new head coach brings to the program's culture (season/culture.ts), for his hiring news. */
+function hireLean(id: string): string {
+  const adj = leanAdj(headLean(id));
+  return adj ? `, known for running ${adj.toLowerCase()} programs` : '';
+}
+
 /** A hire from the user's tree to a head coach or coordinator job elsewhere makes the news. */
 function treeNews(state: SeasonState, chair: string, id: string): void {
   const user = state.config.userTeamId;
@@ -547,7 +554,7 @@ function headChain(state: SeasonState): void {
     seat(state, chair, pick);
     const hc = coachNow(state, pick.id, 'HC');
     news(state, [team, ...(from.includes(':') ? [splitChair(from).team] : [])],
-      `HIRED: ${teamById(team).school} names ${from === 'outside' ? '' : from === 'free' ? 'former coach ' : `${where(from)} `}${coachName(hc)} head coach`);
+      `HIRED: ${teamById(team).school} names ${from === 'outside' ? '' : from === 'free' ? 'former coach ' : `${where(from)} `}${coachName(hc)} head coach${hireLean(hc.id)}`);
     // His staff.
     const rng = seasonRng(state, 'housecleaning', team);
     const staff = staffFor(state, team);

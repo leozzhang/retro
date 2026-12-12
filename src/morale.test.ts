@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CULTURE } from './season/culture';
 import { positionOrder, reorderPosition, starters, type Squad } from './data/depth';
 import { TEAMS } from './data/teams';
 import { mulberry32, type Rng } from './engine/math';
@@ -41,6 +42,13 @@ function results(s: SeasonState, outcomes: boolean[]): void {
 }
 
 describe('morale: temperament and expectations', () => {
+  // These pin morale's own formulas: culture's scaling (season/culture.ts) is tested on its own below.
+  beforeEach(() => {
+    CULTURE.fx.on = false;
+  });
+  afterEach(() => {
+    CULTURE.fx.on = true;
+  });
   it('temperament is fixed per player, inside its ranges, and every word turns up', () => {
     const labels = new Set<string>();
     for (const t of TEAMS.slice(0, 6)) {
@@ -127,6 +135,13 @@ describe('morale over weeks', () => {
 });
 
 describe('morale: coach decisions and the locker room', () => {
+  // These pin morale's own formulas: culture's scaling (season/culture.ts) is tested on its own below.
+  beforeEach(() => {
+    CULTURE.fx.on = false;
+  });
+  afterEach(() => {
+    CULTURE.fx.on = true;
+  });
   it('losing the job hurts (on any chart), winning it lifts, and both fade', () => {
     const { s, ts, sq } = georgia();
     const [qb1, qb2] = positionOrder(sq, 'QB');

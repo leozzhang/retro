@@ -1,3 +1,4 @@
+import { CULTURE, simCulture, type Culture } from './culture';
 import type { Athlete, ClassYear } from '../data/athletes';
 import { healthy, positionOrders, starters, type Squad } from '../data/depth';
 import { overall } from '../data/positions';
@@ -190,6 +191,8 @@ export interface MoraleContext {
   mood: ReturnType<typeof teamMood>;
   /** The locker room's voice-weighted morale sums, to take one player out of. */
   room: { w: number; m: number };
+  /** The program's culture as the sim reads it (season/culture.ts); zero with its effects off. */
+  cu: Culture;
 }
 
 /** His voice in the locker room: leadership, class, and whether he's on the field. */
@@ -232,7 +235,7 @@ export function moraleContext(state: SeasonState, squad: Squad): MoraleContext {
     room.w += v;
     room.m += v * moraleOf(ts, a);
   }
-  return { ts, slotOf, ovr, backupRank, groups, mood: teamMood(state, squad.team.id), room };
+  return { ts, slotOf, ovr, backupRank, groups, mood: teamMood(state, squad.team.id), room, cu: simCulture(state, squad.team.id) };
 }
 
 /** His role this week, 0 (buried) .. 1 (starting). Null while he's hurt: he isn't judging it. */
@@ -287,8 +290,13 @@ export function moraleDrivers(ctx: MoraleContext, a: Athlete): MoraleDrivers {
   if (actual !== null) {
     const gap = actual - exp.role;
     role = gap < 0 ? MORALE.roleW * t.pride * gap : Math.min(MORALE.roleUp, MORALE.roleW * gap);
+    // Culture (season/culture.ts): COMPETE's backups feel a shot, FAMILY's feel buried; FAMILY's starters are secure.
+    const fx = CULTURE.fx;
+    if (ctx.slotOf.has(a.id)) role += fx.starterLift * -ctx.cu.room;
+    else if (gap < 0) role *= 1 - fx.backupGap * ctx.cu.room;
   }
-  const team = MORALE.teamW * t.team * ctx.mood.value;
+  // DEVELOP's room holds when losing; RELOAD's rides the results.
+  const team = MORALE.teamW * t.team * ctx.mood.value * (1 + CULTURE.fx.teamMood * ctx.cu.build);
   // A benching is over once he's back in a starting slot (`moraleStep` clears it after his next game).
   const me = ctx.ts?.progress?.[a.id]?.me ?? 0;
   const coach = me < 0 && START_SLOTS.includes(ctx.slotOf.get(a.id) ?? '') ? 0 : me;
@@ -376,7 +384,7 @@ export function moraleStep(state: SeasonState, ts: TeamState, squad: Squad, rng:
     if (f.rest) continue;
     if (healthy(f.replaced)) {
       const p = entry(f.replaced.id);
-      p.me = round2(-MORALE.benchHit * temperament(f.replaced).pride);
+      p.me = round2(-MORALE.benchHit * temperament(f.replaced).pride * (1 + CULTURE.fx.benchHit * simCulture(state, squad.team.id).room));
       p.mk = 'bench';
       ts.bn = (ts.bn ?? 0) + 1;
     }

@@ -19,6 +19,7 @@
     "app": "node scripts/app-dev.mjs",
     "app:build": "tsc --noEmit && vite build && electron-builder --win portable && electron-builder --win nsis",
     "runfit": "vitest run src/runfit.test.ts",
+    "culture": "vitest run src/cultureReport.test.ts",
     "trace": "vitest run src/trace.test.ts --reporter=verbose",
     "audit": "vitest run src/runAudit.test.ts",
     "adapt": "vitest run src/adapt.test.ts",

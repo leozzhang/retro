@@ -123,7 +123,7 @@ function pickPos(r: number): Position {
 }
 
 /** His makeup: personality and wants, drawn from his id. Top prospects take their time more often. */
-function makeup(id: string, home: string, stars: number): Makeup {
+export function makeup(id: string, home: string, stars: number): Makeup {
   const rng = mulberry32(hashString(`makeup:${id}`));
   const T = RECRUITS.timeline;
   const r = rng();

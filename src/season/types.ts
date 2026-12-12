@@ -56,6 +56,8 @@ export interface SeasonConfig {
   readHelp?: 'FULL' | 'SHELL' | 'OFF';
   /** The user's program's starting culture (season/culture.ts `BUILDS`): an id, set at a new dynasty. Missing means its own. */
   build?: string;
+  /** The program the build was picked at (the user may move in a coach career). */
+  buildTeam?: string;
   /** The CPU defense disguises its coverage before the snap in live games (data/defenses.ts `Disguise`). Missing means on. */
   disguises?: boolean;
   /**

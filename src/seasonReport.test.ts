@@ -45,11 +45,14 @@ import { TEAM_STATE } from './data/fbs/geo';
 import { ACHIEVEMENTS, checkOffice, levelOf, newOffice, type OfficeHook } from './season/achievements';
 import type { OfficeState } from './season/types';
 import { wrapOrder } from './season/moments';
+import { CULTURE } from './season/culture';
 
 /**
  * `npm run season`: simulate whole seasons headlessly and write season.txt. SEASONS=n sets the count,
- * INJURIES=off|light|normal the injury setting (default normal).
+ * INJURIES=off|light|normal the injury setting (default normal). CULTURE_FX=0 turns program culture's
+ * effects off (the control; docs/CULTURE.md).
  */
+if (process.env.CULTURE_FX === '0') CULTURE.fx.on = false;
 
 const pctText = (x: number) => `${(x * 100).toFixed(1)}%`;
 

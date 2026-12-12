@@ -318,8 +318,13 @@ const SETTINGS: {
     section: 'DYNASTY', label: 'PROGRAM BUILD', help: 'WHO YOUR PROGRAM IS ON DAY ONE. IT MOVES WITH WHAT YOU DO',
     options: BUILDS.map((b) => b.label), start: 0, newOnly: true,
     apply: (c, i) => {
-      if (i) c.build = BUILDS[i].id;
-      else delete c.build;
+      if (i) {
+        c.build = BUILDS[i].id;
+        c.buildTeam = c.userTeamId;
+      } else {
+        delete c.build;
+        delete c.buildTeam;
+      }
     },
     read: (c) => Math.max(0, BUILDS.findIndex((b) => b.id === (c.build ?? 'default'))),
   },

@@ -2,6 +2,41 @@
 
 _Last updated: 2026-12-11_
 
+## Program culture, step 2: effects, head coaches, the page (2026-12-11)
+- **Effects** (`CULTURE.fx` in `season/culture.ts`, docs/CULTURE.md "Effects"): every pole has an upside and a downside.
+  - **The fit:** recruits' and transfers' leanings come from their wants, centered within star level or origin tier, so no talent level leans anywhere. The fit enters recruiting appeal (`cultureFit`) and portal appeal and stay (`portalFit`).
+  - **Portal entry:** RELOAD loses young players and keeps veterans; DEVELOP the reverse.
+  - **Morale:** DEVELOP's room rides results less. COMPETE's backups take their role gap lighter and its starters a benching harder. FAMILY's starters are secure.
+  - **Confidence:** SWAGGER moves faster.
+  - **Determinism:** the sim reads `simCulture`, the culture as the season or offseason stage opened, never the live read.
+- **Head coaches move culture:**
+  - each has a lean (`headLean`), rolled over his seasons in the chair (`coachTerm`), which moves the program's start
+  - the hire's news names it ("known for running swaggering programs")
+  - a user's BUILD stays with the program it was picked at (`SeasonConfig.buildTeam`)
+- **Shown:**
+  - **Program page OVERVIEW, reorganized:** the fan pulse with BIG HEADLINES under it on the left; on the right the trophy case, then IDENTITY (the axes, the facts against FBS, the head coach's lean), then the last five seasons.
+  - **Cards:** FIT on the recruit card (once his wants are known) and the portal card.
+- **Balance** (`npm run culture`, new, ~6 min; on vs off on the same seeds, within tier):
+  - wins a season per unit of axis differ by −0.19 to +0.22 (SE ~0.27), talent by −0.16 to +0.02; no flag
+  - wins by tier the same on and off
+  - the effects show: RELOAD +0.76 transfers a season, SWAGGER a wider confidence spread
+- **Tests:**
+  - `src/culture.test.ts`: the coach term, fit centering, morale scaling
+  - the morale formula tests run with culture off
+  - the confidence, departures, portal, recruiting, redshirt and program story tests pass
+- **Open:**
+  - `npm run season` against a control (`CULTURE_FX=0`, new in the report), 5 seasons each, on / off:
+    - one-score games 34.1% / 34.5%
+    - unhappy players a team 3.6 / 3.7
+    - portal entrants a team 11.3 / 11.2
+    - T5 starter drift +1.24 / +0.81
+    - T1–T5 gap change −1.05 / −0.51 (−1.4 in the last run before culture)
+    - The drift, punter-growth and assistant-turnover flags appear in both runs. Only the gap flag trips on, not off, within one seed's noise; watch it.
+  - HS class level by build is −0.56 (SE 0.47), not significant; watch it
+  - style has no facts of its own until incidents
+  - the PROGRAM BUILD help line is generic
+- **Next:** player meetings and the coach's word: the retention meetings (leaving list, declare watch) first, then the in-season open door (docs/CULTURE.md).
+
 ## Program culture, step 1: identity axes, read only (2026-12-11)
 - **Why:** the first piece of a manager roleplay layer, without currency. Culture is who a program is, earned from what it does. The plan's next pieces are culture's effects, then player meetings with promises and the coach's credibility (docs/CULTURE.md).
 - **New (`season/culture.ts`, docs/CULTURE.md):**
@@ -20,11 +55,11 @@ _Last updated: 2026-12-11_
   - `src/culture.test.ts` (new); the program story, morale, save and program tests pass
   - in the app (headless Chrome): the settings row, and the card for Georgia on HOMETOWN HERO and for Texas Tech
 - **Not run:** `npm run season`. Nothing in the sim reads culture. The only changes are a counter and two fields in each season's record.
-- **Open:**
+- **Open** (all addressed in step 2 except the last):
   - BIG HEADLINES on OVERVIEW now fits about two
-  - style has no facts until incidents exist
   - new head coaches don't shift culture yet
   - next is step 2, the effects
+  - style has no facts until incidents exist
 
 ## Made-up luck stories (2026-12-07)
 - When luck is why another program is off its normal, the fan pulse's why line now gives a made-up off-field reason: 18 for a rise, 20 for a fall (`LUCK_UP`, `LUCK_DOWN` in season/programStory.ts; docs/PROGRAM.md).

@@ -1,3 +1,4 @@
+import { CULTURE, fitScore, simCulture, transferLean, type Culture } from './culture';
 import { standingOf as programStanding } from './standing';
 import type { Athlete } from '../data/athletes';
 import { headRecruit } from './coaching';
@@ -195,6 +196,8 @@ export interface School {
   /** HS commits still to join, each holding a roster spot, and the spots its class held back for the portal. */
   held: number;
   hold: number;
+  /** Its culture as the sim reads it (season/culture.ts `simCulture`). */
+  cu: Culture;
 }
 
 export interface Board {
@@ -309,7 +312,7 @@ export function buildBoard(state: SeasonState): Board {
       id: t.id, home: TEAM_STATE[t.id] ?? 'TX', win: winFactor(state, t.id, wp.get(t.id) ?? 0.5), dev, nfl,
       room: PORTAL.roomW * (mood / Math.max(1, sq.athletes.length)), extra: PORTAL.securityW * security,
       chart, count, size, left: left.get(t.id) ?? 0, gone: state.departures?.left?.[t.id] ?? 0, signed: signed.get(t.id) ?? 0,
-      held: heldSpots(state, t.id), hold: portalHold(state, t.id),
+      held: heldSpots(state, t.id), hold: portalHold(state, t.id), cu: simCulture(state, t.id),
     });
   }
   const board = { schools, players };
@@ -364,7 +367,12 @@ export function appeal(
 ): number {
   const m = motives(a);
   const f = factors(s, a, ovr, opts.self, opts.promise, opts.ref);
-  return m.PT * f.PT + m.WIN * f.WIN + m.DEV * f.DEV + m.HOME * f.HOME + s.room + s.extra + (opts.familiar ? PORTAL.familiar : 0);
+  return m.PT * f.PT + m.WIN * f.WIN + m.DEV * f.DEV + m.HOME * f.HOME + s.room + s.extra + (opts.familiar ? PORTAL.familiar : 0) + portalFit(s, a);
+}
+
+/** How his leanings fit a school's culture (season/culture.ts), in appeal. */
+export function portalFit(s: School, a: Pick<Athlete, 'id'>): number {
+  return CULTURE.fx.portalFit * fitScore(transferLean(a), s.cu);
 }
 
 export interface EntryOdds {
@@ -387,7 +395,7 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
   const own = board.schools.get(team)!;
   const m = motives(a);
   const fs = factors(own, a, ovr, ovr);
-  const stay = m.PT * fs.PT + m.WIN * fs.WIN + m.DEV * fs.DEV + m.HOME * fs.HOME + own.room + own.extra;
+  const stay = m.PT * fs.PT + m.WIN * fs.WIN + m.DEV * fs.DEV + m.HOME * fs.HOME + own.room + own.extra + portalFit(own, a);
   const all: { v: number; f: Record<Motive, number> }[] = [];
   const crack: typeof all = [];
   const ts = state.teamState[team];
@@ -397,7 +405,7 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
     if (s.id === team) continue;
     const f = factors(s, a, ovr, undefined, undefined, own.win);
     const follow = left?.to === s.id ? REACT.follow * left.bond : 0;
-    const x = { v: m.PT * f.PT + m.WIN * f.WIN + m.DEV * f.DEV + m.HOME * f.HOME + s.room + s.extra + follow, f };
+    const x = { v: m.PT * f.PT + m.WIN * f.WIN + m.DEV * f.DEV + m.HOME * f.HOME + s.room + s.extra + follow + portalFit(s, a), f };
     all.push(x);
     // His market: the schools whose chart he'd crack, and a clear step up whose two-deep he'd make.
     if (f.PT >= PORTAL.crackPt || (s.win >= own.win + PORTAL.stageWin && ovr >= barAt(s, a.pos, 2))) crack.push(x);
@@ -409,7 +417,9 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
   const mo = moraleOf(ts, a);
   const E = PORTAL.entry;
   const logit = E.base + E.k * (market - stay) + E.morale * mo + E.loyal * (t.team - 1)
-    + (prog?.tr ? E.again : 0) + (prog?.pb === state.year ? E.broken : 0) + E.cls[a.year] + (left ? REACT.entry * left.bond : 0);
+    + (prog?.tr ? E.again : 0) + (prog?.pb === state.year ? E.broken : 0) + E.cls[a.year] + (left ? REACT.entry * left.bond : 0)
+    // RELOAD loses its young and keeps its veterans; DEVELOP the reverse (season/culture.ts).
+    + CULTURE.fx.entry * own.cu.build * (a.year === 'FR' || a.year === 'SO' ? 1 : -1);
   let best: Motive = 'PT';
   let gap = -Infinity;
   for (const k of MOTIVES) {

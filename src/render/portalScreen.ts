@@ -1,3 +1,4 @@
+import { fitText, simCulture, transferLean } from '../season/culture';
 import { classLabel, DEV_LABEL, type Athlete } from '../data/athletes';
 import { coachName, type Staff } from '../data/coaches';
 import { athleteName } from '../data/depth';
@@ -272,6 +273,9 @@ function drawBoardCard(g: CanvasRenderingContext2D, s: SeasonState, board: Board
   text(g, `FROM ${teamById(e.from).school.toUpperCase()}  OVR ${e.ovr}  POT ${sc.pot}  DEV ${sc.dev}`, 10, CARD_Y + 16, { color: SOFT });
   const wants = topMotives(a).slice(0, sc.wants.includes(' ') ? 2 : 1).map((m) => MOTIVE_LABEL[m]).join(' / ');
   text(g, `WANTS: ${wants}  (${coachName(coach)}, SCOUT ${coach.r.scout})`, 10, CARD_Y + 28, { color: ACCENT });
+  // How his leanings fit your program's identity (season/culture.ts).
+  const fit = fitText(transferLean(a), simCulture(s, u));
+  text(g, `FIT: ${fit.text}`, VIEW_W - 10, CARD_Y + 28, { align: 'right', color: fit.tone > 0 ? '#7dff9a' : fit.tone < 0 ? '#ffae5a' : '#5d6b80' });
   if (!e.out) {
     const st = standing(s, board, e.id, u);
     const su = suitors(s, board, e.id).slice(0, 5).map((t) => (t === u ? 'YOU' : teamById(t).abbr));

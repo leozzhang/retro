@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { TEAMS } from './data/teams';
-import { AXES, BUILDS, CULTURE, cultureOf, cultures, identityWords, programPrior } from './season/culture';
+import { buildSquad } from './data/depth';
+import { makeup } from './data/recruits';
+import { AXES, BUILDS, CULTURE, cultureOf, cultures, fitScore, headLean, identityWords, programPrior, recruitLean, startOf, transferLean } from './season/culture';
+import { moraleContext, moraleDrivers } from './season/morale';
 import { simOffseason } from './season/offseason';
+import { squadFor } from './season/world';
 import { defaultConfig, newSeason, simSeason } from './season/season';
 import type { SeasonState, SeasonSummary, TeamYear } from './season/types';
 
@@ -30,12 +34,58 @@ describe('program culture', () => {
     for (const c of a.values()) for (const k of AXES) expect(Math.abs(c[k])).toBeLessThanOrEqual(1);
   });
 
-  it('starts the user on his BUILD, and every other program on its own prior', () => {
+  it('starts the user on his BUILD, and every other program on its own prior moved by its head coach', () => {
     const hero = BUILDS.find((b) => b.id === 'hometown')!;
     const s = open('iowa', 'hometown');
     expect(cultureOf(s, 'iowa')).toEqual(hero.c);
-    expect(cultureOf(s, 'ohiostate')).toEqual(expect.objectContaining({ style: programPrior('ohiostate').style }));
+    expect(cultureOf(s, 'ohiostate')).toEqual(startOf(s, 'ohiostate'));
+    expect(startOf(s, 'ohiostate')).not.toEqual(programPrior('ohiostate'));
+    // The user is no coach here: with no build, his program starts on its own prior.
     expect(cultureOf(open('iowa'), 'iowa').style).toBe(programPrior('iowa').style);
+    // The build belongs to the program it was picked at.
+    expect(startOf({ ...s, config: { ...s.config, userTeamId: 'utah', buildTeam: 'iowa' } }, 'utah')).not.toEqual(hero.c);
+  });
+
+  it('a new head coach moves his program over his seasons in the chair', () => {
+    const s = open('georgia');
+    const old = startOf(s, 'ohiostate');
+    const hire = 'test-coach-swagger';
+    // Recorded seasons under the old coach, then the new man in the chair.
+    const was = s.teamState.ohiostate?.staff?.HC;
+    withHistory(s, 3, 'zz', { ys: 0.2, bn: 0.1 });
+    for (const h of s.history) h.teams!.ohiostate.why!.hc = 'old-coach';
+    (s.teamState.ohiostate ??= {}).staff = { ...(s.teamState.ohiostate.staff ?? {}), HC: hire } as never;
+    void was;
+    const after = startOf(s, 'ohiostate');
+    expect(after).not.toEqual(old);
+    const p = programPrior('ohiostate');
+    for (const k of AXES) expect(Math.abs(after[k] - p[k])).toBeLessThanOrEqual(CULTURE.coach + 0.01);
+    expect(headLean('a')).toEqual(headLean('a'));
+  });
+
+  it('no star level and no origin tier leans toward any identity on average', () => {
+    for (let st = 1; st <= 5; st++) {
+      const ls = Array.from({ length: 1500 }, (_, i) => recruitLean(makeup(`t${st}.${i}`, 'OH', st), st));
+      for (const k of AXES) expect(Math.abs(ls.reduce((a, l) => a + l[k], 0) / ls.length)).toBeLessThan(0.1);
+      // Any culture's mean fit over a star level is about zero.
+      const c = { build: 0.6, room: -0.5, style: 0.4, reach: -0.6 };
+      expect(Math.abs(ls.reduce((a, l) => a + fitScore(l, c), 0) / ls.length)).toBeLessThan(0.1);
+    }
+    for (const t of ['alabama', 'iowa', 'appstate']) {
+      const ls = buildSquad(TEAMS.find((x) => x.id === t)!).athletes.map((a) => transferLean(a));
+      for (const k of AXES) expect(Math.abs(ls.reduce((a, l) => a + l[k], 0) / ls.length)).toBeLessThan(0.35);
+    }
+  });
+
+  it('in the room: COMPETE eases a backup\'s gap and FAMILY secures its starters', () => {
+    const s = open('georgia');
+    const sq = squadFor(s, 'georgia');
+    const ctx = moraleContext(s, sq);
+    const at = (room: number) => ({ ...ctx, cu: { build: 0, room, style: 0, reach: 0 } });
+    const starter = sq.athletes.find((a) => ctx.slotOf.has(a.id))!;
+    const backup = sq.athletes.find((a) => !ctx.slotOf.has(a.id) && moraleDrivers(ctx, a).role < -0.05)!;
+    expect(moraleDrivers(at(0.8), backup).role).toBeGreaterThan(moraleDrivers(at(-0.8), backup).role);
+    expect(moraleDrivers(at(-0.8), starter).role).toBeGreaterThan(moraleDrivers(at(0.8), starter).role);
   });
 
   it('programs differ: both ends of every axis are taken somewhere', () => {
