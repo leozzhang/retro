@@ -378,6 +378,7 @@ export function moraleStep(state: SeasonState, ts: TeamState, squad: Squad, rng:
       const p = entry(f.replaced.id);
       p.me = round2(-MORALE.benchHit * temperament(f.replaced).pride);
       p.mk = 'bench';
+      ts.bn = (ts.bn ?? 0) + 1;
     }
     const p = entry(f.athlete.id);
     p.me = MORALE.jobLift;

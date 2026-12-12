@@ -54,6 +54,8 @@ export interface SeasonConfig {
   liveDefense?: 'off' | 'key' | 'all';
   /** The presnap read line in live games: the shell and the rest of the look, the shell only, or nothing. Missing means FULL. */
   readHelp?: 'FULL' | 'SHELL' | 'OFF';
+  /** The user's program's starting culture (season/culture.ts `BUILDS`): an id, set at a new dynasty. Missing means its own. */
+  build?: string;
   /** The CPU defense disguises its coverage before the snap in live games (data/defenses.ts `Disguise`). Missing means on. */
   disguises?: boolean;
   /**
@@ -301,6 +303,8 @@ export interface TeamState {
   st?: Record<string, string>;
   /** Games played this season. */
   gp?: number;
+  /** Healthy starters who lost the job this season (season/morale.ts), for the culture's room (season/culture.ts). */
+  bn?: number;
   /** Morale by athlete id, -1 miserable .. +1 fired up (season/morale.ts). Missing is his baseline. */
   mo?: Record<string, number>;
   /** The user's weekly emphases by position group (season/emphasis.ts); cleared after each week, so missing is `standard`. */
@@ -680,6 +684,9 @@ export interface YearWhy {
   mo?: number;
   /** Program standing at the opener (season/standing.ts). */
   st: number;
+  /** For the culture (season/culture.ts): freshmen and sophomores' share of starts, and healthy starters benched a game. */
+  ys?: number;
+  bn?: number;
 }
 
 /** A news item kept past its season for a team's page (season/program.ts `archiveChronicle`). */

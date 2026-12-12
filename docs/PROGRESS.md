@@ -1,6 +1,30 @@
 # Progress
 
-_Last updated: 2026-12-07_
+_Last updated: 2026-12-11_
+
+## Program culture, step 1: identity axes, read only (2026-12-11)
+- **Why:** the first piece of a manager roleplay layer, without currency. Culture is who a program is, earned from what it does. The plan's next pieces are culture's effects, then player meetings with promises and the coach's credibility (docs/CULTURE.md).
+- **New (`season/culture.ts`, docs/CULTURE.md):**
+  - **Four neutral axes:** build (DEVELOP/RELOAD), room (FAMILY/COMPETE), style (DISCIPLINED/SWAGGER), reach (HOMEGROWN/NATIONAL), for every program.
+  - **The facts behind them,** each against the league:
+    - young players' share of starts
+    - the roster's transfer and in-state shares
+    - healthy starters benched a game (new counter `TeamState.bn`, kept in `YearWhy.ys`/`bn`)
+  - **The start:** the program's own prior, which keeps a 0.3 floor, or the user's **PROGRAM BUILD**, a new row on the new dynasty's settings. The builds are HOMETOWN HERO, PORTAL KING, OLD SCHOOL, SHOWTIME and BLUE-COLLAR. A build fades fully as seasons come in.
+  - **Shown:** an IDENTITY card on every program page's OVERVIEW: the program's words and a bar per axis.
+- **Measured** (3 seasons, a diagnostic):
+  - year-over-year correlation 0.7–0.94 by axis, at most 2 of 138 programs flipping sides a year
+  - a delegated PORTAL KING Iowa drifted to PATIENT within 2 seasons
+- **Checked:**
+  - typecheck
+  - `src/culture.test.ts` (new); the program story, morale, save and program tests pass
+  - in the app (headless Chrome): the settings row, and the card for Georgia on HOMETOWN HERO and for Texas Tech
+- **Not run:** `npm run season`. Nothing in the sim reads culture. The only changes are a counter and two fields in each season's record.
+- **Open:**
+  - BIG HEADLINES on OVERVIEW now fits about two
+  - style has no facts until incidents exist
+  - new head coaches don't shift culture yet
+  - next is step 2, the effects
 
 ## Made-up luck stories (2026-12-07)
 - When luck is why another program is off its normal, the fan pulse's why line now gives a made-up off-field reason: 18 for a rise, 20 for a fall (`LUCK_UP`, `LUCK_DOWN` in season/programStory.ts; docs/PROGRAM.md).

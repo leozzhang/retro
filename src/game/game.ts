@@ -68,6 +68,7 @@ import { drawPrep, maxScroll, PREP_TABS, prepCardRect, prepTabAt as prepTabAt0, 
 import { groupEmphases, STANDARD } from '../data/emphasis';
 import { buildStaff, coachName, dcAdjust, GROUPS, ocAdjust, type Coach, type Group } from '../data/coaches';
 import { scoutReport } from '../season/scouting';
+import { BUILDS } from '../season/culture';
 import { DEPTH_BTN, depthView, drawTeam, dropIndex, fullMove, inBox as inBox0, rowAt as rowAt0, tabAt as tabAt0, type TeamView } from '../render/teamScreen';
 import { deleteSlot, freeSlot, latestSlot, loadSlot, saveSlot, slotMeta, SLOTS } from '../season/save';
 import { advanceWeek, defaultConfig, engineTeam, newSeason, seasonOver, simSeason, userGameThisWeek } from '../season/season';
@@ -312,6 +313,15 @@ const SETTINGS: {
     options: ['REAL', 'FRESH START'], start: 0, newOnly: true,
     apply: (c, i) => (c.history = i === 1 ? 'fresh' : 'real'),
     read: (c) => (c.history === 'fresh' ? 1 : 0),
+  },
+  {
+    section: 'DYNASTY', label: 'PROGRAM BUILD', help: 'WHO YOUR PROGRAM IS ON DAY ONE. IT MOVES WITH WHAT YOU DO',
+    options: BUILDS.map((b) => b.label), start: 0, newOnly: true,
+    apply: (c, i) => {
+      if (i) c.build = BUILDS[i].id;
+      else delete c.build;
+    },
+    read: (c) => Math.max(0, BUILDS.findIndex((b) => b.id === (c.build ?? 'default'))),
   },
 ];
 

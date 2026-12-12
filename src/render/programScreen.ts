@@ -8,6 +8,7 @@ import { coachTenure, headlines, ordinal, pastSeasons, teamNews, trophies, type 
 import { records, recordText, standings } from '../season/standings';
 import { seasonStats, type SeasonLine } from '../season/stats';
 import { seasonTag } from '../season/programStory';
+import { AXES, AXIS_INFO, CULTURE, cultureOf, identityWords } from '../season/culture';
 import type { SeasonState } from '../season/types';
 import { squadFor, staffFor } from '../season/world';
 import { alumniHint, drawAlumni, type AlumniView } from './alumniScreen';
@@ -152,6 +153,7 @@ function pulseOf(s: SeasonState, id: string): Pulse {
 function drawOverview(g: CanvasRenderingContext2D, s: SeasonState, v: ProgramView): void {
   drawPulse(g, s, v.team);
   drawTrophies(g, trophies(s, v.team));
+  drawIdentity(g, s, v.team);
   drawLastFive(g, s, v.team);
   drawHeadlines(g, s, v.team);
 }
@@ -216,8 +218,37 @@ function drawTrophies(g: CanvasRenderingContext2D, t: Trophies): void {
   });
 }
 
-const FIVE_Y = TOP + 92;
-const FIVE_H = 92;
+const ID_Y = TOP + 92;
+const ID_H = 66;
+
+/** The program's culture (season/culture.ts): the words it's known by, and where it sits on each axis. */
+function drawIdentity(g: CanvasRenderingContext2D, s: SeasonState, id: string): void {
+  const c = cultureOf(s, id);
+  // The words, strongest first, as many as fit beside the title.
+  const words = identityWords(c);
+  while (words.length > 1 && words.join(' ').length * 8 > R_W - 96) words.pop();
+  card(g, R_X, ID_Y, R_W, ID_H, 'IDENTITY', words.join(' '));
+  const x = R_X + 8;
+  const right = R_X + R_W - 8;
+  const bx = x + 92;
+  const bw = right - 68 - bx;
+  AXES.forEach((k, i) => {
+    const y = ID_Y + 20 + i * 11;
+    const info = AXIS_INFO[k];
+    const v = c[k];
+    text(g, info.neg, x, y, { color: v <= -CULTURE.word ? '#ffffff' : DIM, shadow: false });
+    text(g, info.pos, right, y, { align: 'right', color: v >= CULTURE.word ? '#ffffff' : DIM, shadow: false });
+    g.fillStyle = RULE;
+    g.fillRect(bx, y + 3, bw, 2);
+    g.fillRect(bx + bw / 2, y, 1, 8);
+    const at = Math.round(bx + ((v + 1) / 2) * bw);
+    g.fillStyle = Math.abs(v) >= CULTURE.word ? GOLD : SOFT;
+    g.fillRect(at - 1, y, 3, 8);
+  });
+}
+
+const FIVE_Y = ID_Y + ID_H + 6;
+const FIVE_H = 76;
 
 function drawLastFive(g: CanvasRenderingContext2D, s: SeasonState, id: string): void {
   const rows = pastSeasons(s, id).slice(-5);
@@ -228,7 +259,7 @@ function drawLastFive(g: CanvasRenderingContext2D, s: SeasonState, id: string): 
   }
   const col = R_W / 5;
   const base = FIVE_Y + FIVE_H - 14;
-  const maxH = 44;
+  const maxH = 30;
   rows.forEach((r, i) => {
     const cx = R_X + col * i + col / 2;
     const h = Math.max(2, Math.round((r.w / 15) * maxH));

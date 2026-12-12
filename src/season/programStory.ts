@@ -1,3 +1,4 @@
+import { seasonCulture } from './culture';
 import { athleteName, buildDepth, buildSquad, starters, TEAM_WEIGHTS, teamRatingsRaw, type Squad } from '../data/depth';
 import type { Athlete } from '../data/athletes';
 import { TEAMS, teamById } from '../data/teams';
@@ -139,6 +140,9 @@ export function closeWhy(state: SeasonState, id: string): YearWhy {
     mo: r2(mo),
   };
   if (inj) out.inj = inj;
+  const cu = seasonCulture(state, id);
+  if (cu.ys !== undefined) out.ys = cu.ys;
+  if (cu.bn !== undefined) out.bn = cu.bn;
   const ge = user ? 0 : r1(coachEdge(state, id));
   if (ge) out.ge = ge;
   if (!games) delete out.mo;
