@@ -15,6 +15,7 @@ import type { SeasonGame, SeasonState, Storyline } from '../season/types';
 import { headlineMoment, lastWeekMoments } from '../season/moments';
 import { pendingDecisions } from '../season/storylines';
 import { pendingAsks } from '../season/redshirts';
+import { pendingMeetings } from '../season/meetings';
 import { squadFor } from '../season/world';
 import { drawHint } from './hud';
 import { drawPips } from './momentArt';
@@ -514,6 +515,17 @@ function drawWeekStory(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonVie
     g.fillRect(b.x, b.y, 2, b.h);
     text(g, 'REDSHIRTS (ENTER)', b.x + 8, b.y + 4, { color: GOLD, shadow: false });
     text(g, `${n} ASK${n === 1 ? 'S' : ''} TO SIT OUT THE YEAR`, b.x + 8, b.y + 17, { color: '#ffffff', shadow: false });
+    y = b.y + b.h + 6;
+  } else if (pendingMeetings(s).length) {
+    // Players at the door left for later (season/meetings.ts): next week they're the staff's.
+    const b = DECIDE_BTN;
+    const n = pendingMeetings(s).length;
+    g.fillStyle = inBox(b, v.mx, v.my) ? '#3a3010' : '#2a240c';
+    g.fillRect(b.x, b.y, b.w, b.h);
+    g.fillStyle = GOLD;
+    g.fillRect(b.x, b.y, 2, b.h);
+    text(g, 'YOUR DOOR (ENTER)', b.x + 8, b.y + 4, { color: GOLD, shadow: false });
+    text(g, n === 1 ? '1 PLAYER WANTS A WORD' : `${n} PLAYERS WANT A WORD`, b.x + 8, b.y + 17, { color: '#ffffff', shadow: false });
     y = b.y + b.h + 6;
   }
   const m = headlineMoment(s);

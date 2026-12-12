@@ -28,6 +28,7 @@ import { GAME_SIM, settleTie, simGame, winOdds } from './simGame';
 import { emphasisMods, groupOf, type TeamMods } from './emphasis';
 import { openRecruiting, recruitWeek } from './recruiting';
 import { redshirtWeek } from './redshirts';
+import { meetingWeek } from './meetings';
 import { seasonOpener } from './offseasonMoments';
 import { STANDARD } from '../data/emphasis';
 import { autoGamePlan, type GamePlan } from './staff';
@@ -52,6 +53,7 @@ export function newSeason(config: SeasonConfig, seed: number, year: number = CAL
     coach: prev?.coach ?? (config.coachCareer ? newCoach(config.userTeamId) : undefined),
     history: prev?.history ?? [],
     careers: prev?.careers ?? {},
+    ...(prev?.word ? { word: prev.word } : {}),
     ...(prev?.office ? { office: prev.office } : {}),
     ...(prev?.alumni ? { alumni: prev.alumni } : {}),
     ...(prev?.hof ? { hof: prev.hof } : {}),
@@ -328,6 +330,11 @@ const redshirt: WeekStep = (state, ctx) => {
   redshirtWeek(state, ctx.week);
 };
 
+/** Player meetings (season/meetings.ts): the user's players at his door, answered after the Week Wrap. */
+const meetings: WeekStep = (state, ctx) => {
+  meetingWeek(state, ctx.week);
+};
+
 /** Recruiting (season/recruiting.ts): contacts, this week's official visitors, offers, commits and flips; the early signing period at week 15. */
 const recruit: WeekStep = (state, ctx) => {
   recruitWeek(state, ctx.week);
@@ -447,6 +454,7 @@ export const WEEK_STEPS: { name: string; run: WeekStep }[] = [
   { name: 'progress', run: progress },
   { name: 'results', run: results },
   { name: 'redshirt', run: redshirt },
+  { name: 'meetings', run: meetings },
   { name: 'story', run: story },
   { name: 'rankings', run: rankings },
   { name: 'recruit', run: recruit },

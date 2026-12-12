@@ -6,6 +6,7 @@ import { nextSeason } from './season';
 import { carouselRound, openCarousel } from './carousel';
 import { openDepartures, runDepartures } from './departures';
 import { joinRosters, openSigning, recruitsReact, runSigningDay } from './recruiting';
+import { credOf, judgeMeetingPromises, wordLabel } from './meetings';
 import { autoPortal, closePortal, coachesWork, decide, judgePromises, LAST_ROUND, leavingList, listCuts, newPortal, overCap, refillFreshmen, rollEntries } from './portal';
 import type { NewsItem, OffseasonStage, SeasonState } from './types';
 import { stageMoments, userCards } from './offseasonMoments';
@@ -31,7 +32,17 @@ export function startOffseason(state: SeasonState): void {
   // Last offseason's news, copied into this season's opening, is stale now: this offseason makes its own.
   const years = newsYears(state);
   state.news = state.news.filter((_, i) => years[i] === state.year);
+  // The user's meeting promises first (season/meetings.ts): KEPT, BENT or BROKEN, and his word.
+  const word = judgeMeetingPromises(state);
   state.offseason = { stage: OFFSEASON_STAGES[0], round: 1, promises: judgePromises(state) };
+  if (word.list.length) {
+    state.offseason.word = { kept: word.kept, bent: word.bent, broken: word.broken };
+    const user = state.config.userTeamId;
+    state.news.push({
+      week: 0, kind: 'coach', teams: [user],
+      text: `YOUR WORD: ${word.kept} KEPT, ${word.bent} BENT, ${word.broken} BROKEN. AROUND THE ROOM: ${wordLabel(credOf(state))}`,
+    });
+  }
   openCarousel(state);
 }
 

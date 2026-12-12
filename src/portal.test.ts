@@ -217,7 +217,7 @@ describe('the user side', () => {
     const [go, stay] = Object.keys(s.portal!.leaving);
     actOnLeaving(s, go, 'encourage');
     actOnLeaving(s, stay, 'promise', 'start');
-    expect(s.teamState[user].progress![stay].pr).toEqual({ kind: 'start', year: s.year + 1, to: user });
+    expect(s.teamState[user].progress![stay].pr).toEqual({ kind: 'start', year: s.year + 1, to: user, m: 1 });
     advanceOffseason(s);
     expect(s.portal!.entrants.some((e) => e.id === go)).toBe(true);
   });

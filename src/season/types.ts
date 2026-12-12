@@ -24,6 +24,8 @@ export interface Delegation {
   departures?: boolean;
   /** HS recruiting: boards, offers, visits and signing day (season/recruiting.ts `autoRecruit`). Missing means the user recruits. */
   recruiting?: boolean;
+  /** Player meetings: the open door in season (season/meetings.ts). Missing means players come to the user. */
+  meetings?: boolean;
 }
 
 export interface SeasonConfig {
@@ -260,7 +262,11 @@ export interface Progress {
   pot?: number;
   /** A coach decision under his morale (season/morale.ts): signed, and what it was. It fades. */
   me?: number;
-  mk?: 'bench' | 'job' | 'rsDenied';
+  mk?: 'bench' | 'job' | 'rsDenied' | 'promised' | 'brushed' | 'released';
+  /** The season the coach set his expectations straight (season/meetings.ts): he expects less of a role. */
+  hx?: number;
+  /** The week he last came to the coach's door (`year * 100 + week`). */
+  mq?: number;
   /** He transferred in: from where, and the offseason of which year (season/portal.ts). */
   tr?: { from: string; year: number };
   /** A coach's promise (season/portal.ts): a starting job or more snaps in season `year`, judged after it. */
@@ -282,11 +288,48 @@ export interface Progress {
   rq?: number;
 }
 
+/**
+ * A promise to a player (season/meetings.ts), judged at the end of season `year`: a start or snaps, his
+ * position group's emphasis on his game (`develop`), the SID's award campaign (`spotlight`), or the
+ * offense's lean (`throw`, `run`: the team's pass share against `base`).
+ */
+export type PromiseKind = 'start' | 'snaps' | 'develop' | 'spotlight' | 'throw' | 'run';
+
 export interface CoachPromise {
-  kind: 'start' | 'snaps';
+  kind: PromiseKind;
   year: number;
   /** The team that made it. */
   to: string;
+  /** Made in a meeting (counts against the open-promise cap). */
+  m?: 1;
+  /** Made in season, the week it was made, and where things stood: his starts and games, the team's games, his group's emphasis games. */
+  wk?: number;
+  gs0?: number;
+  pg0?: number;
+  tg0?: number;
+  eg0?: number;
+  /** `throw`/`run`: the team's pass share (of yards) when it was made. */
+  base?: number;
+}
+
+/** The user's word as a coach (season/meetings.ts): credibility 0..1 and the record behind it. Follows him across jobs. */
+export interface CoachWord {
+  cred: number;
+  kept: number;
+  bent: number;
+  broken: number;
+  /** Honest talks and released promises. */
+  honest: number;
+  /** Credibility gained from honest talks this season (capped). */
+  hy?: number;
+  hg?: number;
+}
+
+/** A player at the user's door this week (season/meetings.ts): what he wants, or a check-in on a promise that's slipping. */
+export interface MeetingAsk {
+  id: string;
+  kind: PromiseKind;
+  check?: 1;
 }
 
 /** What changed on a team's roster this season. */
@@ -307,6 +350,8 @@ export interface TeamState {
   gp?: number;
   /** Healthy starters who lost the job this season (season/morale.ts), for the culture's room (season/culture.ts). */
   bn?: number;
+  /** The user's players at his door this week (season/meetings.ts). */
+  mtg?: MeetingAsk[];
   /** Morale by athlete id, -1 miserable .. +1 fired up (season/morale.ts). Missing is his baseline. */
   mo?: Record<string, number>;
   /** The user's weekly emphases by position group (season/emphasis.ts); cleared after each week, so missing is `standard`. */
@@ -736,6 +781,8 @@ export interface DeclareEntry {
   met?: boolean;
   /** The meeting kept him. */
   ok?: boolean;
+  /** A promise for next season (season/meetings.ts). */
+  kind?: PromiseKind;
 }
 
 /** The departures stage (season/departures.ts): the declare watch, then who left. */
@@ -811,6 +858,8 @@ export interface OffseasonState {
   round: number;
   /** Last season's promises, judged when the offseason opened. */
   promises?: { kept: number; broken: number };
+  /** The user's meeting promises, judged then (season/meetings.ts). */
+  word?: { kept: number; bent: number; broken: number };
 }
 
 /** A player in the portal: where from, and his overall and position when he entered. */
@@ -847,7 +896,7 @@ export interface PortalState {
   /** Player to the school he signed with. */
   commits: Record<string, string>;
   /** Promises made with offers, keyed `school:player`. One becomes `Progress.pr` if he signs there. */
-  promises: Record<string, CoachPromise['kind']>;
+  promises: Record<string, 'start' | 'snaps'>;
   /** Logit shifts on entering from meetings and promises (every team), and players encouraged to go. */
   adj: Record<string, number>;
   forced: string[];
@@ -877,6 +926,8 @@ export interface SeasonState {
   polls: Poll[];
   news: NewsItem[];
   teamState: Record<string, TeamState>;
+  /** The user's word as a coach (season/meetings.ts); carried across seasons and jobs. */
+  word?: CoachWord;
   bracket?: Bracket;
   awards: Award[];
   coach?: CoachState;

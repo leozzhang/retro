@@ -1,3 +1,4 @@
+import { makePromise, offseasonHonest, promiseBlock, retentionAsk, retentionHold } from './meetings';
 import type { Athlete } from '../data/athletes';
 import { athleteName, generatedAthlete } from '../data/depth';
 import { overall } from '../data/positions';
@@ -8,7 +9,7 @@ import { classIn, outOfEligibility } from './classes';
 import { DRAFT_PICKS, draftNoise, draftOrder, draftSchedule, draftValue } from './draft';
 import { temperament } from './morale';
 import { dropPlayer } from './portal';
-import type { DeclareEntry, Departure, DeparturesState, DraftPick, NewsItem, SeasonState } from './types';
+import type { DeclareEntry, Departure, DeparturesState, DraftPick, NewsItem, PromiseKind, SeasonState } from './types';
 import { seasonRng, squadFor } from './world';
 
 /**
@@ -167,6 +168,23 @@ export function meetOnWatch(state: SeasonState, id: string): boolean {
   d.meets++;
   e.met = true;
   e.ok = meet(state, id, e.proj);
+  offseasonHonest(state);
+  return true;
+}
+
+/**
+ * The user promises a player on the watch something for next season (season/meetings.ts), in place of a
+ * meeting or after one: it holds him by what it's worth to him and how much the coach's word is believed.
+ */
+export function promiseOnWatch(state: SeasonState, id: string, kind: PromiseKind): boolean {
+  const d = state.departures;
+  const e: DeclareEntry | undefined = d?.watch[id];
+  if (!d || !e || e.kind || state.offseason?.round) return false;
+  const want = retentionAsk(state, id, 'draft');
+  if (!want || promiseBlock(state, id, kind)) return false;
+  d.adj[id] = (d.adj[id] ?? 0) - retentionHold(state, 'draft', kind, want.ask);
+  makePromise(state, id, kind);
+  e.kind = kind;
   return true;
 }
 

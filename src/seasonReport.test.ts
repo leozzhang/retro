@@ -38,6 +38,7 @@ import { START_SLOTS } from './season/confidence';
 import { actOnLeaving, buildBoard, entryOdds, leavingList, MIN_COUNT, PORTAL } from './season/portal';
 import { advanceOffseason, startOffseason, startToPortal } from './season/offseason';
 import { baseRoster } from './season/world';
+import { answerMeeting, credOf, judgeMeetingPromises, pendingMeetings, promiseBlock } from './season/meetings';
 import { overall } from './data/positions';
 import { prospect } from './data/recruits';
 import { freshmanLevel } from './data/rosterGen';
@@ -352,6 +353,47 @@ function farming(level: InjuryLevel): string[] {
     return `sparks: ${sparks}; benchings ${log.filter((e) => e.kind === 'bench').length}; QB1 built-up ${(p?.c ?? 0).toFixed(2)}, on the field ${confOf(p).toFixed(2)}`;
   };
   return ['', 'FARMING CHECK (Georgia QBs, regular season)', `  swap QB1/QB2 every week: ${run(true)}`, `  QB1 hurt weeks 4-6:      ${run(false)}`];
+}
+
+/**
+ * Player meetings (docs/MEETINGS.md): one Georgia season under three coaches at the door, the same seed:
+ * one who promises every ask he can, one who's straight with everyone, and one who sends them away. Asks
+ * a season by kind, check-ins, how the promises came out, the word after, the room's mood at the end and
+ * the record (meetings must not buy wins: morale moves practice XP only).
+ */
+function meetings(): string[] {
+  const out = ['', 'MEETINGS (Georgia, one season a policy, same seed)'];
+  for (const policy of ['promise', 'straight', 'later'] as const) {
+    const s = newSeason(defaultConfig('georgia'), 101);
+    const kinds: Record<string, number> = {};
+    let asks = 0;
+    let checks = 0;
+    while (!seasonOver(s)) {
+      advanceWeek(s);
+      for (const ask of [...pendingMeetings(s)]) {
+        if (ask.check) {
+          checks++;
+          answerMeeting(s, ask, 'keep');
+          continue;
+        }
+        asks++;
+        kinds[ask.kind] = (kinds[ask.kind] ?? 0) + 1;
+        const ans = policy === 'promise' && promiseBlock(s, ask.id, ask.kind) ? 'straight' : policy;
+        answerMeeting(s, ask, ans);
+      }
+    }
+    const ts = s.teamState.georgia!;
+    const sq = squadFor(s, 'georgia');
+    const mood = sq.athletes.reduce((t, a) => t + moraleOf(ts, a), 0) / sq.athletes.length;
+    const rec = s.games.filter((g) => g.result && (g.home === 'georgia' || g.away === 'georgia'));
+    const w = rec.filter((g) => (g.home === 'georgia' ? g.result!.home > g.result!.away : g.result!.away > g.result!.home)).length;
+    const j = judgeMeetingPromises(s);
+    out.push(
+      `  ${policy.padEnd(8)} asks ${asks} (${Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}), check-ins ${checks}; ` +
+        `kept ${j.kept} bent ${j.bent} broken ${j.broken}; word ${credOf(s).toFixed(3)}; room mood ${mood.toFixed(3)}; ${w}-${rec.length - w}`,
+    );
+  }
+  return out;
 }
 
 interface MoraleSample {
@@ -1670,7 +1712,7 @@ it.runIf(process.env.npm_lifecycle_event === 'season')('season report', () => {
   }
   const rows = [
     ...aggregate(seasons), ...pollReport(seasons), `time per season ${(simMs / n / 1000).toFixed(2)} s simulating (${((Date.now() - t0) / n / 1000).toFixed(2)} s with the report's sampling)`,
-    ...progression(seasons), ...injuries(seasons, level, banged), ...confidence(seasons, conf), ...farming(level), ...morale(mor),
+    ...progression(seasons), ...injuries(seasons, level, banged), ...confidence(seasons, conf), ...farming(level), ...meetings(), ...morale(mor),
     ...portalReport(n), ...coaches(), ...partialSim(), ...userGames(), ...gamePages(seasons), ...timeoutsReport(seasons), ...storyReport(seasons), ...awardsReport(seasons), ...detail(seasons[0]),
   ];
   writeFileSync(process.env.SEASON_OUT ?? 'season.txt', rows.join('\n'));

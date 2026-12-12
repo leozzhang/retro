@@ -2,6 +2,32 @@
 
 _Last updated: 2026-12-11_
 
+## Player meetings and the coach's word (2026-12-11)
+- **New: `season/meetings.ts`** (docs/MEETINGS.md). Players come to the coach and want something: a start, snaps, work on their game, an award campaign, or the offense throwing or running more.
+- **Never a quota:** every promise is judged once at season's end over the stretch, with latitude: KEPT, BENT or BROKEN. A team-first player forgives a bent one in a winning season.
+  - Open promises show ON TRACK, ANTSY or SLIPPING on the team card, at the door and on the leaving list.
+  - A slipping promise brings him back for a check-in, where the coach can take it back. That costs less than breaking it.
+  - At most 3 open; one award campaign; never both throw and run more.
+- **The door, in season:** a week step after redshirts. Mostly unhappy players come, at most 2 a week. The screen (`render/meetingScreen.ts`) opens after the Week Wrap and redshirts, or later from HOME.
+  - The answers are PROMISE IT, BE STRAIGHT (he expects less this season) and NOT NOW.
+  - The setting is DYNASTY → PLAYER MEETINGS; F on the door hands it to the staff.
+- **Retention:**
+  - **LEAVING tab:** MEET, PROMISE HIS ASK, OFFER the counter, LET GO, ENCOURAGE.
+  - **Declare watch:** MEET, PROMISE, OFFER.
+  - **The hold** is `hold × value to him × believe`. At a neutral word his ask matches the old PROMISE START.
+- **The word (`SeasonState.word`):** credibility that follows the coach. Kept +, broken −−, straight talk + (capped), taking a promise back −.
+  - It scales retention holds and adds to the user's COACH factor in recruiting and to portal appeal.
+  - CPU staffs hold none, so league numbers don't move.
+  - It's judged as the offseason opens, before the portal's old promises (which skip meeting ones), with a news line.
+- **Smaller pieces:**
+  - The SPOTLIGHT is the SID's campaign, ×1.12 on his award scores.
+  - The morale reasons are now HAS YOUR WORD, SENT AWAY and PROMISE TAKEN BACK.
+  - The `PortalPromise` type is kept for transfers' offer promises.
+- **Checks:**
+  - `src/meetings.test.ts`: 10 tests.
+  - The MEETINGS section in `npm run season`: one season each under promise-all, straight and send-away, same seed. Promise-all with no follow-through breaks 2 of 3 and drops the word to 0.35. Records are identical across policies, and asks run 3 to 7 a season.
+- **Next:** "your offense" (his plays as an incentive), calling a bluff on his market, promise collisions, captains, incidents, position changes.
+
 ## Program culture, step 2: effects, head coaches, the page (2026-12-11)
 - **Effects** (`CULTURE.fx` in `season/culture.ts`, docs/CULTURE.md "Effects"): every pole has an upside and a downside.
   - **The fit:** recruits' and transfers' leanings come from their wants, centered within star level or origin tier, so no talent level leans anywhere. The fit enters recruiting appeal (`cultureFit`) and portal appeal and stay (`portalFit`).

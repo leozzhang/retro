@@ -14,7 +14,8 @@ import {
 } from '../season/portal';
 import { SCOUT_TIERS } from '../season/scouting';
 import { commitsOf, releasable } from '../season/recruiting';
-import type { PortalEntrant, SeasonState } from '../season/types';
+import type { PortalEntrant, PortalReason, SeasonState } from '../season/types';
+import { credOf, MEETINGS, openPromises, PROMISE_LABEL, PROMISE_SHORT, retentionAsk, wordLabel } from '../season/meetings';
 import { prospect } from '../data/recruits';
 import { drawHint } from './hud';
 import { ovrColor, shortName } from './rosterScreen';
@@ -86,7 +87,11 @@ export function rowRect(i: number): { x: number; y: number; w: number; h: number
 
 /** The card's action buttons: BOARD (offer, promise, call, visit, focus) and LEAVING (meet, promise, let go, encourage). */
 export const BOARD_ACTIONS = ['OFFER', 'PROMISE', 'CALL', 'VISIT', 'FOCUS'] as const;
-export const LEAVING_ACTIONS = ['MEET', 'PROMISE START', 'PROMISE SNAPS', 'LET GO', 'ENCOURAGE'] as const;
+/** The leaving list's buttons: a talk, his ask, the counter (season/meetings.ts `retentionAsk`), let go, send. */
+export function leavingActions(s: SeasonState, id: string, reason: PortalReason): string[] {
+  const want = retentionAsk(s, id, reason);
+  return ['MEET', `PROMISE ${want ? PROMISE_SHORT[want.ask] : ''}`, `OFFER ${want ? PROMISE_SHORT[want.alt] : ''}`, 'LET GO', 'ENCOURAGE'];
+}
 
 export function actionRect(i: number): { x: number; y: number; w: number; h: number } {
   return { x: VIEW_W - 136, y: CARD_Y + 2 + i * 15, w: 130, h: 13 };
@@ -468,7 +473,7 @@ function drawLeaving(g: CanvasRenderingContext2D, s: SeasonState, board: Board, 
     text(g, REASON_LABEL[e.reason], cols.reason, y, { color: SOFT, shadow: false });
     const lean = leaning(e);
     text(g, lean, cols.lean, y, { color: lean === 'TORN' ? ORANGE : RED, shadow: false });
-    const act = round ? (ent ? 'ENTERED' : 'STAYED') : e.act === 'meet' ? (e.ok ? 'MET: OK' : 'MET: NO') : e.act === 'promise' ? (e.kind === 'start' ? 'PROMISED START' : 'PROMISED SNAPS') : e.act === 'go' ? 'LET GO' : e.act === 'encourage' ? 'SENT' : '';
+    const act = round ? (ent ? 'ENTERED' : 'STAYED') : e.act === 'meet' ? (e.ok ? 'MET: OK' : 'MET: NO') : e.act === 'promise' ? `PR: ${PROMISE_SHORT[e.kind ?? 'start']}` : e.act === 'go' ? 'LET GO' : e.act === 'encourage' ? 'SENT' : '';
     text(g, act, cols.act, y, { color: round ? (ent ? RED : GREEN) : e.ok === false ? RED : GREEN, shadow: false });
   });
   const id = ids[v.sel];
@@ -479,14 +484,18 @@ function drawLeaving(g: CanvasRenderingContext2D, s: SeasonState, board: Board, 
     g.fillRect(4, CARD_Y, VIEW_W - 8, 340 - CARD_Y);
     text(g, `${athleteName(a).toUpperCase()}  ${a.pos}  ${classLabel(a)}`, 10, CARD_Y + 4);
     text(g, `${REASON_LABEL[e.reason]}  ${leaning(e)}`, 10, CARD_Y + 16, { color: SOFT });
+    const want = retentionAsk(s, id, e.reason);
+    if (want) text(g, `HE WANTS: ${PROMISE_LABEL[want.ask]}`, 10, CARD_Y + 28, { color: GOLD });
+    const open = openPromises(s).length;
+    text(g, `YOUR WORD: ${wordLabel(credOf(s))}  ${open}/${MEETINGS.cap} PROMISES OPEN`, 10, CARD_Y + 40, { color: SOFT });
     [
-      'MEET: A TALK MAY KEEP HIM.',
-      'PROMISE: A START OR SNAPS NEXT SEASON. A BROKEN',
-      'PROMISE HURTS HIM AND SENDS HIM TO NEXT PORTAL.',
+      'MEET: A STRAIGHT TALK MAY KEEP HIM.',
+      'PROMISE HIS ASK, OR OFFER SOMETHING ELSE (WORTH LESS',
+      'TO HIM). JUDGED OVER NEXT SEASON: KEPT, BENT, BROKEN.',
       'ENCOURAGE: HE ENTERS, WITH NO HARD FEELINGS.',
-    ].forEach((t, i) => text(g, t, 10, CARD_Y + 32 + i * 10, { color: DIM }));
+    ].forEach((t, i) => text(g, t, 10, CARD_Y + 56 + i * 10, { color: DIM }));
     if (!round && !s.config.delegate.portal && (!e.act || e.act === 'go')) {
-      LEAVING_ACTIONS.forEach((l, i) => drawButton(g, actionRect(i), `${i + 1} ${l}`, v));
+      leavingActions(s, id, e.reason).forEach((l, i) => drawButton(g, actionRect(i), `${i + 1} ${l}`, v));
     }
   }
   drawHint(g, v.note || (round ? 'A/D: TAB  W/S: PLAYER  SPACE: ADVANCE  ESC: HUB' : `W/S: PLAYER  1 MEET (${PORTAL.meet.n - p.meets} LEFT)  2/3 PROMISE  4 LET GO  5 SEND  SPACE: OPEN`));

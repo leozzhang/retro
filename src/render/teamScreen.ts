@@ -7,6 +7,8 @@ import { RATING_INFO, RATING_KEYS, type RatingKey } from '../data/ratings';
 import { VIEW_W } from '../engine/constants';
 import { CONFIDENCE, confOf } from '../season/confidence';
 import { outText } from '../season/injuries';
+import { promiseStatus } from '../season/meetings';
+import { STATUS_COLOR } from './meetingScreen';
 import { moodLabel, moraleContext, moraleOf, moraleReason, temperamentLabel, type MoraleContext } from '../season/morale';
 import { groupOf } from '../season/emphasis';
 import { seasonGain } from '../season/career';
@@ -334,7 +336,7 @@ export function chevron(g: CanvasRenderingContext2D, x: number, y: number, up: b
  * The confidence row: a bar from -1 to +1 centered on 0, his label, and tags for a next-man-up spark
  * (on the field until it fades or locks in) and a breakout.
  */
-function drawConf(g: CanvasRenderingContext2D, a: Athlete, p: Progress | undefined, x: number, y: number): void {
+function drawConf(g: CanvasRenderingContext2D, a: Athlete, p: Progress | undefined, x: number, y: number, promise?: { t: string; c: string }): void {
   const c = a.conf ?? 0;
   const color = c >= 0.2 ? GREEN : c <= -0.2 ? RED : '#cfd6df';
   text(g, 'CONF', x, y, { color: DIM, shadow: false });
@@ -356,7 +358,9 @@ function drawConf(g: CanvasRenderingContext2D, a: Athlete, p: Progress | undefin
     text(g, 'SPARK', tx, y, { color: GOLD, shadow: false });
     tx += 48;
   }
-  if (p?.bo) text(g, `BREAKOUT ${p.bo}`, tx, y, { color: GOLD, shadow: false });
+  // An open promise takes the breakout's place (the registry keeps the breakout); after a spark, the word alone.
+  if (promise) text(g, spark ? promise.t : `PROMISE: ${promise.t}`, CARD_R - 10, y, { align: 'right', color: promise.c, shadow: false });
+  else if (p?.bo) text(g, `BREAKOUT ${p.bo}`, tx, y, { color: GOLD, shadow: false });
 }
 
 /** A dim flat line where an arrow would be: no change. */
@@ -431,7 +435,13 @@ function drawCard(
   // Kept short of the XP bar; a banged-up starter's slot is on his tab.
   const status = a.sitting ? 'REDSHIRTING: OUT FOR THE YEAR' : !healthy(a) ? `${outText(a.injury!)}: ${a.injury!.type}` : sore ? `BANGED UP: ${h}% HEALTH` : `HEALTHY${start}`;
   text(g, status.slice(0, 30), x, CARD_TOP + 66, { color: a.sitting ? SOFT : !healthy(a) ? RED : sore ? ORANGE : GREEN });
-  drawConf(g, a, p, x, CONF_Y);
+  // An open promise from a meeting (season/meetings.ts) and how it's going, on the confidence row.
+  let promise: { t: string; c: string } | undefined;
+  if (p?.pr?.m && p.pr.year >= s.year) {
+    const st = promiseStatus(s, a.id);
+    promise = { t: p.pr.year > s.year ? 'NEXT YEAR' : st ?? 'TOO EARLY', c: st ? STATUS_COLOR[st] : SOFT };
+  }
+  drawConf(g, a, p, x, CONF_Y, promise);
   const overConf = v.mx >= CARD_X && v.mx < CARD_R && v.my >= CONF_Y - 1 && v.my < CONF_Y + 10;
   drawMorale(g, mc, a, x, MORALE_Y);
   const overMorale = v.mx >= CARD_X && v.mx < CARD_R && v.my >= MORALE_Y - 1 && v.my < MORALE_Y + 10;

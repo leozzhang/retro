@@ -1,3 +1,4 @@
+import { credPortal, makePromise, offseasonHonest, promiseBlock, retentionAsk, retentionHold } from './meetings';
 import { CULTURE, fitScore, simCulture, transferLean, type Culture } from './culture';
 import { standingOf as programStanding } from './standing';
 import type { Athlete } from '../data/athletes';
@@ -17,7 +18,7 @@ import { groupOf } from './emphasis';
 import { moraleOf, temperament } from './morale';
 import { latestPoll, rankIn } from './polls';
 import { heldSpots, portalHold, releaseCommit } from './recruiting';
-import type { CoachPromise, LeavingEntry, NewsItem, PortalEntrant, PortalReason, PortalState, Progress, SeasonState, TeamState } from './types';
+import type { LeavingEntry, NewsItem, PortalEntrant, PortalReason, PortalState, Progress, PromiseKind, SeasonState, TeamState } from './types';
 import { baseRoster, headCoachFor, seasonRng, squadFor, staffFor } from './world';
 
 /**
@@ -123,6 +124,8 @@ export const MIN_COUNT: Record<Position, number> = {
   QB: 2, HB: 2, FB: 1, WR: 4, TE: 2, OT: 3, OG: 3, C: 2, DE: 3, DT: 3, OLB: 2, MLB: 2, CB: 4, FS: 1, SS: 1, K: 1, P: 1,
 };
 
+/** The promises that go with a portal offer or the old leaving list: a start or snaps. */
+export type PortalPromise = 'start' | 'snaps';
 export type Motive = 'PT' | 'WIN' | 'DEV' | 'HOME';
 export const MOTIVES: Motive[] = ['PT', 'WIN', 'DEV', 'HOME'];
 export const MOTIVE_LABEL: Record<Motive, string> = { PT: 'PLAYING TIME', WIN: 'A CONTENDER', DEV: 'DEVELOPMENT', HOME: 'CLOSE TO HOME' };
@@ -310,7 +313,7 @@ export function buildBoard(state: SeasonState): Board {
     const security = t.id === user && state.config.coachCareer && state.coach ? (state.coach.security - 50) / 50 : 0;
     schools.set(t.id, {
       id: t.id, home: TEAM_STATE[t.id] ?? 'TX', win: winFactor(state, t.id, wp.get(t.id) ?? 0.5), dev, nfl,
-      room: PORTAL.roomW * (mood / Math.max(1, sq.athletes.length)), extra: PORTAL.securityW * security,
+      room: PORTAL.roomW * (mood / Math.max(1, sq.athletes.length)), extra: PORTAL.securityW * security + credPortal(state, t.id),
       chart, count, size, left: left.get(t.id) ?? 0, gone: state.departures?.left?.[t.id] ?? 0, signed: signed.get(t.id) ?? 0,
       held: heldSpots(state, t.id), hold: portalHold(state, t.id), cu: simCulture(state, t.id),
     });
@@ -325,7 +328,7 @@ export function buildBoard(state: SeasonState): Board {
  * against the bar, the overall of the last starter he'd have to beat (`self`: he's on this chart, so
  * skip him). A promise of snaps or a starting shot sets a floor.
  */
-export function ptFactor(s: School, pos: Position, ovr: number, self?: number, promise?: CoachPromise['kind']): number {
+export function ptFactor(s: School, pos: Position, ovr: number, self?: number, promise?: PortalPromise): number {
   const chart = s.chart.get(pos) ?? [];
   const n = STARTERS[pos];
   let bar: number | undefined;
@@ -355,7 +358,7 @@ function homeFactor(a: Athlete, s: School): number {
  * `ref`: his current program's WIN, so a step down from it costs extra (`lossAversion`), and a step up
  * pays extra (`stage`) if he'd make the school's two-deep.
  */
-export function factors(s: School, a: Athlete, ovr: number, self?: number, promise?: CoachPromise['kind'], ref?: number): Record<Motive, number> {
+export function factors(s: School, a: Athlete, ovr: number, self?: number, promise?: PortalPromise, ref?: number): Record<Motive, number> {
   const up = ref !== undefined && s.win > ref && ovr >= depthBar(s.chart.get(a.pos), STARTERS[a.pos] * 2) ? PORTAL.stage * (s.win - ref) : 0;
   const win = ref === undefined ? s.win : s.win - PORTAL.lossAversion * Math.max(0, ref - s.win) + up;
   return { PT: ptFactor(s, a.pos, ovr, self, promise), WIN: win, DEV: s.dev[groupOf(a.pos)], HOME: homeFactor(a, s) };
@@ -363,7 +366,7 @@ export function factors(s: School, a: Athlete, ovr: number, self?: number, promi
 
 /** A school's appeal to him: his motives times its factors, plus the room's mood and the coach's security. */
 export function appeal(
-  s: School, a: Athlete, ovr: number, opts: { self?: number; promise?: CoachPromise['kind']; familiar?: boolean; ref?: number } = {},
+  s: School, a: Athlete, ovr: number, opts: { self?: number; promise?: PortalPromise; familiar?: boolean; ref?: number } = {},
 ): number {
   const m = motives(a);
   const f = factors(s, a, ovr, opts.self, opts.promise, opts.ref);
@@ -509,7 +512,7 @@ function meet(state: SeasonState, id: string): boolean {
 }
 
 /** A promise on his progress: judged after next season (`judgePromises`). */
-function promiseOn(state: SeasonState, team: string, id: string, kind: CoachPromise['kind']): void {
+function promiseOn(state: SeasonState, team: string, id: string, kind: PortalPromise): void {
   const ts = (state.teamState[team] ??= {});
   const p = ((ts.progress ??= {})[id] ??= { xp: 0, lvl: 0, d: {} });
   p.pr = { kind, year: state.year + 1, to: team };
@@ -522,19 +525,22 @@ export type LeavingAction = 'meet' | 'promise' | 'go' | 'encourage';
  * staying; PROMISE a start or snaps holds him harder, but is judged next season; ENCOURAGE sends him.
  * Returns false when the action isn't allowed.
  */
-export function actOnLeaving(state: SeasonState, id: string, act: LeavingAction, kind: CoachPromise['kind'] = 'start'): boolean {
+export function actOnLeaving(state: SeasonState, id: string, act: LeavingAction, kind: PromiseKind = 'start'): boolean {
   const portal = state.portal;
   const e = portal?.leaving[id];
   if (!portal || !e || state.offseason?.round !== 0) return false;
   if (e.act && e.act !== 'go') return false;
-  const team = state.config.userTeamId;
   if (act === 'meet') {
     if (portal.meets >= PORTAL.meet.n) return false;
     portal.meets++;
     e.ok = meet(state, id);
+    offseasonHonest(state);
   } else if (act === 'promise') {
-    portal.adj[id] = (portal.adj[id] ?? 0) - PORTAL.promise[kind];
-    promiseOn(state, team, id, kind);
+    // A meeting promise (season/meetings.ts): judged next season, worth what it means to him.
+    const want = retentionAsk(state, id, e.reason);
+    if (!want || promiseBlock(state, id, kind)) return false;
+    portal.adj[id] = (portal.adj[id] ?? 0) - retentionHold(state, e.reason, kind, want.ask);
+    makePromise(state, id, kind);
     e.kind = kind;
   } else if (act === 'encourage') {
     portal.forced.push(id);
@@ -707,7 +713,7 @@ const addInterest = (portal: PortalState, id: string, team: string, x: number) =
 const spentBy = (portal: PortalState, team: string) => (portal.spent[team] ??= { calls: [], visits: [] });
 
 /** Offer a spot, optionally with a promise. Capped by open spots plus the margin, and by position minimums. */
-export function offer(state: SeasonState, team: string, id: string, promise?: CoachPromise['kind']): boolean {
+export function offer(state: SeasonState, team: string, id: string, promise?: PortalPromise): boolean {
   const portal = state.portal;
   const round = state.offseason?.round ?? 0;
   const e = portal && entrant(portal, id);
@@ -1128,7 +1134,8 @@ export function judgePromises(state: SeasonState): { kept: number; broken: numbe
   let broken = 0;
   for (const [team, ts] of Object.entries(state.teamState)) {
     for (const [id, p] of Object.entries(ts.progress ?? {})) {
-      if (!p.pr || p.pr.year !== state.year) continue;
+      // Meeting promises are the user's, judged first (season/meetings.ts `judgeMeetingPromises`).
+      if (!p.pr || p.pr.m || p.pr.year !== state.year) continue;
       const pr = p.pr;
       delete p.pr;
       if (pr.to !== team) continue;

@@ -44,6 +44,8 @@ export const MORALE = {
   classExpect: { FR: 0.15, SO: 0.4, JR: 0.7, SR: 0.9 } as Record<ClassYear, number>,
   starsExpect: [0, 0, 0, 0.2, 0.45, 0.7],
   walkOn: 0.5,
+  /** A straight talk at the coach's door this season (season/meetings.ts): what he still expects. */
+  straight: 0.85,
   slack: 0.25,
   close: 2,
   closeExpect: 0.8,
@@ -193,6 +195,8 @@ export interface MoraleContext {
   room: { w: number; m: number };
   /** The program's culture as the sim reads it (season/culture.ts); zero with its effects off. */
   cu: Culture;
+  /** The season, for a straight talk this year (`Progress.hx`). */
+  year: number;
 }
 
 /** His voice in the locker room: leadership, class, and whether he's on the field. */
@@ -235,7 +239,7 @@ export function moraleContext(state: SeasonState, squad: Squad): MoraleContext {
     room.w += v;
     room.m += v * moraleOf(ts, a);
   }
-  return { ts, slotOf, ovr, backupRank, groups, mood: teamMood(state, squad.team.id), room, cu: simCulture(state, squad.team.id) };
+  return { ts, slotOf, ovr, backupRank, groups, mood: teamMood(state, squad.team.id), room, cu: simCulture(state, squad.team.id), year: state.year };
 }
 
 /** His role this week, 0 (buried) .. 1 (starting). Null while he's hurt: he isn't judging it. */
@@ -264,8 +268,15 @@ export function expectedRole(ctx: MoraleContext, a: Athlete): { role: number; cl
     close = true;
     role = Math.max(role, MORALE.closeExpect);
   }
+  if (ctx.ts?.progress?.[a.id]?.hx === ctx.year) role *= MORALE.straight;
   return { role, close };
 }
+
+/** The coach decision under his morale, as the reason says it. */
+const COACH_TEXT: Record<NonNullable<Progress['mk']>, string> = {
+  job: 'WON THE JOB', bench: 'BENCHED', rsDenied: 'DENIED A REDSHIRT',
+  promised: 'HAS YOUR WORD', brushed: 'SENT AWAY', released: 'PROMISE TAKEN BACK',
+};
 
 export type MoraleDriver = 'role' | 'team' | 'coach' | 'room';
 
@@ -347,7 +358,11 @@ export function moraleReason(ctx: MoraleContext, a: Athlete, m: number): { drive
       return { driver: pick, text: TEAM_TEXT[k][up ? 0 : 1] };
     }
     case 'coach':
-      return { driver: pick, text: up ? 'WON THE JOB' : ctx.ts?.progress?.[a.id]?.mk === 'rsDenied' ? 'DENIED A REDSHIRT' : 'BENCHED' };
+    {
+      const mk = ctx.ts?.progress?.[a.id]?.mk;
+      const fits = mk && (mk === 'job' || mk === 'promised') === up;
+      return { driver: pick, text: COACH_TEXT[fits ? mk : up ? 'job' : 'bench'] };
+    }
     default:
       return { driver: pick, text: up ? 'LOCKER ROOM UPBEAT' : 'UNHAPPY VETERANS' };
   }

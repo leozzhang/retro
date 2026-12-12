@@ -1,3 +1,4 @@
+import { MEETINGS, spotlightOf } from './meetings';
 import type { Position } from '../data/positions';
 import { latestPoll, rankIn } from './polls';
 import { seasonStats, type SeasonLine } from './stats';
@@ -150,9 +151,12 @@ export function awardRace(state: SeasonState, def: AwardDef, n = 5): Award {
       base.set(s.id, (base.get(s.id)! / b) ** T.spread * (T.prior[s.pos] ?? 0));
     }
   }
+  // The SID's campaign for a player the user promised the spotlight (season/meetings.ts).
+  const spot = spotlightOf(state);
   const scored = lines
     .map((s) => {
       let score = base.get(s.id)!;
+      if (s.id === spot && s.team === state.config.userTeamId) score *= 1 + MEETINGS.campaign;
       const t = def.team;
       if (t) {
         const r = recs.get(s.team)!;

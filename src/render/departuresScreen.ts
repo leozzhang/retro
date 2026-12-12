@@ -6,6 +6,7 @@ import { VIEW_W } from '../engine/constants';
 import { DEPARTURES, meetOdds, seniorsLeaving } from '../season/departures';
 import { projLabel } from '../season/draft';
 import type { DraftPick, SeasonState } from '../season/types';
+import { credOf, MEETINGS, openPromises, PROMISE_LABEL, PROMISE_SHORT, retentionAsk, wordLabel } from '../season/meetings';
 import { squadFor } from '../season/world';
 import { drawHint } from './hud';
 import { ovrColor, shortName } from './rosterScreen';
@@ -47,6 +48,9 @@ const CARD_Y = LIST_Y + 14 * LINE + 4;
 
 export const DEPARTURES_ADVANCE = { x: VIEW_W - 124, y: 5, w: 116, h: 13 };
 export const MEET_BTN = { x: VIEW_W - 176, y: CARD_Y + 2, w: 170, h: 13 };
+/** His ask and the counter (season/meetings.ts `retentionAsk`), under the meeting. */
+export const PROMISE_BTN = { x: VIEW_W - 176, y: CARD_Y + 17, w: 170, h: 13 };
+export const OFFER_BTN = { x: VIEW_W - 176, y: CARD_Y + 32, w: 170, h: 13 };
 
 export function departuresTabAt(x: number, y: number): number {
   if (y < TAB_Y || y >= TAB_Y + TAB_H) return -1;
@@ -164,6 +168,8 @@ function drawWatch(g: CanvasRenderingContext2D, s: SeasonState, v: DeparturesVie
       const pk = picks.get(id);
       act = gone.has(id) ? (pk ? `RD ${pk.round} ${pk.city.toUpperCase()}` : 'UNDRAFTED') : 'STAYS';
       c = gone.has(id) ? RED : GREEN;
+    } else if (e.kind) {
+      act = `PROMISED ${PROMISE_SHORT[e.kind]}`;
     } else if (e.met) {
       act = e.ok ? 'MET: LEANING BACK' : 'MET: NOT SWAYED';
       c = e.ok ? GREEN : RED;
@@ -177,18 +183,27 @@ function drawWatch(g: CanvasRenderingContext2D, s: SeasonState, v: DeparturesVie
     g.fillStyle = '#151c27';
     g.fillRect(4, CARD_Y, VIEW_W - 8, 340 - CARD_Y);
     text(g, `${athleteName(a).toUpperCase()}  ${a.pos}  ${classLabel(a)}  PROJECTS ${projLabel(e.proj)}`, 10, CARD_Y + 4);
+    const want = retentionAsk(s, id, 'draft');
     [
       'MEET: A TALK MAY BRING HIM BACK FOR ANOTHER SEASON.',
       'THE HIGHER HE PROJECTS, THE HARDER HE IS TO KEEP.',
       'A PLAYER WHO PUTS THE TEAM FIRST LISTENS MORE.',
-    ].forEach((t, i) => text(g, t, 10, CARD_Y + 20 + i * 10, { color: DIM }));
-    if (!done(s) && !s.config.delegate.departures && !e.met && (d?.meets ?? 0) < DEPARTURES.meet.n) {
-      g.fillStyle = inBox(MEET_BTN, v.mx, v.my) ? '#2a3a52' : '#1f2a3a';
-      g.fillRect(MEET_BTN.x, MEET_BTN.y, MEET_BTN.w, MEET_BTN.h);
-      text(g, `1 MEET (${Math.round(meetOdds(a, e.proj) * 100)}% TO LAND)`, MEET_BTN.x + 4, MEET_BTN.y + 3, { color: GOLD, shadow: false });
+      want ? `HE WANTS: ${PROMISE_LABEL[want.ask]}` : '',
+      `YOUR WORD: ${wordLabel(credOf(s))}  ${openPromises(s).length}/${MEETINGS.cap} PROMISES OPEN`,
+    ].forEach((t, i) => text(g, t, 10, CARD_Y + 20 + i * 10, { color: i === 3 ? GOLD : DIM }));
+    const live = !done(s) && !s.config.delegate.departures;
+    const btn = (r: typeof MEET_BTN, label: string) => {
+      g.fillStyle = inBox(r, v.mx, v.my) ? '#2a3a52' : '#1f2a3a';
+      g.fillRect(r.x, r.y, r.w, r.h);
+      text(g, label, r.x + 4, r.y + 3, { color: GOLD, shadow: false });
+    };
+    if (live && !e.met && (d?.meets ?? 0) < DEPARTURES.meet.n) btn(MEET_BTN, `1 MEET (${Math.round(meetOdds(a, e.proj) * 100)}% TO LAND)`);
+    if (live && !e.kind && want) {
+      btn(PROMISE_BTN, `2 PROMISE ${PROMISE_SHORT[want.ask]}`);
+      btn(OFFER_BTN, `3 OFFER ${PROMISE_SHORT[want.alt]}`);
     }
   }
-  drawHint(g, v.note || (done(s) ? 'A/D: TAB  W/S: PLAYER  SPACE: TO THE PORTAL  ESC: HUB' : `W/S: PLAYER  1: MEET (${DEPARTURES.meet.n - (d?.meets ?? 0)} LEFT)  F: STAFF  SPACE: RUN THE DRAFT`));
+  drawHint(g, v.note || (done(s) ? 'A/D: TAB  W/S: PLAYER  SPACE: TO THE PORTAL  ESC: HUB' : `W/S: PLAYER  1: MEET (${DEPARTURES.meet.n - (d?.meets ?? 0)} LEFT)  2/3: PROMISE  F: STAFF  SPACE: DRAFT`));
 }
 
 function drawSeniors(g: CanvasRenderingContext2D, s: SeasonState, v: DeparturesView): void {

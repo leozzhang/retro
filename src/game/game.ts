@@ -56,6 +56,7 @@ import {
 import { addToBoard, dropFromBoard, inHome, releasable, setHold, staffFill, toggleOffer, toggleTop, toggleVisit, portalHold } from '../season/recruiting';
 import { prospect } from '../data/recruits';
 import { answerRedshirts, pendingAsks } from '../season/redshirts';
+import { drawMeetings, MEETING_BTNS, meetingLabels, newMeetingView, type MeetingView } from '../render/meetingScreen';
 import { CONFIRM_BTN, drawRedshirts, newRedshirtView, REDSHIRT_ROWS, redshirtRowRect, type RedshirtView } from '../render/redshirtScreen';
 import { careerList, careerRowAt as careerRowAt0, careerTabAt as careerTabAt0, modeAt as modeAt0, newCareerView } from '../render/careerScreen';
 import { beginLinks, linkAt as linkAt0, overLink, type Link } from '../render/links';
@@ -90,10 +91,11 @@ import {
   rowRect, type PortalView,
 } from '../render/portalScreen';
 import {
-  departureRowCount, DEPARTURE_ROWS, DEPARTURE_TABS, DEPARTURES_ADVANCE, departuresRowRect, departuresTabAt as departuresTabAt0, drawDepartures, MEET_BTN,
+  departureRowCount, DEPARTURE_ROWS, DEPARTURE_TABS, DEPARTURES_ADVANCE, departuresRowRect, departuresTabAt as departuresTabAt0, drawDepartures, MEET_BTN, OFFER_BTN, PROMISE_BTN,
   newDeparturesView, watchRows, type DeparturesView,
 } from '../render/departuresScreen';
-import { meetOnWatch } from '../season/departures';
+import { meetOnWatch, promiseOnWatch } from '../season/departures';
+import { answerMeeting, pendingMeetings, PROMISE_LABEL, promiseBlock, retentionAsk, type DoorAnswer } from '../season/meetings';
 import { autoGamePlan, setUserDepth, useStaffDepth } from '../season/staff';
 import { loadStarred, toggleStar } from './starred';
 import { squadFor, staffFor } from '../season/world';
@@ -132,7 +134,7 @@ import {
 } from './rules';
 import { newWind, nextQuarterWind, windLabel } from './wind';
 
-type Screen = 'title' | 'exhibition' | 'slots' | 'newTeam' | 'newSettings' | 'settings' | 'roster' | 'season' | 'team' | 'program' | 'office' | 'playbook' | 'prep' | 'portal' | 'carousel' | 'departures' | 'recruit' | 'redshirts' | 'call' | 'play' | 'kick' | 'defense' | 'notice' | 'final' | 'game' | 'wrap' | 'audio';
+type Screen = 'title' | 'exhibition' | 'slots' | 'newTeam' | 'newSettings' | 'settings' | 'roster' | 'season' | 'team' | 'program' | 'office' | 'playbook' | 'prep' | 'portal' | 'carousel' | 'departures' | 'recruit' | 'redshirts' | 'meetings' | 'call' | 'play' | 'kick' | 'defense' | 'notice' | 'final' | 'game' | 'wrap' | 'audio';
 
 /**
  * What the call screen offers: the full playbook, the choice after a touchdown,
@@ -313,6 +315,15 @@ const SETTINGS: {
     options: ['REAL', 'FRESH START'], start: 0, newOnly: true,
     apply: (c, i) => (c.history = i === 1 ? 'fresh' : 'real'),
     read: (c) => (c.history === 'fresh' ? 1 : 0),
+  },
+  {
+    section: 'DYNASTY', label: 'PLAYER MEETINGS', help: 'IN SEASON, PLAYERS COME TO YOUR DOOR, OR YOUR STAFF HEARS THEM OUT',
+    options: ['YOUR DOOR', 'STAFF'], start: 0,
+    apply: (c, i) => {
+      if (i) c.delegate.meetings = true;
+      else delete c.delegate.meetings;
+    },
+    read: (c) => (c.delegate.meetings ? 1 : 0),
   },
   {
     section: 'DYNASTY', label: 'PROGRAM BUILD', help: 'WHO YOUR PROGRAM IS ON DAY ONE. IT MOVES WITH WHAT YOU DO',
@@ -699,6 +710,9 @@ export class Game {
   private departuresView: DeparturesView = { tab: 0, sel: 0, top: 0, mx: 0, my: 0, note: '' };
   private recruitView: RecruitView = { tab: 0, chip: 0, filter: 1, sel: 0, top: 0, mx: 0, my: 0, note: '' };
   private redshirtView: RedshirtView = newRedshirtView();
+  private meetingView: MeetingView = newMeetingView();
+  /** The week whose door opened on its own (`year:week`): after that the players wait on HOME. */
+  private meetingsShown = '';
   /** The week whose redshirt requests opened on their own (`year:week`): after that they wait on HOME. */
   private redshirtsShown = '';
   /** Starred play ids: the playbook page sets them, the call screen's STARRED chip shows them. */
@@ -819,6 +833,9 @@ export class Game {
         break;
       case 'redshirts':
         this.updateRedshirts(input);
+        break;
+      case 'meetings':
+        this.updateMeetings(input);
         break;
       case 'call':
         this.updateCall(dt, input);
@@ -1595,8 +1612,8 @@ export class Game {
       markSeen(s);
       this.save();
     }
-    // The week's redshirt requests come after its wrap (season/redshirts.ts).
-    this.maybeRedshirts();
+    // The week's redshirt requests come after its wrap (season/redshirts.ts), then the door (season/meetings.ts).
+    if (!this.maybeRedshirts()) this.maybeMeetings();
   }
 
   /** The week's redshirt requests, once a week on the way to the hub; after that they wait on HOME. */
@@ -1622,14 +1639,14 @@ export class Game {
     v.my = y;
     const asks = pendingAsks(s);
     if (!asks.length || input.hit('Escape', 'Backspace')) {
-      this.screen = 'season';
+      if (!this.maybeMeetings()) this.screen = 'season';
       return;
     }
     const send = (deny: Set<string>) => {
       answerRedshirts(s, deny);
       sfx('select');
       this.save();
-      this.screen = 'season';
+      if (!this.maybeMeetings()) this.screen = 'season';
     };
     if (input.hit('Enter', 'Space') || (pressed && inBox(CONFIRM_BTN, x, y))) return send(v.deny);
     const keys = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'];
@@ -1640,6 +1657,63 @@ export class Game {
       else v.deny.add(id);
       sfx('nav');
     }
+  }
+
+  /** The week's door (season/meetings.ts), once a week on the way to the hub; after that it waits on HOME. */
+  private maybeMeetings(): boolean {
+    const s = this.season;
+    if (!s || !pendingMeetings(s).length || this.meetingsShown === `${s.year}:${s.week}`) return false;
+    this.meetingsShown = `${s.year}:${s.week}`;
+    this.toMeetings();
+    return true;
+  }
+
+  private toMeetings(): void {
+    this.meetingView = newMeetingView();
+    this.screen = 'meetings';
+  }
+
+  /**
+   * The door: one player at a time. An ask: 1 promise, 2 straight, 3 not now; a check-in: 1 stand by it,
+   * 2 take it back. F hands the door to the staff (the players still waiting are heard, nothing promised).
+   * Esc leaves them on HOME.
+   */
+  private updateMeetings(input: Input): void {
+    const s = this.season!;
+    const v = this.meetingView;
+    const { x, y, pressed } = input.mouse;
+    v.mx = x;
+    v.my = y;
+    const asks = pendingMeetings(s);
+    if (input.hit('KeyF')) {
+      s.config.delegate.meetings = true;
+      delete s.teamState[s.config.userTeamId]?.mtg;
+      this.save();
+      this.screen = 'season';
+      return;
+    }
+    if (!asks.length || input.hit('Escape', 'Backspace')) {
+      this.screen = 'season';
+      return;
+    }
+    const ask = asks[0];
+    const n = meetingLabels(ask).length;
+    let pick = -1;
+    for (let i = 0; i < n; i++) if (input.hit(`Digit${i + 1}`) || (pressed && inBox(MEETING_BTNS[i], x, y))) pick = i;
+    if (pick < 0) return;
+    const ans: DoorAnswer = ask.check ? (pick === 0 ? 'keep' : 'release') : (['promise', 'straight', 'later'] as const)[pick];
+    if (ans === 'promise') {
+      const block = promiseBlock(s, ask.id, ask.kind);
+      if (block) {
+        v.note = block;
+        sfx('nav');
+        return;
+      }
+    }
+    v.note = answerMeeting(s, ask, ans);
+    sfx('select');
+    this.save();
+    if (!pendingMeetings(s).length) this.screen = 'season';
   }
 
   /**
@@ -1663,7 +1737,7 @@ export class Game {
     const back = this.wrapBack;
     this.wrapBack = undefined;
     if (back) back();
-    else if (!this.maybeRedshirts()) this.screen = 'season';
+    else if (!this.maybeRedshirts() && !this.maybeMeetings()) this.screen = 'season';
   }
 
   /**
@@ -1747,9 +1821,13 @@ export class Game {
       if (d) this.openWrap([d], true);
       return !!d;
     }
-    // Redshirt requests left for later share the decision's card (render/seasonScreen.ts).
+    // Redshirt requests left for later share the decision's card (render/seasonScreen.ts), then the door.
     if (!pend && pendingAsks(s).length && (input.hit('Enter') || at(DECIDE_BTN))) {
       this.toRedshirts();
+      return true;
+    }
+    if (!pend && pendingMeetings(s).length && (input.hit('Enter') || at(DECIDE_BTN))) {
+      this.toMeetings();
       return true;
     }
     return false;
@@ -2829,7 +2907,23 @@ export class Game {
     if (v.sel >= v.top + shown) v.top = v.sel - shown + 1;
     if (!watch || s.config.delegate.departures) return;
     const id = watchRows(s)[v.sel];
-    if (!id || !(input.hit('Digit1') || (pressed && inBox(MEET_BTN, x, y)))) return;
+    if (!id) return;
+    const promise = input.hit('Digit2') || (pressed && inBox(PROMISE_BTN, x, y)) ? 'ask' : input.hit('Digit3') || (pressed && inBox(OFFER_BTN, x, y)) ? 'alt' : null;
+    if (promise) {
+      // A promise for next season (season/meetings.ts): his ask, or the counter.
+      const want = retentionAsk(s, id, 'draft');
+      if (!want) return;
+      const kind = want[promise];
+      const block = promiseBlock(s, id, kind);
+      if (block || !promiseOnWatch(s, id, kind)) {
+        v.note = block ?? 'ALREADY PROMISED HIM';
+        return;
+      }
+      v.note = `PROMISED ${PROMISE_LABEL[kind]} NEXT SEASON. KEEP IT`;
+      this.save();
+      return;
+    }
+    if (!(input.hit('Digit1') || (pressed && inBox(MEET_BTN, x, y)))) return;
     if (!meetOnWatch(s, id)) {
       v.note = s.departures?.watch[id]?.met ? 'YOU ALREADY MET HIM' : 'NO MEETINGS LEFT';
       return;
@@ -3075,13 +3169,19 @@ export class Game {
 
   private leavingAction(s: SeasonState, id: string, act: number): string {
     const acts = ['meet', 'promise', 'promise', 'go', 'encourage'] as const;
-    if (!actOnLeaving(s, id, acts[act], act === 1 ? 'start' : 'snaps')) return 'NOT NOW: ALREADY DECIDED, OR NO MEETINGS LEFT';
     const e = s.portal!.leaving[id];
+    const want = retentionAsk(s, id, e.reason);
+    const kind = want ? (act === 1 ? want.ask : want.alt) : 'start';
+    if (acts[act] === 'promise') {
+      const block = promiseBlock(s, id, kind);
+      if (block && !(e.act && e.act !== 'go')) return block;
+    }
+    if (!actOnLeaving(s, id, acts[act], kind)) return 'NOT NOW: ALREADY DECIDED, OR NO MEETINGS LEFT';
     switch (acts[act]) {
       case 'meet':
         return e.ok ? 'GOOD TALK: HE IS LEANING TOWARD STAYING' : 'HE IS STILL THINKING ABOUT LEAVING';
       case 'promise':
-        return `PROMISED ${act === 1 ? 'A STARTING SHOT' : 'MORE SNAPS'} NEXT SEASON. KEEP IT`;
+        return `PROMISED ${PROMISE_LABEL[kind]} NEXT SEASON. KEEP IT`;
       case 'go':
         return 'HIS CALL';
       default:
@@ -5605,6 +5705,10 @@ export class Game {
     }
     if (this.screen === 'recruit') {
       drawRecruit(g, this.season!, this.recruitView);
+      return;
+    }
+    if (this.screen === 'meetings') {
+      drawMeetings(g, this.season!, pendingMeetings(this.season!), this.meetingView);
       return;
     }
     if (this.screen === 'redshirts') {

@@ -1,3 +1,4 @@
+import { credRecruit } from './meetings';
 import { CULTURE, fitScore, recruitLean, simCulture, type Culture } from './culture';
 import { standingOf as programStanding } from './standing';
 import { GROUPS, parseCoachId, type Group } from '../data/coaches';
@@ -278,7 +279,7 @@ const schoolCache = new WeakMap<RecruitingState, { key: string; map: Map<string,
 /** Every school as recruits see it, cached for the week (commits update its chart in place). */
 export function recruitSchools(state: SeasonState): Map<string, RSchool> {
   const rs = state.recruiting!;
-  const key = `${state.year}:${state.week}:${state.phase}:${state.offseason?.stage ?? ''}:${state.offseason?.round ?? ''}`;
+  const key = `${state.year}:${state.week}:${state.phase}:${state.offseason?.stage ?? ''}:${state.offseason?.round ?? ''}:${state.word?.cred ?? ''}`;
   const hit = schoolCache.get(rs);
   if (hit?.key === key) return hit.map;
   const wp = winShares(state);
@@ -347,10 +348,12 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
     for (const c of chart.values()) c.sort((x, y) => y - x);
     const aim = new Map<Position, number>(POSITIONS.map((p) => [p, freshmanLevel(prof, p)]));
     const fg = new Float64Array(GROUPS.length * 3);
+    // The head coach's word (season/meetings.ts): his players say whether he keeps it. The user's only.
+    const word = credRecruit(state, t.id);
     GROUPS.forEach((g, i) => {
       fg[i * 3] = dev[g];
       fg[i * 3 + 1] = nfl[g];
-      fg[i * 3 + 2] = coach[g];
+      fg[i * 3 + 2] = coach[g] + word;
     });
     const school: RSchool = {
       id: t.id, home: TEAM_STATE[t.id] ?? 'TX', win: R.win.season * season + R.win.recent * recent + R.win.brand * brand,
