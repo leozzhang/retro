@@ -2,6 +2,11 @@
 
 _Last updated: 2026-12-11_
 
+## Game length options (2026-12-15)
+- Quarter lengths are now SHORT 6:00, NORMAL 8:00 (still the default) and LONG 10:00 (`QUARTER_OPTIONS`, `QUARTER_LABELS` in `game/clock.ts`). The old 4:00 option is gone.
+- `QUARTER_DRIVES` is 5 / 7 / 8.5. At 10:00 the two pacing tests disagree: 8.2 possessions a team in the drive sim (logic.test.ts) and 9.5 in simPart with timeouts (highlights.test.ts). 8.5 is inside both tolerances, and the exhibition screen rounds it.
+- Old saves with 4:00 quarters keep them. The settings page shows SHORT for those saves until the user picks another length.
+
 ## Player meetings and the coach's word (2026-12-11)
 - **New: `season/meetings.ts`** (docs/MEETINGS.md). Players come to the coach and want something: a start, snaps, work on their game, an award campaign, or the offense throwing or running more.
 - **Never a quota:** every promise is judged once at season's end over the stretch, with latitude: KEPT, BENT or BROKEN. A team-first player forgives a bent one in a winning season.
@@ -2279,7 +2284,7 @@ Design and numbers are in [SIMULATION.md](SIMULATION.md).
 
 ## Done: game pacing (2026-10-31)
 - **The problem:** every setting showed 15:00 quarters, and the setting only sped up the time between plays. A user play cost about 6–20 s of game clock, but a CPU drive cost about 32 s per play. Games had about 15 possessions a team and scores like 80-14.
-- **Quarters are as long as the setting** (Madden style): SHORT 4:00, STANDARD 6:00, LONG 8:00 (the default since 2026-11-08; it was STANDARD). `QUARTER_DRIVES` (4/5/7 possessions a team) is checked by a pacing test that plays alternating `simulateDrive` possessions through `advanceSim` (it measures 3.8/5.3/6.7).
+- **Quarters are as long as the setting** (Madden style): SHORT 6:00, NORMAL 8:00 (the default), LONG 10:00 (renamed and reset 2026-12-15; it was SHORT 4:00, STANDARD 6:00, LONG 8:00). `QUARTER_DRIVES` (5/7/8.5 possessions a team) is checked by a pacing test that plays alternating `simulateDrive` possessions through `advanceSim` (it measures 3.8/5.3/6.7).
 - **Both clocks run 1:1.** Plays and CPU drives cost what they would in real football, so the quarter length alone sets the number of possessions.
 - **Accelerated clock:** `runoffAtSnap` runs the play clock down to `SNAP_AT` (:14, huddle) or `HURRY_AT` (:28, hurry-up) at the snap when the clock is running. A running play costs about 30 s however fast it's called. A stopped clock (incompletion, change of possession) costs nothing. The runoff always leaves 0:01, so it never takes away a last-second kick; waiting still runs the clock out.
 - **Tempo:** H on the call screen toggles HUDDLE and HURRY (a tag under the play clock). It switches to HURRY once per quarter when the user isn't ahead inside 2:00 of a half.
@@ -3599,7 +3604,7 @@ Achievements as a room that fills up. See [OFFICE.md](OFFICE.md).
 - **Light boxes are very good to run against:** Outside Zone against 2 Man gives about 10 YPC, and RPO give rows against 2 Man give 6–8. The run fronts (Bear, Cover 3 Sky, Goal Line) and the learning DC's box dial now answer a run-heavy offense (DEFENSE.md), but 2 Man itself is unchanged.
 - **WR stalk blocks lose the matchup quickly:** in `runEngagement` the defender's side is `str*0.7 + spd*0.3`, and the WR adds only his `blk` (about 45). A fast corner wins by about 30 points and sheds at about 2.3/s. On stretch plays the WR also takes the lineman's `REACH_PENALTY`. Perimeter blocks now form and last longer than before, but they still don't hold long. Not tuned: consider a stalk-block rule (the WR only has to stay between, not drive) or no reach penalty for non-linemen.
 - **CPU drives don't take timeouts,** and the user has no two-minute tools.
-- **Live games have fewer possessions than CPU-vs-CPU season games:** about 7 a team at the default LONG 8:00 (5 at STANDARD) vs about 12 in `simGame`. Played by hand, 8:00 gives realistic scores, since the user scores more per drive. That lowers the user's points for and against and the margin terms in the polls (`AP_WEIGHTS`, `CFP_WEIGHTS`). Not compensated yet.
+- **Live games have fewer possessions than CPU-vs-CPU season games:** about 7 a team at the default NORMAL 8:00 (5 at SHORT 6:00) vs about 12 in `simGame`. Played by hand, 8:00 gives realistic scores, since the user scores more per drive. That lowers the user's points for and against and the margin terms in the polls (`AP_WEIGHTS`, `CFP_WEIGHTS`). Not compensated yet.
 - **Check the user's points per drive by playing.** If the live offense scores on more than 60% of drives, that's a gameplay balance issue, separate from pacing.
 - **RPOs are still a run plus a tagged route.** There's no read on a defender yet, and the harness measures only the give.
 - **Zone-read keeps are weak for the auto-runner** (about 0 YPC even on a correct read). Blocks on the backside don't hold up once the QB pulls it: the X never reaches a corner who's fitting downhill, and blocks more than 8 yd from a deep QB on his backside shed at once. Keeps were unchanged by the perimeter-block fix. A human steering the QB should do better; check by playing before tuning.

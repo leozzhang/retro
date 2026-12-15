@@ -10,10 +10,10 @@ import type { OutcomeType } from './rules';
 export const PLAY_CLOCK = 40;
 export const PLAY_CLOCK_ADMIN = 25;
 export const TWO_MIN = 120;
-/** Quarter lengths in minutes, and about how many possessions each team gets (checked by the pacing test in logic.test.ts). */
-export const QUARTER_OPTIONS = [4, 6, 8];
-export const QUARTER_DRIVES = [4, 5, 7];
-export const QUARTER_LABELS = ['SHORT', 'STANDARD', 'LONG'];
+/** Quarter lengths in minutes, and about how many possessions each team gets (checked by the pacing tests in logic.test.ts, the drive sim, and highlights.test.ts, simPart with timeouts; at 10:00 they read 8.2 and 9.5, so its label sits between). */
+export const QUARTER_OPTIONS = [6, 8, 10];
+export const QUARTER_DRIVES = [5, 7, 8.5];
+export const QUARTER_LABELS = ['SHORT', 'NORMAL', 'LONG'];
 /** The default game length (minutes a quarter), for new dynasties, exhibitions and old saves without one. */
 export const DEFAULT_QUARTER = 8;
 /** Play clock left at the snap when the clock was running: normal tempo huddles, hurry-up only lines up. */

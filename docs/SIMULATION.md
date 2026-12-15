@@ -70,7 +70,7 @@ Since phase 4 of ENGINEDRIVES.md the stretch is played through the engine, both 
 - **Hand-off:** your ball, the CPU's ball (its drive through `cpuDrive`), your kickoff after your score, or halftime.
 - **Stats:** the simulated quarters' box score is kept in the result (the engine's real snaps). The played quarters still record only the score, as before. The game is marked `live`, since its box score is partial.
 
-**Balance (the drive sim's `simPart`; the engine's is in USER GAMES):** at live pace a game has the possessions of a played game, about 5 a team at STANDARD, not `simGame`'s about 12. So it scores like one, about 9–11 points a team, and favorites win a little less often than in SIM GAME. `npm run season`'s PARTIAL SIM section shows this by overall gap. It's shown, not compensated: it's the same gap as "live games score less" in PROGRESS.md.
+**Balance (the drive sim's `simPart`; the engine's is in USER GAMES):** at live pace a game has the possessions of a played game, about 5 a team at SHORT 6:00, not `simGame`'s about 12. So it scores like one, about 9–11 points a team, and favorites win a little less often than in SIM GAME. `npm run season`'s PARTIAL SIM section shows this by overall gap. It's shown, not compensated: it's the same gap as "live games score less" in PROGRESS.md.
 
 | Gap | SIM GAME win % | simPart win % | Points per team |
 | --- | --- | --- | --- |
