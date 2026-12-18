@@ -6202,7 +6202,7 @@ export class Game {
       case 'exhibition':
         drawBackdrop(g, this.cam, user, cpu, this.crowd, 'EXHIBITION', 'ANY TWO TEAMS, ONE GAME');
         drawExhibition(
-          g, user, cpu, `${QUARTER_LABELS[this.qIdx]}: ${QUARTER_OPTIONS[this.qIdx]}:00 QUARTERS, ~${QUARTER_DRIVES[this.qIdx]} DRIVES`,
+          g, user, cpu, `${QUARTER_LABELS[this.qIdx]}: ${QUARTER_OPTIONS[this.qIdx]}:00 QUARTERS, ~${Math.round(QUARTER_DRIVES[this.qIdx])} DRIVES`,
           this.exhibitionOptions().join('  '), x, y, `PLAY DEFENSE: ${LIVE_DEF_LABEL[this.exhibitionLiveDef]} (P)   DEFENSE DRILL (G)`,
         );
         break;
