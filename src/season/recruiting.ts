@@ -1,4 +1,4 @@
-import { credRecruit } from './meetings';
+import { credRecruit, MEETINGS } from './meetings';
 import { CULTURE, fitScore, recruitLean, simCulture, type Culture } from './culture';
 import { standingOf as programStanding } from './standing';
 import { GROUPS, parseCoachId, type Group } from '../data/coaches';
@@ -251,13 +251,13 @@ const lateCycle = (state: SeasonState) => state.phase === 'offseason' && !!state
  * spots it holds for the portal (`hold`). Once departures have run: the room left under the cap
  * (`roster` has the early signees and transfers on it; open commits count against it).
  */
-function classPlan(roster: { pos: Position; year: string; sitting?: boolean }[], hold: number, late: boolean): { target: number; need: Map<Position, number> } {
+function classPlan(roster: { pos: Position; year: string; sitting?: boolean | 'call' }[], hold: number, late: boolean): { target: number; need: Map<Position, number> } {
   const count = new Map<Position, number>();
   const leaving = new Map<Position, number>();
   for (const a of roster) {
     count.set(a.pos, (count.get(a.pos) ?? 0) + 1);
     // A senior sitting out a redshirt he elected (season/redshirts.ts) is back next year.
-    if (!late && a.year === 'SR' && !a.sitting) leaving.set(a.pos, (leaving.get(a.pos) ?? 0) + 1);
+    if (!late && a.year === 'SR' && a.sitting !== true) leaving.set(a.pos, (leaving.get(a.pos) ?? 0) + 1);
   }
   const out = [...leaving.values()].reduce((a, b) => a + b, 0);
   const attrition = late ? 0 : R.attrition;
@@ -330,7 +330,7 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
     const roster = squadFor(state, t.id).athletes;
     const chart = new Map<Position, number[]>();
     for (const a of roster) {
-      if (a.year === 'SR' && !a.sitting) continue;
+      if (a.year === 'SR' && a.sitting !== true) continue;
       let c = chart.get(a.pos);
       if (!c) chart.set(a.pos, (c = []));
       c.push(overall(a.r, a.pos) + R.growth);
@@ -350,9 +350,12 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
     const fg = new Float64Array(GROUPS.length * 3);
     // The head coach's word (season/meetings.ts): his players say whether he keeps it. The user's only.
     const word = credRecruit(state, t.id);
+    // A kept spotlight promise: recruits at his position see a showcase (season/meetings.ts). The user's only.
+    const show = t.id === state.config.userTeamId ? state.teamState[t.id]?.show : undefined;
+    const showcase = show && show.y >= state.year ? show.g : undefined;
     GROUPS.forEach((g, i) => {
       fg[i * 3] = dev[g];
-      fg[i * 3 + 1] = nfl[g];
+      fg[i * 3 + 1] = nfl[g] + (g === showcase ? MEETINGS.payoff.showcase : 0);
       fg[i * 3 + 2] = coach[g] + word;
     });
     const school: RSchool = {
@@ -641,6 +644,13 @@ function addInterest(rs: RecruitingState, id: string, team: string, x: number): 
   // Saturates toward `cap`; a negative visit can push it under zero.
   const next = x > 0 ? now + x * Math.max(0, 1 - now / R.cap) : now + x;
   m[team] = Math.round(next * 100) / 100;
+}
+
+/** A coach's call (season/calls.ts): a little interest for `team`, `x` times a call's share of an in-home's gain. */
+export function boostInterest(state: SeasonState, id: string, team: string, x: number): void {
+  const rs = state.recruiting;
+  if (!rs || !prospect(id) || !open(rs, id)) return;
+  addInterest(rs, id, team, R.inHome.gain * 0.3 * x);
 }
 
 const open = (rs: RecruitingState, id: string) => !rs.signed[id] && !rs.gone?.includes(id);

@@ -1,4 +1,4 @@
-import { credPortal, makePromise, offseasonHonest, promiseBlock, retentionAsk, retentionHold } from './meetings';
+import { credPortal, makePromise, portalPull, offseasonHonest, promiseBlock, retentionAsk, retentionHold } from './meetings';
 import { CULTURE, fitScore, simCulture, transferLean, type Culture } from './culture';
 import { standingOf as programStanding } from './standing';
 import type { Athlete } from '../data/athletes';
@@ -420,7 +420,7 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
   const mo = moraleOf(ts, a);
   const E = PORTAL.entry;
   const logit = E.base + E.k * (market - stay) + E.morale * mo + E.loyal * (t.team - 1)
-    + (prog?.tr ? E.again : 0) + (prog?.pb === state.year ? E.broken : 0) + E.cls[a.year] + (left ? REACT.entry * left.bond : 0)
+    + (prog?.tr ? E.again : 0) + (prog?.pb === state.year && !prog.pbm ? E.broken : 0) + portalPull(prog, state.year) + E.cls[a.year] + (left ? REACT.entry * left.bond : 0)
     // RELOAD loses its young and keeps its veterans; DEVELOP the reverse (season/culture.ts).
     + CULTURE.fx.entry * own.cu.build * (a.year === 'FR' || a.year === 'SO' ? 1 : -1);
   let best: Motive = 'PT';

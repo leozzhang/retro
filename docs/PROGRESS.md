@@ -1,6 +1,43 @@
 # Progress
 
-_Last updated: 2026-12-11_
+_Last updated: 2026-12-18_
+
+## Meetings v2: stakes, terms in numbers, payoffs; Coach's calls (2026-12-18)
+Playtest feedback: the door was hard to read, promises were hard to find, deep backups came late in the season, and promises had little upside and no visible downside. The game needed quicker decisions too.
+- **Plain writing everywhere new:** who he is and why he matters, what he wants, what you must do (in numbers), and what happens if you keep it, break it, or say no.
+- **Only players who matter come** (`stakeOf`): a starter, a backup within 3 OVR of the weakest starter, or a high-upside FR/SO. The card says why, e.g. "BACKUP OT, 1 OVR BEHIND STARTER T. WILKINS".
+  - The transfer-risk storyline's start decision is gone: those players come to the door instead.
+  - A backup is judged by his overall, not his depth chart place, so burying a good player doesn't hide him from the door. The card says "2 OVR BETTER THAN STARTER X" when he is.
+- **A season-ending injury calls off the promise** (`voidHurtPromises`): no payoff, no grudge, the word unmoved; the storyline closes as CALLED OFF. Next season's promises stand.
+- **Early in the season:** camp meetings at the opener (up to 3), new asks in weeks 1-4, then only check-ins (plus a starter who just lost his job, through week 6).
+- **Terms in numbers** (`termsFor`), fixed when the promise is made. Example: "START HIM IN AT LEAST 8 OF THE NEXT 12 GAMES." Status is ON TRACK / BEHIND / SLIPPING.
+- **Payoffs by kind:**
+  - Every kind: +10% XP while on track.
+  - **START kept:** confidence +0.3 and loyalty (portal −3 logit).
+  - **SNAPS kept:** bonus XP and portal −1.5.
+  - **DEVELOP kept:** +3 potential.
+  - **SPOTLIGHT kept:** morale and a recruiting showcase at his position.
+  - **THROW / RUN kept:** the group's morale and confidence.
+- **Broken:**
+  - Morale −0.5 and a grudge (capped at −0.2 into next season's first 4 weeks), confidence −0.2.
+  - Portal +2.5 and declare +1.5 logit next offseason.
+  - A leader's broken promise dents the room.
+- **Promises are storylines** (kind `promise`), first on HOME and STORYLINES with their progress ("STARTS: 0 OF 8, 11 GAMES LEFT: ON TRACK").
+- **New: Coach's calls** (`season/calls.ts`, docs/CALLS.md): 13 kinds of quick decision. Examples: curfew, practice fight, practice plan, bye week, after a bad loss, QB question, playing hurt, rivalry trash talk, senior night, youth movement, recruit visit, academic warning, viral video.
+  - About 6 a season (at most 8, never two weeks running), each kind with a cooldown.
+  - Each option lists its effects in plain colored lines, and every effect is small.
+  - They run in their own week step after the moments, so storylines stay display only.
+  - Unanswered calls go to the staff the next week. The setting is DYNASTY → COACH'S CALLS.
+  - Leans on the culture axes (`TeamState.cn`, fading 0.6 a season) give the style axis its first facts, from the user's choices.
+- **Checks:**
+  - Tests: `meetings.test.ts` 15, `calls.test.ts` 13; full suite 627 passing.
+  - `npm run season`: no flags. CALLS 6-8 a season.
+  - MEETINGS: 8 asks (3 at camp). Promise-all with no follow-through breaks 3 of 3 and the word falls to 0.23, against 0.53 for honest.
+  - Records by policy over 6 Georgia seeds (win share):
+    - Calls: always-first .865, staff .854, always-last .839.
+    - Meetings: promise .856, honest .856.
+    - Within noise.
+- **Next:** captains (a call and a promise), position changes, CPU programs' style facts, more call kinds.
 
 ## Player meetings and the coach's word (2026-12-11)
 - **New: `season/meetings.ts`** (docs/MEETINGS.md). Players come to the coach and want something: a start, snaps, work on their game, an award campaign, or the offense throwing or running more.

@@ -258,7 +258,7 @@ function drawPlayerTab(
   const hurt = !healthy(a);
   const hp = healthOf(a);
   // A redshirt he elected sits with the injured, marked RS (season/redshirts.ts).
-  const label = a.sitting ? 'RS' : hurt ? (a.injury!.season ? 'SZN' : `${a.injury!.weeks}W`) : slot ?? String(rank + 1);
+  const label = a.sitting === 'call' ? 'OUT' : a.sitting ? 'RS' : hurt ? (a.injury!.season ? 'SZN' : `${a.injury!.weeks}W`) : slot ?? String(rank + 1);
   text(g, label, x + 8, ty, { color: a.sitting ? SOFT : hurt ? RED : slot ? GOLD : DIM, shadow: false });
   text(g, `#${a.num}`, x + 46, ty, { color: SOFT, shadow: false });
   // Unhappy: a small frown between his number and his name.
@@ -408,6 +408,7 @@ function xpBlurb(m: Multiplier, practice: string): string {
     `MORALE ${m.morale.toFixed(2)}`, `CLASS ${m.year.toFixed(2)}`,
   ];
   if (m.potential < 1) parts.push(`AT POT ${m.potential.toFixed(2)}`);
+  if (m.promise !== 1) parts.push(`PROMISE ${m.promise.toFixed(2)}`);
   if (practice) parts.push(practice);
   return parts.join(sp);
 }
@@ -433,7 +434,7 @@ function drawCard(
   const playing = overall(fitRatings(a), a.pos);
   const start = slot ? `  STARTING ${slot}` : '';
   // Kept short of the XP bar; a banged-up starter's slot is on his tab.
-  const status = a.sitting ? 'REDSHIRTING: OUT FOR THE YEAR' : !healthy(a) ? `${outText(a.injury!)}: ${a.injury!.type}` : sore ? `BANGED UP: ${h}% HEALTH` : `HEALTHY${start}`;
+  const status = a.sitting === 'call' ? 'SITS THIS GAME: YOUR CALL' : a.sitting ? 'REDSHIRTING: OUT FOR THE YEAR' : !healthy(a) ? `${outText(a.injury!)}: ${a.injury!.type}` : sore ? `BANGED UP: ${h}% HEALTH` : `HEALTHY${start}`;
   text(g, status.slice(0, 30), x, CARD_TOP + 66, { color: a.sitting ? SOFT : !healthy(a) ? RED : sore ? ORANGE : GREEN });
   // An open promise from a meeting (season/meetings.ts) and how it's going, on the confidence row.
   let promise: { t: string; c: string } | undefined;

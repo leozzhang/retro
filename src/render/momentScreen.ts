@@ -61,15 +61,22 @@ export function sceneDur(m: Moment): number {
   }
 }
 
-/** The two option panels of a decision card. */
-export function decisionRect(i: number): Box {
-  return { x: i ? CX + 6 : 24, y: 128, w: CX - 30, h: 190 };
+/**
+ * The option panels of a decision card: two side by side, or a coach's call's two or three (`call`),
+ * taller for their effect lines.
+ */
+export function decisionRect(i: number, n = 2, call = false): Box {
+  if (!call) return { x: i ? CX + 6 : 24, y: 128, w: CX - 30, h: 190 };
+  const gap = 12;
+  const w = Math.floor((VIEW_W - 48 - gap * (n - 1)) / n);
+  return { x: 24 + i * (w + gap), y: 108, w, h: 226 };
 }
 
 const inBox = (b: Box, x: number, y: number) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
 
-export function decisionAt(x: number, y: number): number {
-  return inBox(decisionRect(0), x, y) ? 0 : inBox(decisionRect(1), x, y) ? 1 : -1;
+export function decisionAt(x: number, y: number, n = 2, call = false): number {
+  for (let i = 0; i < n; i++) if (inBox(decisionRect(i, n, call), x, y)) return i;
+  return -1;
 }
 
 export function drawWrap(g: CanvasRenderingContext2D, s: SeasonState, v: WrapView): void {
@@ -123,7 +130,10 @@ function drawFrame(g: CanvasRenderingContext2D, m: Moment, v: WrapView, story: S
   }
   if (m.arc && m.kind !== 'decision' && story) text(g, `STORYLINE: ${story.title}`.slice(0, 36), CX, 5, { align: 'center', color: SOFT, shadow: false });
   const done = v.t >= sceneDur(m);
-  if (m.kind === 'decision' && story?.decision && story.decision.chosen === undefined) drawHint(g, '1 / 2 OR CLICK: CHOOSE   ESC: DECIDE LATER ON HOME');
+  if (m.kind === 'decision' && story?.decision && story.decision.chosen === undefined) {
+    const keys = story.decision.options.length > 2 ? '1 / 2 / 3' : '1 / 2';
+    drawHint(g, story.decision.act === 'call' ? `${keys} OR CLICK: CHOOSE   ESC: LATER (THE STAFF DECIDES NEXT WEEK)` : `${keys} OR CLICK: CHOOSE   ESC: DECIDE LATER ON HOME`);
+  }
   else {
     // An offseason stage's reveal goes back to its stage, not HOME.
     const where = m.os && m.os !== 'opener' ? (v.i < n - 1 ? 'SKIP' : 'BACK') : v.i < n - 1 ? 'SKIP TO HOME' : 'HOME';
@@ -460,6 +470,10 @@ function drawDecision(g: CanvasRenderingContext2D, m: Moment, team: Team, t: num
   backdrop(g, team, t, 'dark');
   slam(g, 'YOUR CALL', CX, 26, seg(t, 0.05, 0.35), 32, GOLD);
   const d = story?.decision;
+  if (d?.act === 'call' && story) {
+    drawCall(g, story, team, t, v);
+    return;
+  }
   wrap(m.sub, 70).forEach((w, i) => rise(g, w, CX, 70 + i * 12, seg(t, 0.3, 0.3), { color: '#ffffff', align: 'center' }));
   if (!d || !story) return;
   const people: (MomentPlayer | undefined)[] = [story.star, story.other];
@@ -493,6 +507,54 @@ function drawDecision(g: CanvasRenderingContext2D, m: Moment, team: Team, t: num
     }
     wrap(o.sub, 32).slice(0, 4).forEach((w, j) => text(g, w, r.x + 12, r.y + 140 + j * 11, { color: SOFT, shadow: false }));
     if (chosen) text(g, 'YOUR DECISION', r.x + r.w / 2, r.y + r.h - 14, { color: GOLD, align: 'center' });
+    g.restore();
+  });
+}
+
+/** A coach's call: the situation, then each option with what it does, one plain line an effect. */
+function drawCall(g: CanvasRenderingContext2D, story: Storyline, team: Team, t: number, v: WrapView): void {
+  const d = story.decision!;
+  text(g, story.title, CX, 56, { color: GOLD, align: 'center', shadow: false });
+  wrap(d.prompt, 70).slice(0, 3).forEach((w, i) => rise(g, w, CX, 72 + i * 11, seg(t, 0.3, 0.3), { color: '#ffffff', align: 'center' }));
+  const n = d.options.length;
+  d.options.forEach((o, i) => {
+    const r = decisionRect(i, n, true);
+    const f = ease(seg(t, 0.4 + i * 0.12, 0.35));
+    if (f <= 0) return;
+    const chosen = d.chosen === o.id;
+    const other = d.chosen !== undefined && !chosen;
+    const hot = d.chosen === undefined && inBox(r, v.mx, v.my);
+    const cols = Math.floor((r.w - 20) / 9);
+    g.save();
+    g.globalAlpha = f * (other ? 0.45 : 1);
+    g.fillStyle = chosen ? 'rgba(255,210,63,0.16)' : hot ? '#1a2230' : 'rgba(20,27,38,0.95)';
+    g.fillRect(r.x, r.y, r.w, r.h);
+    g.fillStyle = chosen || hot ? GOLD : team.colors.primary;
+    g.fillRect(r.x, r.y, r.w, 2);
+    text(g, `${i + 1}`, r.x + 8, r.y + 10, { color: DIM, shadow: false });
+    let y = r.y + 10;
+    for (const w of wrap(o.label, cols - 2).slice(0, 2)) {
+      text(g, w, r.x + 22, y, { color: chosen || hot ? GOLD : '#ffffff', shadow: false });
+      y += 11;
+    }
+    y += 6;
+    for (const w of wrap(o.sub, cols).slice(0, 4)) {
+      text(g, w, r.x + 10, y, { color: SOFT, shadow: false });
+      y += 11;
+    }
+    y += 8;
+    const fx = o.fx ?? [];
+    if (!fx.length) text(g, 'NO EFFECT', r.x + 10, y, { color: DIM, shadow: false });
+    for (const l of fx) {
+      const color = l.tone === 'up' ? GREEN : l.tone === 'down' ? RED : '#9fc3ff';
+      for (const w of wrap(l.t, cols - 1)) {
+        if (y > r.y + r.h - 26) break;
+        text(g, w, r.x + 10, y, { color, shadow: false });
+        y += 10;
+      }
+      y += 3;
+    }
+    if (chosen) text(g, 'YOUR DECISION', r.x + r.w / 2, r.y + r.h - 12, { color: GOLD, align: 'center' });
     g.restore();
   });
 }

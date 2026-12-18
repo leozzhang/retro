@@ -12,6 +12,7 @@ import { inHome, toggleVisit } from './recruiting';
 import { recruitStories, recruitTag } from './recruitStories';
 import { prospect } from '../data/recruits';
 import { teamStories } from './teamStories';
+import { takeCall } from './calls';
 import { records, recordText, winner } from './standings';
 import type { Moment, MomentPlayer, SeasonGame, SeasonState, Storyline, StoryKind } from './types';
 import { squadFor } from './world';
@@ -117,6 +118,8 @@ export function storyStep(state: SeasonState, week: number, ev: WeekEvents): Mom
   // A decision left open last week: the staff's chart stood (or the chance passed).
   for (const s of stories) {
     if (s.status !== 'open' || !s.decision || s.decision.chosen !== undefined || s.decision.week >= week) continue;
+    // A coach's call goes to the staff in its own step (season/calls.ts `callStep`).
+    if (s.kind === 'call') continue;
     if (keepsGoing(s)) {
       s.decision.chosen = '';
       s.beats.push({ week, text: s.decision.act === 'visit' ? 'NO VISIT THIS TIME' : s.decision.act === 'inhome' ? 'NO IN-HOME' : 'THE STAFF KEPT THE CHART', tone: 'flat' });
@@ -484,6 +487,10 @@ export function decide(state: SeasonState, storyId: string, id: string): void {
   const s = state.stories?.find((x) => x.id === storyId);
   const d = s?.decision;
   if (!s || !d || d.chosen !== undefined || !d.options.some((o) => o.id === id)) return;
+  if (s.kind === 'call') {
+    takeCall(state, s, id);
+    return;
+  }
   d.chosen = id;
   const o = d.options.find((x) => x.id === id)!;
   if (keepsGoing(s)) {
@@ -504,7 +511,7 @@ export function decide(state: SeasonState, storyId: string, id: string): void {
 }
 
 /** `id` starts at `slot`: a user-edited chart is edited, a staff chart gets the pin. */
-function pinStarter(state: SeasonState, slot: string, id: string): void {
+export function pinStarter(state: SeasonState, slot: string, id: string): void {
   const ts = (state.teamState[state.config.userTeamId] ??= {} as never);
   if (ts.depth && !state.config.delegate.depthChart) {
     const list = (ts.depth[slot] ?? []).filter((x) => x !== id);

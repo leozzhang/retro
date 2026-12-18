@@ -6,7 +6,8 @@ import { VIEW_W } from '../engine/constants';
 import { DEPARTURES, meetOdds, seniorsLeaving } from '../season/departures';
 import { projLabel } from '../season/draft';
 import type { DraftPick, SeasonState } from '../season/types';
-import { credOf, MEETINGS, openPromises, PROMISE_LABEL, PROMISE_SHORT, retentionAsk, wordLabel } from '../season/meetings';
+import { PROMISE_SHORT, retentionAsk } from '../season/meetings';
+import { retentionLines } from './meetingScreen';
 import { squadFor } from '../season/world';
 import { drawHint } from './hud';
 import { ovrColor, shortName } from './rosterScreen';
@@ -184,13 +185,9 @@ function drawWatch(g: CanvasRenderingContext2D, s: SeasonState, v: DeparturesVie
     g.fillRect(4, CARD_Y, VIEW_W - 8, 340 - CARD_Y);
     text(g, `${athleteName(a).toUpperCase()}  ${a.pos}  ${classLabel(a)}  PROJECTS ${projLabel(e.proj)}`, 10, CARD_Y + 4);
     const want = retentionAsk(s, id, 'draft');
-    [
-      'MEET: A TALK MAY BRING HIM BACK FOR ANOTHER SEASON.',
-      'THE HIGHER HE PROJECTS, THE HARDER HE IS TO KEEP.',
-      'A PLAYER WHO PUTS THE TEAM FIRST LISTENS MORE.',
-      want ? `HE WANTS: ${PROMISE_LABEL[want.ask]}` : '',
-      `YOUR WORD: ${wordLabel(credOf(s))}  ${openPromises(s).length}/${MEETINGS.cap} PROMISES OPEN`,
-    ].forEach((t, i) => text(g, t, 10, CARD_Y + 20 + i * 10, { color: i === 3 ? GOLD : DIM }));
+    const lines = want ? retentionLines(s, a, want.ask, want.alt, 56) : [];
+    lines.push({ t: 'MEET: AN HONEST TALK, NO PROMISE. THE HIGHER HE', c: DIM }, { t: 'PROJECTS, THE LESS LIKELY IT WORKS.', c: DIM });
+    lines.slice(0, 11).forEach((l, i) => text(g, l.t, 10, CARD_Y + 18 + i * 10, { color: l.c, shadow: false }));
     const live = !done(s) && !s.config.delegate.departures;
     const btn = (r: typeof MEET_BTN, label: string) => {
       g.fillStyle = inBox(r, v.mx, v.my) ? '#2a3a52' : '#1f2a3a';

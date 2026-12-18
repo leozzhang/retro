@@ -279,7 +279,7 @@ const simCache = new WeakMap<SeasonState, Read>();
  * (`simCulture`): as the season, or the offseason's stage and round, opened.
  */
 export function cultures(state: SeasonState, live = true): Map<string, Culture> {
-  const base = `${state.year}|${state.offseason?.stage ?? ''}|${state.offseason?.round ?? ''}|${state.history?.length ?? 0}|${state.config.build ?? ''}|${state.config.buildTeam ?? ''}`;
+  const base = `${state.year}|${state.offseason?.stage ?? ''}|${state.offseason?.round ?? ''}|${state.history?.length ?? 0}|${state.config.build ?? ''}|${state.config.buildTeam ?? ''}|${JSON.stringify(state.teamState[state.config.userTeamId]?.cn ?? null)}`;
   const key = live ? `${base}|${state.phase}|${state.week}|${Object.values(state.teamState).reduce((s, t) => s + (t.gp ?? 0), 0)}` : base;
   const c = live ? cache : simCache;
   const hit = c.get(state);
@@ -321,7 +321,9 @@ export function cultures(state: SeasonState, live = true): Map<string, Culture> 
     };
     const c = {} as Culture;
     // An axis with no facts yet (style, until its decisions exist) stays where it started.
-    for (const k of AXES) c[k] = r2(clamp1(fact[k] === undefined ? start[k] : w * start[k] + (1 - w) * fact[k]!));
+    // The coach's calls (season/calls.ts): the user's own leans, laid on top and fading by season.
+    const cn = state.teamState[t.id]?.cn;
+    for (const k of AXES) c[k] = r2(clamp1((fact[k] === undefined ? start[k] : w * start[k] + (1 - w) * fact[k]!) + (cn?.[k] ?? 0)));
     map.set(t.id, c);
   }
   c.set(state, { key, map, facts, mean });

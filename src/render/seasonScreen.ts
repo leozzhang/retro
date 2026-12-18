@@ -540,7 +540,8 @@ function drawWeekStory(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonVie
     y += 48;
   }
   // The storylines running, one line each; their stakes and beats are on the STORYLINES page.
-  const open = (s.stories ?? []).filter((st) => st.status === 'open' && st.stakes);
+  // Promises first: they're what the user has to act on.
+  const open = (s.stories ?? []).filter((st) => st.status === 'open' && st.stakes).sort((x, y) => +(y.kind === 'promise') - +(x.kind === 'promise'));
   const room = Math.floor((REPLAY_BTN.y - 2 - (y + 11)) / 11);
   if (open.length && room > 0) {
     text(g, 'STORYLINES', PX + 8, y, { color: ACCENT, shadow: false });
@@ -550,7 +551,8 @@ function drawWeekStory(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonVie
       const tail = storyTail(s, st);
       const row = storyTag(s, st, 27 - (tail ? tail.length + 1 : 0));
       drawRich(g, row, PX + 8, y, { color: '#ffffff', shadow: false });
-      if (tail) text(g, tail, PX + HALF_W - 8, y, { align: 'right', color: st.decision && st.decision.chosen === undefined ? GOLD : SOFT, shadow: false });
+      const slip = st.kind === 'promise' && st.k?.slip;
+      if (tail) text(g, tail, PX + HALF_W - 8, y, { align: 'right', color: st.decision && st.decision.chosen === undefined ? GOLD : slip ? RED : SOFT, shadow: false });
       y += 11;
     }
     if (shown.length < open.length) text(g, `+${open.length - shown.length} MORE (Y)`, PX + 8, y, { color: DIM, shadow: false });
@@ -565,11 +567,13 @@ const STORY_SHORT: Record<Storyline['kind'], string> = {
   bowlChase: 'BOWL CHASE', rivalry: 'RIVALRY', reunion: 'REUNION', homecoming: 'HOMECOMING',
   recruitment: 'RECRUIT', recruitClass: 'THE CLASS', confRace: 'CONF RACE', bubble: 'PLAYOFF', award: 'AWARD',
   transferRisk: 'UNHAPPY', phenom: 'PHENOM', seniorDay: 'SENIOR DAY', draftStock: 'DRAFT', newFace: 'NEW FACE',
+  promise: 'PROMISE', call: 'YOUR CALL',
 };
 
 /** "SLUMP QB SMITH": a storyline's short name and its player (position, last name, linked), in `n` characters. */
 function storyTag(s: SeasonState, st: Storyline, n: number): RichLine {
-  const head = STORY_SHORT[st.kind] ?? st.title;
+  // A coach's call says what it's about; everything else its kind in a word.
+  const head = st.kind === 'call' ? st.title : STORY_SHORT[st.kind] ?? st.title;
   if (!st.star) return { t: head.slice(0, n), spans: [] };
   const pre = `${head} ${st.star.pos} `;
   const last = (st.star.name.split(' ').pop() ?? st.star.name).slice(0, Math.max(1, n - pre.length));
@@ -583,6 +587,7 @@ function storyTail(s: SeasonState, st: Storyline): string {
   if (game) return `VS ${teamById(game.home === st.team ? game.away : game.home).abbr}`;
   switch (st.kind) {
     case 'breakoutWatch': return st.k?.need ? `${st.k.starts}/${st.k.need} GS` : '';
+    case 'promise': return st.meter ? st.meter.label : st.k?.slip ? 'SLIPPING' : '';
     case 'unbeaten': return recordText(records(s).get(st.team)!);
     case 'bowlChase': return /NEED \d+/.exec(st.stakes)?.[0] ?? '';
     case 'heisman': {
@@ -876,7 +881,9 @@ const STORY_TOP = 50;
 
 function storyRows(s: SeasonState): Storyline[] {
   const all = [...(s.stories ?? [])];
-  return [...all.filter((x) => x.status === 'open').reverse(), ...all.filter((x) => x.status !== 'open').reverse()];
+  const opened = all.filter((x) => x.status === 'open').reverse();
+  // Open promises first (season/meetings.ts): they're what the user has to act on.
+  return [...opened.filter((x) => x.kind === 'promise'), ...opened.filter((x) => x.kind !== 'promise'), ...all.filter((x) => x.status !== 'open').reverse()];
 }
 
 export function storiesMaxScroll(s: SeasonState): number {
@@ -914,7 +921,7 @@ function drawStorylines(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonVi
     const hot = inBox({ x: PX, y, w: PW, h: STORY_ROW - 2 }, v.mx, v.my);
     g.fillStyle = hot ? '#1f2a3a' : open ? '#18202c' : '#11161e';
     g.fillRect(PX + 4, y, PW - 8, STORY_ROW - 3);
-    g.fillStyle = st.decision && st.decision.chosen === undefined ? GOLD : open ? ACCENT : DIM;
+    g.fillStyle = st.decision && st.decision.chosen === undefined ? GOLD : open && st.kind === 'promise' && st.k?.slip ? RED : open ? ACCENT : DIM;
     g.fillRect(PX + 4, y, 2, STORY_ROW - 3);
     const teams = [st.team, ...(st.game ? [s.games.find((x) => x.id === st.game)].flatMap((x) => (x ? [x.home, x.away] : [])) : [])];
     if (st.star) {

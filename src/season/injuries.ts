@@ -5,6 +5,7 @@ import type { Rng } from '../engine/math';
 import type { GameGrade } from './grades';
 import type { InjuryEvent, InjuryLevel, SeasonState, TeamState } from './types';
 import { seasonRng } from './world';
+import { callHurt } from './callFx';
 
 /**
  * Health and injuries, rolled after each game from its grades (season/grades.ts): every snap a player
@@ -109,12 +110,14 @@ export function injureGame(state: SeasonState, gameId: string, week: number, squ
   for (const sq of squads) {
     const ts: TeamState = (state.teamState[sq.team.id] ??= {});
     const starting = new Set(Object.values(starters(sq)).map((a) => a.id));
+    // A coach's call this week: full pads or a light week (season/calls.ts).
+    const call = callHurt(ts, week);
     for (const a of sq.athletes) {
       const g = grades.get(a.id);
       if (!g || !g.snaps) continue;
       const rng = seasonRng(state, 'injury', gameId, a.id);
       const h = healthOf(a);
-      const risk = injuryRisk(POS_ROLE[a.pos], g) * (1 + INJURY.hurtRisk * (100 - h) / 100) * level;
+      const risk = injuryRisk(POS_ROLE[a.pos], g) * (1 + INJURY.hurtRisk * (100 - h) / 100) * level * call;
       if (rng() < 1 - Math.exp(-risk)) {
         const wk = pickWeeks(rng);
         const type = injuryType(wk, rng);

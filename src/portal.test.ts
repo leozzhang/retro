@@ -83,7 +83,8 @@ describe('who enters', () => {
     const mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
     expect(gems.length).toBeGreaterThan(10);
     // Seniors have graduated by now, so the charts are next year's and the buried are underclassmen.
-    expect(mean(gems)).toBeGreaterThan(1.4 * mean(starts));
+    // About 1.35-1.5x by season: one season's path moves it (a coach's call on the user's team shifts it).
+    expect(mean(gems)).toBeGreaterThan(1.3 * mean(starts));
     expect(Math.max(...gems)).toBeGreaterThan(0.3);
   });
 
@@ -217,7 +218,7 @@ describe('the user side', () => {
     const [go, stay] = Object.keys(s.portal!.leaving);
     actOnLeaving(s, go, 'encourage');
     actOnLeaving(s, stay, 'promise', 'start');
-    expect(s.teamState[user].progress![stay].pr).toEqual({ kind: 'start', year: s.year + 1, to: user, m: 1 });
+    expect(s.teamState[user].progress![stay].pr).toMatchObject({ kind: 'start', year: s.year + 1, to: user, m: 1, games: 12, need: 8 });
     advanceOffseason(s);
     expect(s.portal!.entrants.some((e) => e.id === go)).toBe(true);
   });

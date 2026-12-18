@@ -326,6 +326,15 @@ const SETTINGS: {
     read: (c) => (c.delegate.meetings ? 1 : 0),
   },
   {
+    section: 'DYNASTY', label: "COACH'S CALLS", help: 'QUICK DECISIONS DURING THE SEASON: YOU MAKE THEM, OR YOUR STAFF DOES',
+    options: ['YOU', 'STAFF'], start: 0,
+    apply: (c, i) => {
+      if (i) c.delegate.calls = true;
+      else delete c.delegate.calls;
+    },
+    read: (c) => (c.delegate.calls ? 1 : 0),
+  },
+  {
     section: 'DYNASTY', label: 'PROGRAM BUILD', help: 'WHO YOUR PROGRAM IS ON DAY ONE. IT MOVES WITH WHAT YOU DO',
     options: BUILDS.map((b) => b.label), start: 0, newOnly: true,
     apply: (c, i) => {
@@ -1762,7 +1771,9 @@ export class Game {
     }
     const d = m.kind === 'decision' ? storyOf(s, m)?.decision : undefined;
     if (d && d.chosen === undefined) {
-      const i = input.hit('Digit1') ? 0 : input.hit('Digit2') ? 1 : input.mouse.pressed ? decisionAt(input.mouse.x, input.mouse.y) : -1;
+      const n = d.options.length;
+      const call = d.act === 'call';
+      const i = input.hit('Digit1') ? 0 : input.hit('Digit2') ? 1 : n > 2 && input.hit('Digit3') ? 2 : input.mouse.pressed ? decisionAt(input.mouse.x, input.mouse.y, n, call) : -1;
       if (i >= 0 && d.options[i]) {
         decide(s, m.arc!, d.options[i].id);
         sfx('jingleDecide');

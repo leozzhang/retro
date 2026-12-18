@@ -26,6 +26,8 @@ export interface Delegation {
   recruiting?: boolean;
   /** Player meetings: the open door in season (season/meetings.ts). Missing means players come to the user. */
   meetings?: boolean;
+  /** Coach's calls: the week's quick decisions (season/calls.ts). Missing means the user makes them. */
+  calls?: boolean;
 }
 
 export interface SeasonConfig {
@@ -262,7 +264,7 @@ export interface Progress {
   pot?: number;
   /** A coach decision under his morale (season/morale.ts): signed, and what it was. It fades. */
   me?: number;
-  mk?: 'bench' | 'job' | 'rsDenied' | 'promised' | 'brushed' | 'released';
+  mk?: 'bench' | 'job' | 'rsDenied' | 'promised' | 'brushed' | 'released' | 'call';
   /** The season the coach set his expectations straight (season/meetings.ts): he expects less of a role. */
   hx?: number;
   /** The week he last came to the coach's door (`year * 100 + week`). */
@@ -273,6 +275,18 @@ export interface Progress {
   pr?: CoachPromise;
   /** The year a promise to him was broken: it pushes him toward the portal that offseason. */
   pb?: number;
+  /** The broken promise was a meeting promise (season/meetings.ts): it pushes harder, and he holds a grudge. */
+  pbm?: 1;
+  /** The season a broken meeting promise left him with a grudge: his morale is capped into next season. */
+  gr?: number;
+  /** A kept start or snaps promise: the offseason of season `y` he's loyal (`w` off his portal and declare logits). */
+  ly?: { y: number; w: number };
+  /** An open meeting promise is on track this week: a little more XP (season/progression.ts). */
+  pt?: 1;
+  /** A coach's call sits him for the game at this stamp (`year * 100 + week`; season/calls.ts). */
+  sus?: number;
+  /** A coach's call changes his practice XP the week at stamp `w` by `v` (season/calls.ts). */
+  cx?: { w: number; v: number };
   /**
    * A coach of his left in the offseason after `year` (season/carousel.ts `reactToDepartures`): which
    * chair, their bond (0-1, from seasons together), and the school he went to if he's still in FBS.
@@ -310,6 +324,13 @@ export interface CoachPromise {
   eg0?: number;
   /** `throw`/`run`: the team's pass share (of yards) when it was made. */
   base?: number;
+  /**
+   * The terms in numbers (season/meetings.ts `termsFor`): over `games` games, `need` keeps it and `bent`
+   * bends it (starts, games played, or emphasis weeks by kind).
+   */
+  games?: number;
+  need?: number;
+  bent?: number;
 }
 
 /** The user's word as a coach (season/meetings.ts): credibility 0..1 and the record behind it. Follows him across jobs. */
@@ -348,6 +369,16 @@ export interface TeamState {
   st?: Record<string, string>;
   /** Games played this season. */
   gp?: number;
+  /** A kept spotlight promise: recruits at group `g` see a showcase through season `y` (season/recruiting.ts). */
+  show?: { g: Group; y: number };
+  /** Coach's calls (season/calls.ts): the team's mood from them `v` as of game count `g`, fading by game. */
+  cm?: { v: number; g: number };
+  /** A coach's call for the week of `w`: the team's practice XP and injury risk multipliers. */
+  cw?: { w: number; xp?: number; hurt?: number };
+  /** Calls made this season: the week of each type's last one (season/calls.ts). */
+  cl?: Record<string, number>;
+  /** Coach's calls' nudges to the program's culture axes, carried across seasons with a fade (season/culture.ts). */
+  cn?: Partial<Record<'build' | 'room' | 'style' | 'reach', number>>;
   /** Healthy starters who lost the job this season (season/morale.ts), for the culture's room (season/culture.ts). */
   bn?: number;
   /** The user's players at his door this week (season/meetings.ts). */
@@ -1050,7 +1081,8 @@ export interface Moment {
 }
 
 export type StoryKind = 'nextManUp' | 'breakoutWatch' | 'slump' | 'heisman' | 'unbeaten' | 'bowlChase' | 'rivalry' | 'reunion' | 'homecoming'
-  | 'recruitment' | 'recruitClass' | 'confRace' | 'bubble' | 'award' | 'transferRisk' | 'phenom' | 'seniorDay' | 'draftStock' | 'newFace';
+  | 'recruitment' | 'recruitClass' | 'confRace' | 'bubble' | 'award' | 'transferRisk' | 'phenom' | 'seniorDay' | 'draftStock' | 'newFace'
+  | 'promise' | 'call';
 
 export interface StoryBeat {
   week: number;
@@ -1066,8 +1098,11 @@ export interface StoryBeat {
 export interface StoryDecision {
   prompt: string;
   slot: string;
-  act?: 'depth' | 'visit' | 'inhome';
-  options: { label: string; sub: string; id: string }[];
+  act?: 'depth' | 'visit' | 'inhome' | 'call';
+  /** A coach's call (season/calls.ts): each option's effects as lines, and what it does. */
+  options: { label: string; sub: string; id: string; fx?: CallLine[]; eff?: CallFx[] }[];
+  /** A coach's call: the option the staff takes if the user doesn't answer. */
+  staff?: string;
   /** The option taken (an id), once decided. */
   chosen?: string;
   /** The week it was offered. */
@@ -1144,3 +1179,24 @@ export interface OfficeState {
   /** The room tier last shown, to announce a move. */
   tier: number;
 }
+
+/** One effect line on a coach's call card: plain words, and whether it reads good, bad or neither. */
+export interface CallLine {
+  t: string;
+  tone: 'up' | 'down' | 'flat';
+}
+
+/** What a coach's call does (season/calls.ts `applyFx`). Player effects name him by id. */
+export type CallFx =
+  | { k: 'team'; v: number }
+  | { k: 'mood'; id: string; v: number }
+  | { k: 'conf'; id: string; v: number }
+  | { k: 'sit'; id: string }
+  | { k: 'xp'; v: number }
+  | { k: 'pxp'; id: string; v: number }
+  | { k: 'hurt'; v: number }
+  | { k: 'heal'; v: number }
+  | { k: 'axis'; a: 'build' | 'room' | 'style' | 'reach'; v: number }
+  | { k: 'start'; id: string; slot: string }
+  | { k: 'interest'; id: string; v: number }
+  | { k: 'chance'; p: number; fx: CallFx[] };

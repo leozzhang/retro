@@ -7,6 +7,7 @@ import { clamp, hashString, mulberry32, type Rng } from '../engine/math';
 import { CONFIDENCE, confOf, newStarters } from './confidence';
 import { applyDelta } from './progression';
 import { withClass } from './classes';
+import { callSits } from './callFx';
 import type { SeasonState, TeamState } from './types';
 
 /** A random stream for one thing in one season, so results don't depend on the order things are simulated in. */
@@ -31,13 +32,17 @@ export function squadFor(state: SeasonState, teamId: string): Squad {
   let levels = 0;
   let form = '';
   // Redshirts he elected this season (season/redshirts.ts): off the field until the offseason.
-  const sit = new Set<string>();
+  const sit = new Map<string, true | 'call'>();
   for (const [id, p] of Object.entries(prog)) {
     levels += p.lvl;
     if (p.c || p.sp || p.bh || p.dev || p.pot) form += `${id}:${p.c ?? 0}:${p.sp ?? 0}:${p.bh ?? 0}:${p.dev ?? ''}:${p.pot ?? 0},`;
     if (sittingOut(state, p)) {
-      sit.add(id);
+      sit.set(id, true);
       form += `${id}:rs,`;
+    } else if (callSits(state, p)) {
+      // A coach's call sits him this week (season/calls.ts).
+      sit.set(id, 'call');
+      form += `${id}:sus,`;
     }
   }
   const key = `${levels}|${JSON.stringify(inj)}|${JSON.stringify(hp)}|${form}|${JSON.stringify(ts.st ?? null)}|${ts.gp ?? 0}|${(state.injuryLog ?? []).length}|${rosterKey(ts)}|${ts.pin ? `${ts.pin.slot}:${ts.pin.id}` : ''}`;
@@ -52,13 +57,13 @@ export function squadFor(state: SeasonState, teamId: string): Squad {
       const w = inj[a.id];
       const h = hp[a.id];
       const c = confOf(p);
-      const s = sit.has(a.id);
+      const s = sit.get(a.id);
       if (!w && !d && h === undefined && !c && !p?.dev && !p?.pot && !s) return a;
       return {
         ...a,
         ...(d ? { r: applyDelta(a.r, d) } : {}),
         ...(w ? { injury: { ...w } } : {}),
-        ...(s ? { sitting: true } : {}),
+        ...(s ? { sitting: s } : {}),
         ...(h !== undefined ? { health: h } : {}),
         ...(c ? { conf: c } : {}),
         ...(p?.dev ? { dev: p.dev } : {}),

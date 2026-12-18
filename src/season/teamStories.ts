@@ -1,5 +1,4 @@
-import { athleteName, healthy, starters } from '../data/depth';
-import type { Athlete } from '../data/athletes';
+import { athleteName, starters } from '../data/depth';
 import { overall } from '../data/positions';
 import { prospect } from '../data/recruits';
 import { joinYear } from '../data/rosterGen';
@@ -7,7 +6,6 @@ import { CALENDAR } from '../data/season/calendar';
 import { CONF_RULES } from '../data/season/conferences';
 import { TEAMS, teamById } from '../data/teams';
 import { AWARDS, awardRace } from './awards';
-import { START_SLOTS } from './confidence';
 import { seniorsLeaving, teamProjections } from './departures';
 import { roundOf } from './draft';
 import { impact, statLine } from './gameStars';
@@ -16,7 +14,7 @@ import { momentPlayer, MOMENTS, nextText, withPos } from './moments';
 import { latestPoll, rankIn } from './polls';
 import { selectPlayoff } from './postseason';
 import { standings } from './standings';
-import { decisionMoment, had, open, STORY, type StoryKit } from './storylines';
+import { had, open, type StoryKit } from './storylines';
 import type { SeasonState, Storyline } from './types';
 
 /**
@@ -220,7 +218,7 @@ function awards(k: StoryKit): void {
 // ---------------------------------------------------------------- morale: a transfer risk
 
 function transferRisk(k: StoryKit): void {
-  const { state, u, week, sq, add, beat, resolve, out, roles } = k;
+  const { state, u, sq, add, beat, resolve } = k;
   if (state.phase === 'offseason') return;
   const ts = state.teamState[u];
   const ctx = moraleContext(state, sq);
@@ -260,31 +258,8 @@ function transferRisk(k: StoryKit): void {
     const star = momentPlayer(a, u);
     const s = add({ id: `transferRisk:${a.id}:${state.year}`, kind: 'transferRisk', team: u, title: 'TRANSFER RISK', star, stakes: `${why.text}. HE COULD HIT THE PORTAL` });
     beat(s, `${withPos(star)} IS MISERABLE`, 'down', { tier: 2, w: 1 + (MOMENTS.posW[a.pos] ?? 0.5), sub: `${withPos(star)} IS MISERABLE`, lines: [why.text, 'HE COULD HIT THE PORTAL THIS OFFSEASON'] });
-    // Unhappy about his role, with a starting job he could take: the user can give him one.
-    const slot = why.driver === 'role' && !roles.has(a.id) && healthy(a) ? slotFor(k, a) : undefined;
-    if (slot) {
-      const cur = st[slot];
-      s.slot = slot;
-      s.other = momentPlayer(cur, u);
-      s.decision = {
-        prompt: `${withPos(star)} WANTS TO PLAY. GIVE HIM THE START AT ${slot}?`, slot, act: 'depth', week,
-        options: [
-          { id: a.id, label: `START ${withPos(star)}`, sub: `${star.ovr} OVR. A STARTING JOB CAN WIN HIM BACK; ${withPos(s.other)} LOSES HIS` },
-          { id: '', label: 'KEEP THE CHART', sub: `${withPos(s.other)} STAYS THE STARTER. HE MAY LOOK ELSEWHERE` },
-        ],
-      };
-      out.push(decisionMoment(state, week, s));
-    }
+    // His way out of it is the coach's door (season/meetings.ts): a player who matters and is unhappy asks there.
   }
-}
-
-/** A starting slot an unhappy backup could take: his position's, its starter no hot hand and in no story. */
-function slotFor(k: StoryKit, a: Athlete): string | undefined {
-  const st = starters(k.sq);
-  const busy = new Set((k.state.stories ?? []).filter((x) => x.status === 'open' && x.slot).map((x) => x.slot));
-  return START_SLOTS.filter((slot) => st[slot] && st[slot].pos === a.pos && !busy.has(slot) && (k.sq.depth[slot] ?? []).includes(a.id))
-    .filter((slot) => (k.prog(st[slot].id)?.c ?? 0) < STORY.hotHand && overall(a.r, a.pos) >= overall(st[slot].r, st[slot].pos) - TSTORY.riskReach)
-    .sort((x, y) => overall(st[x].r, st[x].pos) - overall(st[y].r, st[y].pos))[0];
 }
 
 // ---------------------------------------------------------------- new faces

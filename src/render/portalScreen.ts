@@ -15,7 +15,8 @@ import {
 import { SCOUT_TIERS } from '../season/scouting';
 import { commitsOf, releasable } from '../season/recruiting';
 import type { PortalEntrant, PortalReason, SeasonState } from '../season/types';
-import { credOf, MEETINGS, openPromises, PROMISE_LABEL, PROMISE_SHORT, retentionAsk, wordLabel } from '../season/meetings';
+import { PROMISE_SHORT, retentionAsk } from '../season/meetings';
+import { retentionLines } from './meetingScreen';
 import { prospect } from '../data/recruits';
 import { drawHint } from './hud';
 import { ovrColor, shortName } from './rosterScreen';
@@ -485,15 +486,10 @@ function drawLeaving(g: CanvasRenderingContext2D, s: SeasonState, board: Board, 
     text(g, `${athleteName(a).toUpperCase()}  ${a.pos}  ${classLabel(a)}`, 10, CARD_Y + 4);
     text(g, `${REASON_LABEL[e.reason]}  ${leaning(e)}`, 10, CARD_Y + 16, { color: SOFT });
     const want = retentionAsk(s, id, e.reason);
-    if (want) text(g, `HE WANTS: ${PROMISE_LABEL[want.ask]}`, 10, CARD_Y + 28, { color: GOLD });
-    const open = openPromises(s).length;
-    text(g, `YOUR WORD: ${wordLabel(credOf(s))}  ${open}/${MEETINGS.cap} PROMISES OPEN`, 10, CARD_Y + 40, { color: SOFT });
-    [
-      'MEET: A STRAIGHT TALK MAY KEEP HIM.',
-      'PROMISE HIS ASK, OR OFFER SOMETHING ELSE (WORTH LESS',
-      'TO HIM). JUDGED OVER NEXT SEASON: KEPT, BENT, BROKEN.',
-      'ENCOURAGE: HE ENTERS, WITH NO HARD FEELINGS.',
-    ].forEach((t, i) => text(g, t, 10, CARD_Y + 56 + i * 10, { color: DIM }));
+    const pa = board.players.get(id)?.a;
+    const lines = want && pa ? retentionLines(s, pa, want.ask, want.alt, 60) : [];
+    lines.push({ t: 'MEET: AN HONEST TALK, NO PROMISE. IT MAY KEEP HIM.', c: DIM }, { t: 'ENCOURAGE: HE ENTERS THE PORTAL, NO HARD FEELINGS.', c: DIM });
+    lines.slice(0, 11).forEach((l, i) => text(g, l.t, 10, CARD_Y + 28 + i * 10, { color: l.c, shadow: false }));
     if (!round && !s.config.delegate.portal && (!e.act || e.act === 'go')) {
       leavingActions(s, id, e.reason).forEach((l, i) => drawButton(g, actionRect(i), `${i + 1} ${l}`, v));
     }

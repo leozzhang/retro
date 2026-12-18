@@ -1,3 +1,4 @@
+import { callStep, fadeCalls } from './calls';
 import { syncAlumni } from './alumni';
 import { CALENDAR } from '../data/season/calendar';
 import { TEAMS, teamById } from '../data/teams';
@@ -28,7 +29,7 @@ import { GAME_SIM, settleTie, simGame, winOdds } from './simGame';
 import { emphasisMods, groupOf, type TeamMods } from './emphasis';
 import { openRecruiting, recruitWeek } from './recruiting';
 import { redshirtWeek } from './redshirts';
-import { meetingWeek } from './meetings';
+import { campMeetings, meetingWeek, voidHurtPromises } from './meetings';
 import { seasonOpener } from './offseasonMoments';
 import { STANDARD } from '../data/emphasis';
 import { autoGamePlan, type GamePlan } from './staff';
@@ -63,8 +64,11 @@ export function newSeason(config: SeasonConfig, seed: number, year: number = CAL
   };
   // Progression, morale, rosters and staffs carry over, without last season's week marks.
   for (const [id, ts] of Object.entries(prev?.teamState ?? {})) {
-    if (!ts.progress && !ts.mo && !ts.roster && !ts.staff && !ts.ga && !ts.pipe) continue;
+    if (!ts.progress && !ts.mo && !ts.roster && !ts.staff && !ts.ga && !ts.pipe && !ts.cn) continue;
     const next = JSON.parse(JSON.stringify({ progress: ts.progress, mo: ts.mo, roster: ts.roster, staff: ts.staff, ga: ts.ga, pipe: ts.pipe })) as TeamState;
+    // The coach's calls' culture leans carry on, fading (season/calls.ts).
+    const cn = fadeCalls(ts.cn);
+    if (cn) next.cn = cn;
     for (const p of Object.values(next.progress ?? {})) {
       delete p.up;
       delete p.gp;
@@ -86,6 +90,8 @@ export function newSeason(config: SeasonConfig, seed: number, year: number = CAL
   // The opener's facts for the programs' stories (season/programStory.ts).
   openWhy(prev?.phase === 'offseason' ? prev : undefined, state);
   if (prev) state.news.push(...spotlights(state));
+  // Camp meetings: players who matter want a word before the first game (season/meetings.ts).
+  campMeetings(state);
   return state;
 }
 
@@ -314,6 +320,8 @@ const results: WeekStep = (state, ctx) => {
     if (grades) events.push(...injureGame(state, id, ctx.week, [home, away], grades));
   }
   if (!events.length) return;
+  // A season-ending injury calls off his meeting promises (season/meetings.ts).
+  if (events.some((e) => e.team === user && e.season)) voidHurtPromises(state);
   (state.injuryLog ??= []).push(...events);
   const told = (e: InjuryEvent) =>
     state.news.push({
@@ -418,6 +426,11 @@ const office: WeekStep = (state, ctx) => {
  * Story (display only, no randomness): the user's storylines open, move and close (season/storylines.ts),
  * then the week's moments for the Week Wrap (season/moments.ts). Last, so they see everything the week did.
  */
+/** The coach's calls (season/calls.ts): after the storylines, which stay display only. */
+const calls: WeekStep = (state, ctx) => {
+  callStep(state, ctx.week);
+};
+
 const moments: WeekStep = (state, ctx) => {
   const beats = storyStep(state, ctx.week, ctx.events);
   (state.moments ??= []).push(...mergeWeek([...weekMoments(state, ctx.week, ctx.events), ...beats], state.stories));
@@ -462,6 +475,7 @@ export const WEEK_STEPS: { name: string; run: WeekStep }[] = [
   { name: 'transition', run: transition },
   { name: 'office', run: office },
   { name: 'moments', run: moments },
+  { name: 'calls', run: calls },
 ];
 
 /**

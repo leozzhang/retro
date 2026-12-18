@@ -1,3 +1,5 @@
+import { callXp } from './callFx';
+import { promiseXp } from './meetings';
 import { templateValue, TEMPLATES, type Athlete, type ClassYear, type DevTrait } from '../data/athletes';
 import { buildSquad, generatedAthlete, type Squad } from '../data/depth';
 import { OVR_WEIGHTS, overallRaw, POSITIONS, type Position } from '../data/positions';
@@ -134,6 +136,8 @@ export interface Multiplier {
   year: number;
   /** 1 with a point or more of room; `atPotential` at his potential, and less past it. */
   potential: number;
+  /** An open promise on track (season/meetings.ts `promiseXp`). */
+  promise: number;
   total: number;
 }
 
@@ -158,8 +162,9 @@ export function xpMultiplier(a: Athlete, p: Progress | undefined, mood: number):
   const morale = 1 + PROGRESSION.moraleXp * clamp(mood, -1, 1);
   const year = YEAR_XP[a.year] - (a.redshirt ? REDSHIRT_XP : 0);
   const potential = potentialFactor(room);
-  const total = clamp(headroom * dev * confidence * morale * year, PROGRESSION.multMin, PROGRESSION.multMax) * potential;
-  return { headroom, dev, confidence, morale, year, potential, total };
+  const promise = promiseXp(p);
+  const total = clamp(headroom * dev * confidence * morale * year, PROGRESSION.multMin, PROGRESSION.multMax) * potential * promise;
+  return { headroom, dev, confidence, morale, year, potential, promise, total };
 }
 
 /** XP from one game before the multiplier: playing time, plus the average snap grade. */
@@ -233,12 +238,12 @@ export function progressTeam(
     const g = grades.get(a.id);
     const played = !!g && g.team === squad.team.id && g.snaps > 0;
     // A redshirt he elected: a week of scout team and the weight room, no game and no tags.
-    if (!played && !a.sitting) continue;
+    if (!played && a.sitting !== true) continue;
     const p = (prog[a.id] ??= { xp: 0, lvl: 0, d: {} });
     const mult = xpMultiplier(a, p, moraleOf(ts, a)).total;
     if (played) {
       p.gp = (p.gp ?? 0) + 1;
-      p.xp += Math.round(gameXp(g) * mult * program(a.pos));
+      p.xp += Math.round(gameXp(g) * mult * program(a.pos) * callXp(ts, p, week));
       const tags = (p.tags ??= {});
       for (const [k, v] of Object.entries(g.tags) as [RatingKey, number][]) tags[k] = round1((tags[k] ?? 0) + v);
       if (focus) for (const [k, v] of practiceTags(a.pos, g.share, focus.staff, focus.picks)) tags[k] = round1((tags[k] ?? 0) + v);

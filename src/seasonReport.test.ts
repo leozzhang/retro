@@ -35,6 +35,7 @@ import type { GameResult } from './season/types';
 import { autoGamePlan } from './season/staff';
 import { SCHEME_PASS } from './season/staff';
 import { START_SLOTS } from './season/confidence';
+import { decide, pendingDecisions } from './season/storylines';
 import { actOnLeaving, buildBoard, entryOdds, leavingList, MIN_COUNT, PORTAL } from './season/portal';
 import { advanceOffseason, startOffseason, startToPortal } from './season/offseason';
 import { baseRoster } from './season/world';
@@ -46,7 +47,7 @@ import { TEAM_STATE } from './data/fbs/geo';
 import { ACHIEVEMENTS, checkOffice, levelOf, newOffice, type OfficeHook } from './season/achievements';
 import type { OfficeState } from './season/types';
 import { wrapOrder } from './season/moments';
-import { CULTURE } from './season/culture';
+import { CULTURE, cultures } from './season/culture';
 
 /**
  * `npm run season`: simulate whole seasons headlessly and write season.txt. SEASONS=n sets the count,
@@ -391,6 +392,42 @@ function meetings(): string[] {
     out.push(
       `  ${policy.padEnd(8)} asks ${asks} (${Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}), check-ins ${checks}; ` +
         `kept ${j.kept} bent ${j.bent} broken ${j.broken}; word ${credOf(s).toFixed(3)}; room mood ${mood.toFixed(3)}; ${w}-${rec.length - w}`,
+    );
+  }
+  return out;
+}
+
+/**
+ * Coach's calls (docs/CALLS.md): one Georgia season under three coaches, the same seed: one who always
+ * takes the first option, one the last, and one who leaves every call to the staff. Calls a season by
+ * type, the room's mood at the end, the culture's style and room, and the record (calls must not buy
+ * wins: their effects are small and two-sided).
+ */
+function callsReport(): string[] {
+  const out = ['', 'CALLS (Georgia, one season a policy, same seed; target 5-9 a season, records within noise)'];
+  for (const policy of ['first', 'last', 'staff'] as const) {
+    const s = newSeason(defaultConfig('georgia'), 101);
+    while (!seasonOver(s)) {
+      advanceWeek(s);
+      if (policy === 'staff') continue;
+      for (const st of pendingDecisions(s)) {
+        if (st.kind !== 'call') continue;
+        const o = st.decision!.options;
+        decide(s, st.id, (policy === 'first' ? o[0] : o[o.length - 1]).id);
+      }
+    }
+    const list = (s.stories ?? []).filter((x) => x.kind === 'call');
+    const kinds: Record<string, number> = {};
+    for (const c of list) kinds[c.id.split(':')[1]] = (kinds[c.id.split(':')[1]] ?? 0) + 1;
+    const ts = s.teamState.georgia!;
+    const sq = squadFor(s, 'georgia');
+    const mood = sq.athletes.reduce((t, a) => t + moraleOf(ts, a), 0) / sq.athletes.length;
+    const rec = s.games.filter((g) => g.result && (g.home === 'georgia' || g.away === 'georgia'));
+    const w = rec.filter((g) => (g.home === 'georgia' ? g.result!.home > g.result!.away : g.result!.away > g.result!.home)).length;
+    const cu = cultures(s).get('georgia')!;
+    out.push(
+      `  ${policy.padEnd(6)} calls ${list.length} (${Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}); ` +
+        `room mood ${mood.toFixed(3)}; style ${cu.style.toFixed(2)} room ${cu.room.toFixed(2)}; ${w}-${rec.length - w}`,
     );
   }
   return out;
@@ -1712,7 +1749,7 @@ it.runIf(process.env.npm_lifecycle_event === 'season')('season report', () => {
   }
   const rows = [
     ...aggregate(seasons), ...pollReport(seasons), `time per season ${(simMs / n / 1000).toFixed(2)} s simulating (${((Date.now() - t0) / n / 1000).toFixed(2)} s with the report's sampling)`,
-    ...progression(seasons), ...injuries(seasons, level, banged), ...confidence(seasons, conf), ...farming(level), ...meetings(), ...morale(mor),
+    ...progression(seasons), ...injuries(seasons, level, banged), ...confidence(seasons, conf), ...farming(level), ...meetings(), ...callsReport(), ...morale(mor),
     ...portalReport(n), ...coaches(), ...partialSim(), ...userGames(), ...gamePages(seasons), ...timeoutsReport(seasons), ...storyReport(seasons), ...awardsReport(seasons), ...detail(seasons[0]),
   ];
   writeFileSync(process.env.SEASON_OUT ?? 'season.txt', rows.join('\n'));

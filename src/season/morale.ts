@@ -1,3 +1,5 @@
+import { grudgeCap } from './meetings';
+import { callMood } from './callFx';
 import { CULTURE, simCulture, type Culture } from './culture';
 import type { Athlete, ClassYear } from '../data/athletes';
 import { healthy, positionOrders, starters, type Squad } from '../data/depth';
@@ -137,7 +139,7 @@ function gamesOf(state: SeasonState, team: string): SeasonGame[] {
 
 const won = (g: SeasonGame, team: string) => (g.home === team ? g.result!.home > g.result!.away : g.result!.away > g.result!.home);
 
-export type TeamMoodPart = 'form' | 'rank' | 'streak' | 'rivalryWin' | 'rivalryLoss' | 'bowlEligible' | 'postseasonWin' | 'playoff';
+export type TeamMoodPart = 'form' | 'rank' | 'streak' | 'rivalryWin' | 'rivalryLoss' | 'bowlEligible' | 'postseasonWin' | 'playoff' | 'call';
 
 /**
  * How the team's season feels, -1..1: recent form, an AP rank, a losing streak, and fading bumps for
@@ -176,6 +178,9 @@ export function teamMood(state: SeasonState, team: string): { value: number; par
     if (g.kind === 'cfp' && !games.slice(0, i).some((x) => x.kind === 'cfp')) bump('playoff', MORALE.events.playoff, since);
     if (w && post) bump('postseasonWin', MORALE.events.postseasonWin, since);
   });
+  // The coach's calls (season/calls.ts), fading by game like the bumps.
+  const call = callMood(state.teamState[team], MORALE.eventFade);
+  if (Math.abs(call) >= 0.01) parts.call = call;
   const value = clamp(Object.values(parts).reduce((a, b) => a + (b ?? 0), 0), -1, 1);
   return { value, parts };
 }
@@ -275,7 +280,7 @@ export function expectedRole(ctx: MoraleContext, a: Athlete): { role: number; cl
 /** The coach decision under his morale, as the reason says it. */
 const COACH_TEXT: Record<NonNullable<Progress['mk']>, string> = {
   job: 'WON THE JOB', bench: 'BENCHED', rsDenied: 'DENIED A REDSHIRT',
-  promised: 'HAS YOUR WORD', brushed: 'SENT AWAY', released: 'PROMISE TAKEN BACK',
+  promised: 'HAS YOUR WORD', brushed: 'SENT AWAY', released: 'PROMISE TAKEN BACK', call: 'YOUR DECISION',
 };
 
 export type MoraleDriver = 'role' | 'team' | 'coach' | 'room';
@@ -331,6 +336,7 @@ const TEAM_TEXT: Record<TeamMoodPart, [string, string]> = {
   bowlEligible: ['BOWL BOUND', 'BOWL BOUND'],
   postseasonWin: ['BOWL WIN', 'BOWL WIN'],
   playoff: ['IN THE PLAYOFF', 'IN THE PLAYOFF'],
+  call: ['LIKED YOUR DECISION', 'UPSET BY YOUR DECISION'],
 };
 
 /** A driver must be at least this big to be the reason; otherwise he's settled. */
@@ -360,6 +366,7 @@ export function moraleReason(ctx: MoraleContext, a: Athlete, m: number): { drive
     case 'coach':
     {
       const mk = ctx.ts?.progress?.[a.id]?.mk;
+      if (mk === 'call') return { driver: pick, text: up ? 'LIKED YOUR DECISION' : 'UPSET BY YOUR DECISION' };
       const fits = mk && (mk === 'job' || mk === 'promised') === up;
       return { driver: pick, text: COACH_TEXT[fits ? mk : up ? 'job' : 'bench'] };
     }
@@ -412,7 +419,9 @@ export function moraleStep(state: SeasonState, ts: TeamState, squad: Squad, rng:
   for (const a of squad.athletes) {
     const m = moraleOf(ts, a);
     const target = moraleTarget(moraleDrivers(ctx, a));
-    mo[a.id] = round2(clamp(m + MORALE.rate * (target - m) + MORALE.noise * gauss(rng), -1, 1));
+    // A grudge from a broken promise holds him down (season/meetings.ts).
+    const cap = grudgeCap(ts.progress?.[a.id], state.year, state.week);
+    mo[a.id] = round2(clamp(Math.min(cap, m + MORALE.rate * (target - m) + MORALE.noise * gauss(rng)), -1, 1));
   }
   ts.mo = mo;
 }

@@ -1,4 +1,4 @@
-import { makePromise, offseasonHonest, promiseBlock, retentionAsk, retentionHold } from './meetings';
+import { declarePull, makePromise, offseasonHonest, promiseBlock, retentionAsk, retentionHold } from './meetings';
 import type { Athlete } from '../data/athletes';
 import { athleteName, generatedAthlete } from '../data/depth';
 import { overall } from '../data/positions';
@@ -121,7 +121,9 @@ function declareOdds(state: SeasonState, pool: Prospect[]): Map<string, Odds> {
     if (x.grad) continue;
     const last = x.a.year === 'JR' || x.a.year === 'SR';
     const pr = proj.get(x.a.id)!;
-    out.set(x.a.id, { p: sigmoid(declareLogit(x.a, pr, last) + (adj[x.a.id] ?? 0)), proj: pr });
+    // A kept promise keeps him; a broken one pushes him out (season/meetings.ts).
+    const pull = declarePull(state.teamState[x.team]?.progress?.[x.a.id], state.year);
+    out.set(x.a.id, { p: sigmoid(declareLogit(x.a, pr, last) + (adj[x.a.id] ?? 0) + pull), proj: pr });
   }
   return out;
 }
