@@ -193,7 +193,50 @@ The lag `tau` is three costs added up, each from its own rating, so QB types fee
 | Nerves (CONFIDENCE.md) | confidence | `shakenAimLag × (1 + pressure)` |
 | Speed cap | `A` | `vmax = 600 + (A − 50) × 40` view px/s |
 
-`pressure` and `moving` are `Play.passContext()`, the same values the throw error uses. On the user's aimed throws, moving is full at the aiming jog (`MOVE_FULL`), for the lag and the throw error alike. It used to be speed / 6, which a QB aiming on the move never got near (about 0.57), so the user's throws on the run were undercharged. The CPU QB and the harness keep speed / 6. The headless harness and the CPU QB don't aim with the mouse, so the balance and ratings reports don't see it. In dev builds, `window.AIM_FEEL` tunes it live (`on = false` to compare).
+`pressure` and `moving` are `Play.passContext()`, the same values the throw error uses. On the user's aimed throws the throwing platform (below) now replaces `moving`. Before that change, on the user's aimed throws, moving is full at the aiming jog (`MOVE_FULL`), for the lag and the throw error alike. It used to be speed / 6, which a QB aiming on the move never got near (about 0.57), so the user's throws on the run were undercharged. The CPU QB and the harness keep speed / 6. The headless harness and the CPU QB don't aim with the mouse, so the balance and ratings reports don't see it. In dev builds, `window.AIM_FEEL` tunes it live (`on = false` to compare).
+
+## Throwing platform (`PLATFORM`, `awkAt`, `stepBase` in sim/passing.ts; 2026-12-18)
+
+The user's aimed throws only. A bad throw comes from feet and arm out of sync or an awkward body, not from moving. Stepping up into the throw costs about nothing. A rollout throwing to the side he's rolling to can be a clean throw, more so with a good `tup`. Fading away, a backpedal, or rolling one way and throwing back across his body costs every QB. The CPU QB, the harness and engine games keep the old `moving` term (speed / 6), so `npm run balance` and `npm run drives` are unchanged. Porting it to the CPU QB is a follow-up.
+
+**Awkwardness, `awkAt(vel, aim, tup)`.** `c` is the cosine between his movement and the throw: 1 into it, 0 square to it, −1 away. `s = (speed − stepFree) / (MOVE_FULL − stepFree)`, clamped 0–1, with `stepFree` 1.0 yd/s.
+
+| Moving | Cost | Rating |
+|---|---|---|
+| Into the throw (c = 1) | `s × rollInto` (0.1) | `composure(tup)` |
+| Square to it (c = 0) | `s × rollPerp` (0.45) | `composure(tup)` |
+| Away from it (c = −1) | `s × awayMax` (1.0) | `offComposure(tup)`: half the tup gap |
+
+Between the rows it blends by `c`. The resulting throw error is `× (1 + awk × errPer)`, with `errPer` 0.8:
+
+| At SHIFT speed (step: no SHIFT) | tup 60 | tup 75 | tup 90 |
+|---|---|---|---|
+| Step up | ×1.06 | ×1.04 | ×1.03 |
+| Step back | ×1.48 | ×1.42 | ×1.36 |
+| Roll, throw that way | ×1.11 | ×1.09 | ×1.06 |
+| Roll, throw downfield | ×1.50 | ×1.40 | ×1.29 |
+| Roll, throw back across | ×1.83 | ×1.71 | ×1.59 |
+| Backpedal (and mid-drop) | ×1.96 | ×1.84 | ×1.72 |
+
+**The base (`Play.qbBase`, `stepBase`, `withBase`): the feet catching up to the arm.**
+- It falls toward `1 − awk` in `tauDown` (0.05 s).
+- It recovers over `tauUp`: 0.32 s at `(tup + acc) / 2` of 60, down to 0.12 s at 95.
+- A throw carries at least `(1 − base) × baseWeight` (0.8). A QB who has just stopped backpedaling, or has just reversed his rollout, needs a beat. A smooth rollout keeps its base. A stumble or a cut zeroes it.
+- Before he aims, the throw is taken as straight downfield.
+
+**On the throw:**
+- `awk` replaces `moving` in the throw error (`throwErrorSd`'s `platform`) and in the aim lag (`aimLag`'s `platform`, `lagPer` 0.1 s a unit).
+- **Zip:** the arm is `× (1 − zipLoss × min(1, awk))` (0.18). A fade-away is slower and dies short of the aim when it's past the shorter reach. The reticle doesn't show this.
+- **Hit as he throws:** an unblocked defender within `hitRange` (1.3 yd) adds `hitAwk × composure(pac)` (0.8). That's on top of the pressure term, with `hitZip` (0.12) more arm lost, and the ball is a duck.
+
+**Controls while aiming:** a walk is `aimStep` (0.28) of his top speed, a short step. SHIFT is `aimRun` (0.75), a real rollout. Before this the walk was 0.44 and SHIFT 0.6, and the walk was already full "on the move".
+
+**What it shows (no meter, no words; render/renderer.ts `FLIGHT_FX`, render/sprites.ts):**
+- **Wind-up, by his feet against the aim:** `throwSet` (a planted stride), `throwStep1/2` (stepping up), `throwRoll1/2` (overhand on the run toward it), `throwSide1/2` (sidearm running across it), `throwFade` (leaning back, front foot up).
+- **Follow-through by the release (`Play.lastRelease.style`):** `throwEndSet`, `throwEndRoll`, `throwEndFall`, `throwEndHit`.
+- **The ball:** every pass spirals (ball frames 8 and 9). Above 0.35 awk it wobbles, rocking both ways above 0.6. A duck (a hit, or over 0.85) flutters end over end.
+- **A clean release** (`awk < cleanAt`, 0.12, no hit): a faint streak off his hand, a puff of turf at the plant foot, and a sharper throw sound with a snap (game/sounds.ts). A duck sounds dull.
+- **F1 debug:** AWK and BASE under the QB. In dev builds, `window.PLATFORM` tunes it live (`on = false` gives the old model back).
 
 ## Animation (render/renderer.ts `lookOf`, render/sprites.ts `Look`)
 Nothing new on the HUD. It's all in the players:

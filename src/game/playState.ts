@@ -7,7 +7,7 @@ import type { Camera } from '../engine/camera';
 import { FIELD_LEN, FIELD_W, OPP_GOAL, OWN_GOAL, STEP } from '../engine/constants';
 import type { Input } from '../engine/input';
 import { add, clamp, dist, gauss, len, lerp, norm, scale, sub, type Rng, type Vec } from '../engine/math';
-import { teamUniform } from '../render/sprites';
+import { teamUniform, type Pose } from '../render/sprites';
 import { ANTIC, cutKeep, eyesOf, facingQB, FIND, interceptTime, isRusher, KEY, matchZones, PREVENT, PURSUIT_ANGLE, PURSUIT_LEAD, readyAt, ROUTE_SIDELINE, receiverFind, returnerAI, thinkDefense, thinkOffense, zoneSpot } from '../sim/ai';
 import { hotness, launch, makeBall, passParams, startBounce, startDeflect, THROW_KINDS, THROWS, updateBounce, updateFlight, type Ball, type ThrowKind } from '../sim/ball';
 import { CATCH_REACH, callOdds, catchGrade, CROWD, HANDOFF_ODDS, PITCH_REACH, pitchOdds, PLACEMENT, reachScore, resolveCatch, type CatchGrade } from '../sim/catching';
@@ -16,7 +16,7 @@ import {
   accelOf, breaksInside, endurance, isEligible, JUKE, knockDown, makePlayer, maxSpeed, seek, setPose, startJuke, stepPlayer, tickTimers, leanMul, LEAN_FX, type Lean, type Player,
   startCatch, startGather,
 } from '../sim/player';
-import { aimLag, aimTarget, MIN_DRAG_PX, MOVE_FULL, stepAimCursor, throwErrorSd, type Aim } from '../sim/passing';
+import { aimLag, aimTarget, awkAt, composure, maxThrowDist, MIN_DRAG_PX, MOVE_FULL, PLATFORM, stepAimCursor, stepBase, throwErrorSd, withBase, type Aim } from '../sim/passing';
 import {
   ARM_LEVERED, armOdds as runArmOdds, assignRunBlocks, CLIMB, POA, getOffWins, pileCap, playSide, pressEdge, RUN_CONTROL, BLOCK_ROLL_SD, DRAW_SET, levered, releaseClimbers, RUN_ENGAGE, runEngagement,
 } from '../sim/runBlocking';
@@ -211,6 +211,30 @@ const SPRINT_TIME = { min: 1.15, max: 3.46 };
 const SPRINT_RECOVER = { min: 0.12, max: 0.18 };
 /** A user-controlled player's speed off the sprint, as a share of top speed: the sprint is the gear that hits the hole. */
 const JOG_SPEED = 0.74;
+
+/** How the user's throw came out (docs/PASSING.md, "Throwing platform"): its follow-through. */
+export type ReleaseStyle = 'set' | 'roll' | 'fade' | 'hit';
+/**
+ * The user's last release, display only past the throw itself: `awk` (`Play.platform`), `clean` (the
+ * spiral's streak, the plant's puff, the crisp sound), `duck` (a wobbling ball), `t` the play's time, `foot` the plant spot.
+ */
+export interface Release { awk: number; style: ReleaseStyle; t: number; clean: boolean; duck: boolean; foot: Vec }
+const RELEASE_POSE: Record<ReleaseStyle, Pose> = { set: 'throwEndSet', roll: 'throwEndRoll', fade: 'throwEndFall', hit: 'throwEndHit' };
+
+/**
+ * The user QB's wind-up while he aims, from his feet against the throw: fading away, on the run (overhand
+ * running at it, sidearm running across), stepping, or set.
+ */
+function windupPose(qb: Player, plat: { c: number; s: number }): Pose {
+  const sp = len(qb.vel);
+  if (plat.c < -0.3 && sp > PLATFORM.stepFree * 0.8) return 'throwFade';
+  if (plat.s > 0.25) {
+    const f = Math.floor(qb.anim * 1.1) % 2;
+    return Math.abs(plat.c) < 0.6 ? (f ? 'throwSide2' : 'throwSide1') : f ? 'throwRoll2' : 'throwRoll1';
+  }
+  if (sp > 0.4) return Math.floor(qb.anim * 2.2) % 2 ? 'throwStep2' : 'throwStep1';
+  return 'throwSet';
+}
 /**
  * The user's ball carrier at the line (run phase, less than `zone` yd past the LOS). With no input
  * he coasts at `patience` of top speed on his heading instead of auto-driving downfield, and up or
@@ -437,6 +461,12 @@ export class Play {
   /** Feedback the game takes off each frame (`DefFx`). */
   defFx: DefFx[] = [];
   aim: Aim | null = null;
+  /** Where the user's aim points from the QB (world yd), while aiming; the throwing platform reads it. */
+  aimDir: Vec | null = null;
+  /** The QB's base (docs/PASSING.md, "Throwing platform"): 1 set, 0 his feet nowhere near his arm. */
+  qbBase = 1;
+  /** The user's last release (`Release`): what the follow-through, the ball in the air and the sound show. */
+  lastRelease: Release | null = null;
   ballTarget: Vec | null = null;
   intended: Player | null = null;
   scramble = false;
@@ -1179,6 +1209,7 @@ export class Play {
     if (this.phase === 'presnap') this.presnapMoves();
     if (this.controlled) this.userControl(input, dt);
     if (this.defControlled && defInput) this.defUserControl(defInput);
+    if (this.phase === 'live' && this.carrier === this.qb) this.tickBase(dt);
     this.pile();
     this.drag(dt);
 
@@ -1296,7 +1327,9 @@ export class Play {
     // Aim feel: the line chases the mouse, slower for a worse passer (one real-time step, so SLOW AIM doesn't add to it).
     this.aim.mouse = { x: m.x, y: m.y };
     const { pressure, moving } = this.passContext(true);
-    const lag = aimLag(qb.r, pressure, moving, this.aimNerves);
+    const lag = PLATFORM.on
+      ? aimLag(qb.r, pressure, 0, this.aimNerves, this.platform().awk)
+      : aimLag(qb.r, pressure, moving, this.aimNerves);
     this.aim.cur = stepAimCursor(this.aim.cur, this.aim.mouse, lag.tau, lag.vmax, STEP);
     if (!canThrow) {
       this.aim = null;
@@ -1311,9 +1344,11 @@ export class Play {
     } else {
       // Pulling back to throw turns him to face it, as if stepping into it (D), even on the drop.
       const tgt = aimTarget(this.aim, qb.pos, cam, qb.r.arm, this.throwKind);
+      this.aimDir = sub(tgt, qb.pos);
       qb.facing = tgt.x < qb.pos.x - 0.5 ? -1 : 1;
-      setPose(qb, 'throw', 0.05);
+      setPose(qb, windupPose(qb, this.platform()), 0.05);
     }
+    if (!this.aim) this.aimDir = null;
   }
 
   // ------------------------------------------------------------ handoffs
@@ -1594,6 +1629,35 @@ export class Play {
   }
 
   /**
+   * The user QB's throwing platform toward `dir` (the aim, or downfield): how awkward his body is
+   * (`awkAt`), with his base under it (`withBase`); `release` adds a hit as he throws.
+   */
+  platform(dir: Vec | null = this.aimDir, release = false): { awk: number; c: number; s: number; hit: boolean } {
+    const qb = this.qb;
+    const a = awkAt(qb.vel, dir ?? { x: 1, y: 0 }, qb.r.tup);
+    let awk = withBase(a.awk, this.qbBase);
+    let hit = false;
+    if (release) {
+      for (const d of this.def) {
+        if (!d.down && !d.engagedBy.length && dist(d.pos, qb.pos) < PLATFORM.hitRange) hit = true;
+      }
+      if (hit) awk += PLATFORM.hitAwk * composure(qb.r.pac);
+    }
+    return { awk, c: a.c, s: a.s, hit };
+  }
+
+  /** The QB's base this step: off his feet on a stumble, else toward how in sync he is (`stepBase`). */
+  private tickBase(dt: number): void {
+    const qb = this.qb;
+    if (qb.stun > 0 || qb.juke > 0 || qb.down) {
+      this.qbBase = 0;
+      return;
+    }
+    const a = awkAt(qb.vel, this.aimDir ?? { x: 1, y: 0 }, qb.r.tup);
+    this.qbBase = stepBase(this.qbBase, a.awk, qb.r.tup, qb.r.acc, dt);
+  }
+
+  /**
    * The QB's pressure (a free rusher inside 4 yd) and movement, 0-1, for throw error and aim feel.
    * `aimed`: the user is pulling back, which slows him to a jog, so that jog (`MOVE_FULL`) is fully on
    * the move; otherwise (the CPU QB, the harness) movement is full at 6 yd/s.
@@ -1661,10 +1725,21 @@ export class Play {
     const rng = this.rng;
     this.releasedAt = { t: this.time - this.snapTime, roll: rollOf(qb.pos.y, this.ballY, (this.resolved.strongSign >= 0 ? 1 : -1) as 1 | -1) };
     const { pressure, moving } = this.passContext(aimed);
-    const sd = throwErrorSd(dist(qb.pos, target), qb.r, pressure, moving, kind);
+    // The user's throws: the platform (docs/PASSING.md, "Throwing platform") in place of plain movement.
+    const plat = aimed && PLATFORM.on ? this.platform(sub(target, qb.pos), true) : null;
+    let arm = qb.r.arm;
+    if (plat) {
+      arm *= 1 - PLATFORM.zipLoss * Math.min(1, plat.awk) - (plat.hit ? PLATFORM.hitZip : 0);
+      // Less arm, less reach: a fade-away dies short of where he aimed it.
+      const max = maxThrowDist(arm, kind);
+      const off = sub(target, qb.pos);
+      const l = len(off);
+      if (l > max) target = add(qb.pos, scale(off, max / l));
+    }
+    const sd = plat ? throwErrorSd(dist(qb.pos, target), qb.r, pressure, 0, kind, plat.awk) : throwErrorSd(dist(qb.pos, target), qb.r, pressure, moving, kind);
     const to = { x: target.x + gauss(rng) * sd, y: target.y + gauss(rng) * sd * 0.8, z: 1.2 };
     const from = { x: qb.pos.x + qb.facing * 0.3, y: qb.pos.y, z: 2.0 };
-    const { dur, peak } = passParams(dist(from, to), qb.r.arm, kind);
+    const { dur, peak } = passParams(dist(from, to), arm, kind);
     launch(this.ball, from, to, dur, peak);
     this.thrownKind = kind;
 
@@ -1673,9 +1748,20 @@ export class Play {
     this.controlled = null;
     this.thrown = true;
     this.phase = 'air';
-    setPose(qb, 'throwEnd', 0.35);
     // He follows through toward his throw (display only: the release point is set above).
     qb.facing = to.x < qb.pos.x - 0.5 ? -1 : 1;
+    if (plat) {
+      const style: ReleaseStyle = plat.hit ? 'hit' : plat.c < -0.3 && plat.s > 0 ? 'fade' : plat.s > 0.25 ? 'roll' : 'set';
+      this.lastRelease = {
+        awk: plat.awk, style, t: this.time, clean: plat.awk < PLATFORM.cleanAt && !plat.hit,
+        duck: plat.hit || plat.awk > 0.85, foot: { x: qb.pos.x - qb.facing * 0.3, y: qb.pos.y },
+      };
+      setPose(qb, RELEASE_POSE[style], 0.4);
+    } else {
+      this.lastRelease = null;
+      setPose(qb, 'throwEnd', 0.35);
+    }
+    this.aimDir = null;
 
     let best: Player | null = null;
     let bd = 15;
@@ -2292,7 +2378,9 @@ export class Play {
       c.want = scale(heading, maxSpeed(c) * RUN_CTRL.patience);
       return;
     }
-    const sp = maxSpeed(c) * (sprint ? 1 : JOG_SPEED) * (this.aim ? 0.6 : 1);
+    // Aiming: a short step walking, a run with SHIFT (the throwing platform reads which way he goes).
+    const aiming = this.aim && c === this.qb;
+    const sp = maxSpeed(c) * (aiming && PLATFORM.on ? (sprint ? PLATFORM.aimRun : PLATFORM.aimStep) : (sprint ? 1 : JOG_SPEED) * (this.aim ? 0.6 : 1));
     c.want = scale(norm(ax), sp);
   }
 

@@ -512,7 +512,7 @@ export function stepPlayer(p: Player, dt: number): void {
   p.vel = add(p.vel, dv);
   p.pos = add(p.pos, scale(p.vel, dt));
   // A QB winding up or following through keeps facing his throw, even drifting back.
-  const throwing = (p.pose === 'throw' || p.pose === 'throwEnd') && p.poseTimer > 0;
+  const throwing = !!p.pose?.startsWith('throw') && p.poseTimer > 0;
   // Turning out of a catch, he faces the way his hips do.
   if (p.hips && !p.down && Math.abs(p.hips.x) > 0.2) p.facing = p.hips.x > 0 ? 1 : -1;
   else if (p.faceLock && !p.down) p.facing = p.faceLock;

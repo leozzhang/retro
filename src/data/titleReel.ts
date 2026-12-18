@@ -40,6 +40,8 @@ export const REEL_POSES: Pose[] = [
   'stand', 'stance', 'run0', 'run1', 'run2', 'run3', 'throw', 'throwEnd', 'catch', 'down', 'reach', 'dive',
   'drive', 'fight', 'stumble', 'drive1', 'drive2', 'fight1', 'fight2', 'set0', 'set1', 'set2',
   'kick', 'hold', 'puntDrop', 'fairCatch', 'spikeUp', 'spikeDown', 'crouch', 'leap', 'cheer', 'spinBall',
+  'throwSet', 'throwStep1', 'throwStep2', 'throwRoll1', 'throwRoll2', 'throwSide1', 'throwSide2', 'throwFade',
+  'throwEndSet', 'throwEndRoll', 'throwEndFall', 'throwEndHit',
 ];
 export const REEL_LOOKS: Look[] = ['fwd', 'back', 'hands', 'backHands'];
 export const REEL_BALL: BallState[] = ['held', 'snap', 'air', 'bounce', 'kick', 'dead'];

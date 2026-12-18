@@ -3,6 +3,10 @@ import type { Team } from '../data/teams';
 export type Pose =
   | 'stand' | 'stance' | 'run0' | 'run1' | 'run2' | 'run3'
   | 'throw' | 'throwEnd' | 'catch' | 'down'
+  // the user QB's wind-up by his feet (docs/PASSING.md, "Throwing platform"): set, stepping, on the run
+  // overhand or sidearm, fading away; and the follow-through each one ends in
+  | 'throwSet' | 'throwStep1' | 'throwStep2' | 'throwRoll1' | 'throwRoll2' | 'throwSide1' | 'throwSide2' | 'throwFade'
+  | 'throwEndSet' | 'throwEndRoll' | 'throwEndFall' | 'throwEndHit'
   // a hard catch (docs/PASSING.md, placement): stretched out for it on his feet, laid out in the air
   | 'reach' | 'dive'
   // a defender chopping at a ball (PLAY DEFENSE's SWAT, docs/USERDEF.md)
@@ -70,18 +74,57 @@ function drawUpright(P: Px, u: Uniform, skin: string, pose: Pose, look: Look = '
   const running = pose.startsWith('run');
   const bob = pose === 'run1' || pose === 'run3' ? -1 : 0;
   const fighting = pose === 'fight' || pose === 'fight1' || pose === 'fight2';
-  const ux = running || fighting || pose === 'spikeDown' || pose === 'spinBall' ? 1 : pose === 'stumble' ? -1 : 0;
+  const ux =
+    running || fighting || pose === 'spikeDown' || pose === 'spinBall' || pose === 'throwEndSet' || pose === 'throwEndRoll' ? 1
+    : pose === 'stumble' || pose === 'throwFade' || pose === 'throwEndFall' || pose === 'throwEndHit' ? -1
+    : 0;
   const uy = bob + (pose === 'crouch' || pose === 'spinBall' ? 1 : 0);
 
   // Legs
   P(5, 12, 6, 2, u.pants);
   switch (pose) {
+    case 'throwSet':
+    case 'throwStep2':
+      // Planted stride: front foot out toward the throw, back knee loaded behind him.
+      P(9, 14, 2, 1, u.pants); P(10, 15, 2, 3, u.socks); P(11, 18, 3, 1, u.shoe);
+      P(4, 14, 2, 1, u.pants); P(3, 15, 2, 2, u.socks); P(2, 17, 2, 1, u.socks); P(1, 18, 3, 1, u.shoe);
+      break;
+    case 'throwStep1':
+      // Stepping up: the front foot coming forward off the turf.
+      P(8, 14, 2, 1, u.pants); P(9, 15, 2, 2, u.socks); P(10, 17, 3, 1, u.shoe);
+      P(5, 14, 2, 1, u.pants); P(5, 15, 2, 3, u.socks); P(4, 18, 3, 1, u.shoe);
+      break;
+    case 'throwFade':
+      // Weight on the back foot, the front one lifted: falling away from it.
+      P(4, 14, 2, 1, u.pants); P(4, 15, 2, 3, u.socks); P(3, 18, 3, 1, u.shoe);
+      P(8, 13, 2, 1, u.pants); P(10, 14, 2, 1, u.socks); P(12, 14, 2, 1, u.shoe);
+      break;
+    case 'throwEndSet':
+      // Through it: the front foot planted, the back heel kicked up behind.
+      P(9, 14, 2, 1, u.pants); P(10, 15, 2, 3, u.socks); P(11, 18, 3, 1, u.shoe);
+      P(5, 14, 2, 1, u.pants); P(4, 15, 2, 1, u.socks); P(2, 15, 2, 1, u.socks); P(0, 14, 2, 1, u.shoe);
+      break;
+    case 'throwEndFall':
+      // Both feet back under him, still going away.
+      P(4, 14, 2, 1, u.pants); P(3, 15, 2, 3, u.socks); P(2, 18, 3, 1, u.shoe);
+      P(7, 14, 2, 1, u.pants); P(7, 15, 2, 3, u.socks); P(6, 18, 3, 1, u.shoe);
+      break;
+    case 'throwEndHit':
+      // Knocked sideways as it left: feet tangled, one off the ground.
+      P(4, 14, 2, 1, u.pants); P(4, 15, 2, 3, u.socks); P(3, 18, 3, 1, u.shoe);
+      P(7, 13, 2, 1, u.pants); P(8, 14, 2, 1, u.socks); P(9, 15, 2, 1, u.shoe);
+      break;
+    case 'throwRoll1':
+    case 'throwSide1':
+    case 'throwEndRoll':
     case 'run0':
     case 'run2':
     case 'spikeDown':
       P(9, 14, 2, 1, u.pants); P(10, 15, 2, 1, u.socks); P(11, 16, 2, 2, u.socks); P(12, 18, 2, 1, u.shoe);
       P(5, 14, 2, 1, u.pants); P(4, 15, 2, 1, u.socks); P(3, 16, 2, 1, u.socks); P(1, 17, 3, 1, u.shoe);
       break;
+    case 'throwRoll2':
+    case 'throwSide2':
     case 'run1':
       P(7, 14, 2, 1, u.pants); P(7, 15, 2, 3, u.socks); P(7, 18, 3, 1, u.shoe);
       P(9, 13, 2, 2, u.pants); P(10, 15, 2, 2, u.socks); P(10, 17, 3, 1, u.shoe);
@@ -174,7 +217,10 @@ function drawUpright(P: Px, u: Uniform, skin: string, pose: Pose, look: Look = '
 }
 
 /** Poses whose sprite can draw the ball in his hands (`getSprite`'s `ball`); any other pose leaves it to the ball's spot. */
-const CARRY_POSES = new Set<Pose>(['stand', 'run0', 'run1', 'run2', 'run3', 'throw', 'catch', 'stumble', 'fight', 'puntDrop', 'reach', 'dive']);
+const CARRY_POSES = new Set<Pose>([
+  'stand', 'run0', 'run1', 'run2', 'run3', 'throw', 'catch', 'stumble', 'fight', 'puntDrop', 'reach', 'dive',
+  'throwSet', 'throwStep1', 'throwStep2', 'throwRoll1', 'throwRoll2', 'throwSide1', 'throwSide2', 'throwFade',
+]);
 
 export function carriesBall(pose: Pose, look: Look = 'fwd'): boolean {
   return look === 'fwd' && CARRY_POSES.has(pose);
@@ -195,10 +241,33 @@ function drawHeldBall(P: Px, x: number, y: number): void {
 function drawCarry(P: Px, u: Uniform, skin: string, pose: Pose, ux: number, uy: number): void {
   switch (pose) {
     case 'throw':
+    case 'throwSet':
+    case 'throwStep1':
+    case 'throwStep2':
       // Cocked back by his ear, the ball in his raised hand.
       P(4, 4, 2, 4, u.jersey);
       drawHeldBall(P, 0, 0);
       P(3, 2, 2, 2, skin);
+      break;
+    case 'throwRoll1':
+    case 'throwRoll2':
+      // On the run, carried high and ready: a shorter cock by his helmet.
+      P(5, 4, 2, 4, u.jersey);
+      drawHeldBall(P, 1, -1);
+      P(4, 1, 2, 2, skin);
+      break;
+    case 'throwSide1':
+    case 'throwSide2':
+      // Running across it: a low sidearm slot, the ball out level with his shoulder.
+      P(3, 8, 2, 2, u.jersey);
+      drawHeldBall(P, 0, 7);
+      P(2, 9, 2, 1, skin);
+      break;
+    case 'throwFade':
+      // Leaning back, the ball cocked too far behind him.
+      P(3, 4, 2, 4, u.jersey);
+      drawHeldBall(P, -1, 1);
+      P(2, 3, 2, 2, skin);
       break;
     case 'catch':
       // Just pulled in: the ball in both hands out in front of his face.
@@ -247,6 +316,22 @@ function drawArm(P: Px, u: Uniform, skin: string, pose: Pose, ux: number, uy: nu
       break;
     case 'throwEnd':
       P(10, 7, 2, 1, u.jersey); P(12, 7, 2, 2, skin);
+      break;
+    case 'throwEndSet':
+      // Through it: the arm out and down across his body, the wrist turned over.
+      P(10 + ux, 7, 2, 1, u.jersey); P(12 + ux, 8, 2, 1, u.jersey); P(13 + ux, 9, 2, 2, skin);
+      break;
+    case 'throwEndRoll':
+      // A sidearm finish carried on in stride.
+      P(10 + ux, 9, 3, 1, u.jersey); P(13 + ux, 9, 2, 2, skin);
+      break;
+    case 'throwEndFall':
+      // Arm flung out high as he falls away.
+      P(10 + ux, 5, 2, 2, u.jersey); P(12 + ux, 3, 2, 2, u.jersey); P(13 + ux, 1, 2, 2, skin);
+      break;
+    case 'throwEndHit':
+      // Short-armed: the elbow tucked, the hand barely past his face.
+      P(9 + ux, 7, 2, 2, u.jersey); P(10 + ux, 5, 2, 2, skin);
       break;
     case 'catch':
       P(10, 4, 2, 3, u.jersey); P(11, 2, 2, 2, skin);
@@ -525,10 +610,11 @@ export function spinFrame(spin: number | undefined): number {
 
 /**
  * Ball sprite. Frame 0 is the ball on its side (carried, passes); frames 1-3
- * tilt it end over end for kicks; frames 4-7 are the ball spinning upright on its tip, the laces at the left, middle, right, then behind. All are 8x8 with the ball centered at (4, 4).
+ * tilt it end over end for kicks; frames 4-7 are the ball spinning upright on its tip, the laces at the left, middle, right, then behind;
+ * frames 8-9 are a pass's spiral (laces up, laces under). All are 8x8 with the ball centered at (4, 4).
  */
 export function getBallSprite(frame = 0): HTMLCanvasElement {
-  const f = frame >= 4 && frame <= 7 ? frame : frame % 4;
+  const f = frame >= 4 && frame <= 9 ? frame : frame % 4;
   if (ballSprites[f]) return ballSprites[f];
   const c = document.createElement('canvas');
   c.width = 8;
@@ -540,8 +626,11 @@ export function getBallSprite(frame = 0): HTMLCanvasElement {
   };
   const BR = '#7a3e14';
   const HI = '#a65a24';
-  if (f === 0) {
+  if (f === 0 || f === 8) {
     px(2, 3, 4, 3, BR); px(1, 4, 6, 1, BR); px(2, 3, 3, 1, HI); px(3, 4, 2, 1, '#ffffff');
+  } else if (f === 9) {
+    // A spiral's other half turn: the laces around underneath, the light on its belly.
+    px(2, 3, 4, 3, BR); px(1, 4, 6, 1, BR); px(3, 5, 3, 1, HI);
   } else if (f === 1 || f === 3) {
     // Tilted 45 degrees (mirrored for frame 3).
     const m = (x: number) => (f === 1 ? x : 7 - x);

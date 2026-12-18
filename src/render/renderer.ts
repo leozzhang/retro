@@ -75,6 +75,12 @@ function drawRoutePreview(g: CanvasRenderingContext2D, cam: Camera, play: Play):
 
 function drawDebug(g: CanvasRenderingContext2D, cam: Camera, play: Play): void {
   g.lineWidth = 1;
+  if (play.carrier === play.qb && play.phase === 'live') {
+    // The throwing platform, debug only: awkwardness now and the base under it.
+    const q = cam.toScreen(play.qb.pos.x, play.qb.pos.y);
+    const pf = play.platform();
+    text(g, `AWK ${pf.awk.toFixed(2)} BASE ${play.qbBase.toFixed(2)}`, Math.round(q.x) - 30, Math.round(q.y) + 6, { size: 6, color: '#9ad7ff' });
+  }
   for (const d of play.def) {
     const a = cam.toScreen(d.pos.x, d.pos.y);
     if (d.manTarget) {
@@ -247,6 +253,56 @@ export function drawShadow(g: CanvasRenderingContext2D, x: number, y: number, w:
   g.beginPath();
   g.ellipse(Math.round(x), Math.round(y), w, w * 0.35, 0, 0, Math.PI * 2);
   g.fill();
+}
+
+/**
+ * The throwing platform's feel (docs/PASSING.md, "Throwing platform"), display only: a pass spirals; a
+ * clean release spins tight and leaves a faint streak off his hand; an awkward one wobbles, nose rocking
+ * by how awkward; a duck flutters end over end. `FLIGHT_FX`: spiral and wobble rates (Hz), the streak's life (s).
+ */
+const FLIGHT_FX = { spiral: 18, wobble: 5, duck: 7, streak: 0.28, puff: 0.24 };
+
+function drawFlightBall(g: CanvasRenderingContext2D, cam: Camera, play: Play): void {
+  const ball = play.ball;
+  const s = cam.toScreen(ball.pos.x, ball.pos.y, ball.pos.z);
+  const pass = ball.state === 'air' && play.thrown && !play.pitch;
+  const rel = play.lastRelease;
+  const since = rel ? play.time - rel.t : Infinity;
+  let frame = 0;
+  if (pass) {
+    if (rel?.duck) frame = Math.floor(since * FLIGHT_FX.duck * 4) % 4;
+    else if (rel && rel.awk > 0.35) {
+      // The nose rocks: a little off true for a bit awkward, both ways for a lot.
+      const k = Math.floor(since * FLIGHT_FX.wobble * 2) % 4;
+      frame = rel.awk > 0.6 ? [0, 1, 0, 3][k] : [8, 9, 1, 9][k];
+    } else frame = Math.floor(since === Infinity ? play.time * FLIGHT_FX.spiral : since * FLIGHT_FX.spiral) % 2 ? 9 : 8;
+  }
+  if (pass && rel?.clean && since < FLIGHT_FX.streak) {
+    // A faint streak off his hand, fading as it goes.
+    const fade = 1 - since / FLIGHT_FX.streak;
+    for (let i = 1; i <= 3; i++) {
+      const u = Math.max(0, ball.t / ball.dur - i * 0.025);
+      const p = flightPos(ball.from, ball.to, ball.peak, u);
+      const q = cam.toScreen(p.x, p.y, p.z);
+      g.fillStyle = `rgba(255,255,255,${(0.45 * fade * (4 - i)) / 3})`;
+      g.fillRect(Math.round(q.x), Math.round(q.y), 1, 1);
+    }
+  }
+  g.drawImage(getBallSprite(frame), Math.round(s.x - 4), Math.round(s.y - 4));
+}
+
+/** A clean release: a little turf kicked up where his plant foot drove through it. */
+function drawPlantPuff(g: CanvasRenderingContext2D, cam: Camera, play: Play): void {
+  const rel = play.lastRelease;
+  if (!rel?.clean) return;
+  const t = (play.time - rel.t) / FLIGHT_FX.puff;
+  if (t < 0 || t >= 1) return;
+  const s = cam.toScreen(rel.foot.x, rel.foot.y);
+  const r = 1 + t * 4;
+  g.fillStyle = `rgba(214,200,160,${0.7 * (1 - t)})`;
+  for (const [dx, dy] of [[-1, 0], [1, 0], [-0.6, -0.5], [0.6, -0.5]] as const) {
+    g.fillRect(Math.round(s.x + dx * r), Math.round(s.y + dy * r * 0.6), 1, 1);
+  }
 }
 
 function drawAim(g: CanvasRenderingContext2D, cam: Camera, play: Play): void {
@@ -439,10 +495,8 @@ export function drawPlay(
     const s = cam.toScreen(ball.pos.x, ball.pos.y, ball.pos.z);
     g.drawImage(getBallSprite(spinFrame(ball.spin)), Math.round(s.x - 4), Math.round(s.y - 4));
   }
-  if (airborne) {
-    const s = cam.toScreen(ball.pos.x, ball.pos.y, ball.pos.z);
-    g.drawImage(bs, Math.round(s.x - 4), Math.round(s.y - 4));
-  }
+  if (airborne) drawFlightBall(g, cam, play);
+  drawPlantPuff(g, cam, play);
 
   if (!replay) drawNumberTags(g, cam, play, routeColors(play, ROUTE_COLORS), mouse, ctl);
   else if (defense) drawNumberTags(g, cam, play, defenseColors(play), mouse, play.defControlled);

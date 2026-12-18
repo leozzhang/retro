@@ -1,5 +1,5 @@
 import '@fontsource/press-start-2p/400.css';
-import { AIM_FEEL } from './sim/passing';
+import { AIM_FEEL, PLATFORM } from './sim/passing';
 import { CONF } from './data/confidence';
 import { RENDER_SCALE, STEP, VIEW_H, VIEW_W } from './engine/constants';
 import { Input } from './engine/input';
@@ -42,7 +42,7 @@ async function boot(): Promise<void> {
   const game = new Game();
   if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game; // console debugging
   // Live-tune the aim feel and CONF.shakenLag; music.next() skips a track, music.history() shows the shuffle.
-  if (import.meta.env.DEV) Object.assign(window, { AIM_FEEL, CONF, music });
+  if (import.meta.env.DEV) Object.assign(window, { AIM_FEEL, PLATFORM, CONF, music });
   let acc = 0;
   let last = performance.now();
 

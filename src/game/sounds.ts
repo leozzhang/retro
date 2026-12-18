@@ -92,8 +92,15 @@ class FieldSounds {
     }
     if (p.thrown && !w.thrown) {
       const v = len(p.ball.vel);
-      // Faster balls whistle higher; a pitch or a lob is softer.
-      sfx('throw', { rate: Math.max(0.7, Math.min(1.5, v / 18)), gain: p.pitch ? 0.5 : 1 });
+      // Faster balls whistle higher; a pitch or a lob is softer. The user's clean release cuts the air
+      // sharper with a snap off his hand; a duck goes out dull (docs/PASSING.md, "Throwing platform").
+      const rel = p.pitch ? null : p.lastRelease;
+      const rate = Math.max(0.7, Math.min(1.5, v / 18));
+      if (rel?.clean) {
+        sfx('throw', { rate: rate * 1.12 });
+        sfx('hitLight', { rate: 2.2, gain: 0.22 });
+      } else if (rel?.duck) sfx('throw', { rate: rate * 0.72, gain: 0.7 });
+      else sfx('throw', { rate, gain: p.pitch ? 0.5 : 1 });
     }
     w.thrown = p.thrown;
     if (p.handedOff && !w.handedOff && !p.pitch) sfx('catch', { gain: 0.5, rate: 0.75 });

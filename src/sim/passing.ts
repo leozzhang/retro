@@ -65,14 +65,84 @@ export function kindError(kind: ThrowKind, dist: number): number {
   return k.errShort + (k.errDeep - k.errShort) * t;
 }
 
-/** Standard deviation (yards) of throw error. */
-export function throwErrorSd(dist: number, r: PasserRatings, pressure: number, moving: number, kind: ThrowKind = 'touch'): number {
+/**
+ * Standard deviation (yards) of throw error. `platform`: the user's throwing platform (`awkAt`, already
+ * rated), costing `PLATFORM.errPer` of the error per unit; the CPU's throws leave it 0 and use `moving`.
+ */
+export function throwErrorSd(dist: number, r: PasserRatings, pressure: number, moving: number, kind: ThrowKind = 'touch', platform = 0): number {
   return (
     kindError(kind, dist) *
     (0.25 + dist * 0.022) *
     (1.6 - accuracyAt(dist, r) / 100) *
-    (1 + pressure * 1.2 * composure(r.pac) * THROWS[kind].pressure + moving * 0.6 * composure(r.tup))
+    (1 + pressure * 1.2 * composure(r.pac) * THROWS[kind].pressure + moving * 0.6 * composure(r.tup) + platform * PLATFORM.errPer)
   );
+}
+
+/**
+ * The throwing platform (docs/PASSING.md, "Throwing platform"), the user's aimed throws only: a bad throw
+ * comes from feet and arm out of sync, not from moving. Moving into the throw is close to free; rolling
+ * across the field and throwing downfield costs some, mostly by `tup`; moving away from the throw (a
+ * backpedal, a fade, rolling one way and throwing back across the body) costs everyone, a flatter `tup` curve.
+ * - `stepFree` (yd/s): slower than this costs nothing; full cost at `MOVE_FULL`
+ * - `rollInto`, `rollPerp`: the on-the-run cost moving into the throw and square to it (× `composure(tup)`)
+ * - `awayMax`: moving straight away from the throw (× `offComposure(tup)`, `offTup` of the tup gap)
+ * - the base (`stepBase`): his feet catching up to the arm. It falls toward the platform's sync in
+ *   `tauDown` s and recovers over `tauUp` s (`slow` to `fast` by `(tup + acc) / 2` from `lo` to `hi`);
+ *   the throw costs at least `(1 - base) × baseWeight`
+ * - `errPer`: throw error per unit (`throwErrorSd`); `lagPer`: aim lag, s per unit (`aimLag`)
+ * - `zipLoss`: the arm lost per unit (slower, shorter: a fade-away lands short)
+ * - hit as he throws: an unblocked defender within `hitRange` yd adds `hitAwk × composure(pac)` and
+ *   costs `hitZip` more arm; the ball's a duck
+ * - `cleanAt`: under this it's a clean release (the spiral's streak, the plant's puff, the crisp sound)
+ * - `aimStep`, `aimRun`: his speed while aiming, of his top speed, walking and with SHIFT
+ */
+export const PLATFORM = {
+  on: true,
+  stepFree: 1.0,
+  rollInto: 0.1, rollPerp: 0.45,
+  awayMax: 1.0, offTup: 0.5,
+  tauDown: 0.05, tauUp: { slow: 0.32, fast: 0.12, lo: 60, hi: 95 }, baseWeight: 0.8,
+  errPer: 0.8, lagPer: 0.1,
+  zipLoss: 0.18,
+  hitRange: 1.3, hitAwk: 0.8, hitZip: 0.12,
+  cleanAt: 0.12,
+  aimStep: 0.28, aimRun: 0.75,
+};
+
+/** The off-platform cost's `tup` scale: `composure`'s gap cut to `PLATFORM.offTup`. */
+export function offComposure(tup: number): number {
+  return Math.max(0.6, 1 + ((80 - tup) / 50) * PLATFORM.offTup);
+}
+
+/**
+ * How awkward a throw toward `dir` is with the QB moving at `vel`, rated (0 = set; about 1 = a full
+ * backpedal). `c`: the cosine between his movement and the throw (1 into it, -1 away); `s`: his speed's share.
+ */
+export function awkAt(vel: Vec, dir: Vec, tup: number): { awk: number; c: number; s: number } {
+  const f = PLATFORM;
+  if (!f.on) return { awk: 0, c: 1, s: 0 };
+  const sp = len(vel);
+  const dl = len(dir);
+  const c = sp < 0.01 || dl < 1e-6 ? 1 : (vel.x * dir.x + vel.y * dir.y) / (sp * dl);
+  const s = clamp((sp - f.stepFree) / (MOVE_FULL - f.stepFree), 0, 1);
+  const awk = c >= 0
+    ? s * (f.rollPerp + (f.rollInto - f.rollPerp) * c) * composure(tup)
+    : s * (f.rollPerp * composure(tup) * (1 + c) + f.awayMax * -c * offComposure(tup));
+  return { awk, c, s };
+}
+
+/** One step of the base (0-1) toward `1 - awk`: quick to fall, back by his `tup` and `acc`. */
+export function stepBase(base: number, awk: number, tup: number, acc: number, dt: number): number {
+  const f = PLATFORM;
+  const sync = 1 - Math.min(1, awk);
+  const u = f.tauUp;
+  const tau = sync < base ? f.tauDown : u.slow + (u.fast - u.slow) * clamp(((tup + acc) / 2 - u.lo) / (u.hi - u.lo), 0, 1);
+  return base + (sync - base) * (1 - Math.exp(-dt / tau));
+}
+
+/** The awkwardness a throw carries with this base: at least what his feet haven't caught up to. */
+export function withBase(awk: number, base: number): number {
+  return Math.max(awk, (1 - base) * PLATFORM.baseWeight);
 }
 
 /**
@@ -94,7 +164,7 @@ export const AIM_FEEL = {
 };
 
 /** `moving`: 0-1 (`Play.passContext`); `nerves`: extra seconds from a shaken QB on a big snap (`shakenAimLag`). */
-export function aimLag(r: PasserRatings, pressure: number, moving: number, nerves = 0): { tau: number; vmax: number } {
+export function aimLag(r: PasserRatings, pressure: number, moving: number, nerves = 0, platform = 0): { tau: number; vmax: number } {
   const f = AIM_FEEL;
   if (!f.on) return { tau: 0, vmax: Infinity };
   const a = (r.sac + r.mac + r.dac) / 3;
@@ -102,6 +172,7 @@ export function aimLag(r: PasserRatings, pressure: number, moving: number, nerve
     Math.max(0, f.accTop - a) * f.accPer +
     pressure * Math.max(0, f.pacTop - r.pac) * f.pacPer +
     moving * Math.max(0, f.tupTop - r.tup) * f.tupPer +
+    platform * PLATFORM.lagPer +
     nerves * (1 + pressure);
   return { tau, vmax: Math.max(200, f.vBase + (a - 50) * f.vPer) };
 }

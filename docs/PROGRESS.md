@@ -2,6 +2,30 @@
 
 _Last updated: 2026-12-18_
 
+## Throwing platform: feet and arm in sync (2026-12-18)
+Throwing felt separate from moving the QB. While aiming, even a slow walk counted as fully on the move, direction didn't matter, and there was one throw pose. Now a bad throw comes from feet and arm out of sync, not from moving (docs/PASSING.md, "Throwing platform"). User's aimed throws only.
+- **Model (`PLATFORM`, `awkAt`, `stepBase` in sim/passing.ts):**
+  - Moving into the throw is close to free.
+  - Rolling and throwing to that side is clean with a good `tup`; rolling square to the throw costs 1.3–1.5×.
+  - Fading away, backpedaling (or throwing mid-drop) and throwing back across the body cost every QB 1.6–2.0×.
+  - The base: the feet catch up to the arm over 0.12–0.32 s by `tup` and `acc` after an awkward move.
+  - Awkward throws lose zip and reach: a fade-away dies short.
+  - A free rusher within 1.3 yd at release makes a duck.
+- **Controls while aiming:** a walk is a short step (0.28 of top speed); SHIFT is a real rollout (0.75).
+- **Visuals, no meter or words:**
+  - Wind-up poses by his feet: set stride, step-up, overhand or sidearm on the run, fade.
+  - Four follow-throughs.
+  - Every pass spirals; awkward ones wobble; ducks flutter.
+  - A clean release gets a faint streak, a turf puff at the plant foot, and a sharper snap in the sound.
+  - F1 shows AWK and BASE; `window.PLATFORM` tunes it live in dev.
+- **Checks:**
+  - typecheck clean. 5 new tests in logic.test.ts.
+  - Full suite: everything else passes. Four season tests timed out while two balance reports ran alongside; they pass alone.
+  - `npm run balance` is byte-identical to HEAD, and `npm run drives` (20 games) is identical except its timing line: the CPU path is untouched.
+- **Not yet:** playtesting the feel and tuning the numbers. Next steps:
+  - Port it to the CPU QB, which means re-running drives, balance and season.
+  - The postgame tapes already record the new poses. The title reel comes from CPU snaps, so it shows them only after the CPU port.
+
 ## Meetings v2: stakes, terms in numbers, payoffs; Coach's calls (2026-12-18)
 Playtest feedback: the door was hard to read, promises were hard to find, deep backups came late in the season, and promises had little upside and no visible downside. The game needed quicker decisions too.
 - **Plain writing everywhere new:** who he is and why he matters, what he wants, what you must do (in numbers), and what happens if you keep it, break it, or say no.

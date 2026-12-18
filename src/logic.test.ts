@@ -19,7 +19,7 @@ import { overall, overallBreakdown, overallRaw, OVR_WEIGHTS, POSITIONS, SLOT_POS
 import { passBlockValue, RATING_INFO, RATING_KEYS, runBlockValue, type Ratings } from './data/ratings';
 import { COMPOSITION } from './data/rosterGen';
 import { DEF_EXTRA, DEF_SLOTS, OFF_EXTRA, OFF_SLOTS, ST_SLOTS, teamById, TEAMS } from './data/teams';
-import { accuracyAt, AIM_FEEL, aimLag, composure, stepAimCursor, throwErrorSd } from './sim/passing';
+import { accuracyAt, AIM_FEEL, aimLag, awkAt, composure, PLATFORM, stepAimCursor, stepBase, throwErrorSd, withBase } from './sim/passing';
 import { clutchRoster, shakenAimLag } from './data/confidence';
 import { FIELD_W, HASH_BOT, HASH_TOP, STEP } from './engine/constants';
 import type { Input } from './engine/input';
@@ -1636,6 +1636,55 @@ describe('aim feel', () => {
     const { tau, vmax } = aimLag(qb(40), 1, 1);
     AIM_FEEL.on = true;
     expect(stepAimCursor({ x: 0, y: 0 }, { x: -80, y: 30 }, tau, vmax, STEP)).toEqual({ x: -80, y: 30 });
+  });
+});
+
+describe('throwing platform', () => {
+  const down = { x: 1, y: 0 };
+  const run = PLATFORM.aimRun * 7.9;
+  const step = PLATFORM.aimStep * 7.9;
+  it('standing or stepping into the throw is close to free', () => {
+    expect(awkAt({ x: 0, y: 0 }, down, 70).awk).toBe(0);
+    expect(awkAt({ x: 0.9, y: 0 }, down, 70).awk).toBe(0);
+    expect(awkAt({ x: step, y: 0 }, down, 80).awk).toBeLessThan(0.08);
+  });
+  it('into the throw < square to it < away from it', () => {
+    const into = awkAt({ x: run * 0.7, y: run * 0.7 }, { x: 0.7, y: 0.7 }, 80).awk;
+    const perp = awkAt({ x: 0, y: run }, down, 80).awk;
+    const away = awkAt({ x: -run, y: 0 }, down, 80).awk;
+    const across = awkAt({ x: 0, y: run }, { x: 0.7, y: -0.7 }, 80).awk;
+    expect(into).toBeLessThan(perp);
+    expect(perp).toBeLessThan(across);
+    expect(across).toBeLessThan(away);
+    // A step back already costs more than a full rollout throwing downfield.
+    expect(awkAt({ x: -step, y: 0 }, down, 80).awk).toBeGreaterThan(perp * 0.8);
+  });
+  it('tup cuts the rollout far more than the fade', () => {
+    const perp = (t: number) => awkAt({ x: 0, y: run }, down, t).awk;
+    const away = (t: number) => awkAt({ x: -run, y: 0 }, down, t).awk;
+    expect(perp(60) / perp(92)).toBeGreaterThan(away(60) / away(92) + 0.3);
+    expect(away(95)).toBeGreaterThan(0.7);
+  });
+  it('the base: down fast, back by tup and acc, and the throw carries what it lacks', () => {
+    const back = (r: number) => {
+      let b = 0;
+      let t = 0;
+      while (b < 0.8) {
+        b = stepBase(b, 0, r, r, STEP);
+        t += STEP;
+      }
+      return t;
+    };
+    expect(back(90)).toBeLessThan(back(65));
+    expect(back(65)).toBeLessThan(0.6);
+    expect(stepBase(1, 1, 80, 80, 0.1)).toBeLessThan(0.2);
+    expect(withBase(0, 0.5)).toBeGreaterThan(0.3);
+    expect(withBase(0.9, 0.5)).toBe(0.9);
+  });
+  it('the CPU path is unchanged with no platform', () => {
+    const r = { sac: 80, mac: 78, dac: 75, pac: 80, tup: 80 };
+    expect(throwErrorSd(15, r, 0.3, 0.5, 'touch', 0)).toBe(throwErrorSd(15, r, 0.3, 0.5, 'touch'));
+    expect(throwErrorSd(15, r, 0, 0, 'touch', 1)).toBeGreaterThan(throwErrorSd(15, r, 0, 0, 'touch') * 1.7);
   });
 });
 
