@@ -2,6 +2,26 @@
 
 _Last updated: 2026-12-18_
 
+## The user's QB by level: aim feel, QB curve, the arc (2026-12-19)
+A 60 QB and an 80 QB, or an 85 and a 95, didn't feel different in the user's hands, and mid-pack QBs played as smooth as elite ones. To spare parity and the reports, the main lever is control feel. The outcome curve is gentle. User's QB only (docs/PASSING.md, "The user's QB by level").
+- **Aim feel (`USER_AIM`):**
+  - Lag about 2.3× heavier in the middle: .083 s at level 85 (was .036), .145 at 75, .238 at 60, 0 only at 99.
+  - A speed cap that lets a low QB's quick flick trail.
+  - New **hand sway**: the aim point drifts and must be steadied. 5 px at level 60, 1 at 85, none from 95; more with a rusher close.
+  - The CPU QB keeps `AIM_FEEL`.
+- **QB curve (`QB_CURVE`):** each passing rating against a level-85 QB's. Below it each point counts 1.3×; above it a knee.
+  - Short error from 60 to 80 is now 1.32× (was 1.25×), and from 85 to 95 1.26× (was 1.17×).
+  - Level 85 is unchanged.
+  - Range runs 58 → 71 yd from level 60 to 95.
+- **The arc (`ARC_SIGHT`):** past how far he sees, the arc fades out and the landing ring hides. That's about 15 yd at level 60, 25 at 85 and 29 at 95, shorter under pressure.
+- **Dev:** `window.QB_TEST.level = n` plays the user's QB at level n's passing ratings; `window.USER_AIM`, `QB_CURVE`, `ARC_SIGHT` tune live.
+- **Checks:**
+  - typecheck clean; 5 new tests.
+  - `npm run drives` (20 games) is identical to HEAD; `npm run balance` is identical too.
+- **Next:**
+  - Playtest at levels 60, 75, 85 and 95, and tune. Watch the lag of a low QB under full pressure (.57 s at 60).
+  - Then port the throwing platform and the curve to every QB together and rebalance with parity in mind (blowouts, the USER GAMES and DRIVES rows).
+
 ## Throwing platform: feet and arm in sync (2026-12-18)
 Throwing felt separate from moving the QB. While aiming, even a slow walk counted as fully on the move, direction didn't matter, and there was one throw pose. Now a bad throw comes from feet and arm out of sync, not from moving (docs/PASSING.md, "Throwing platform"). User's aimed throws only.
 - **Model (`PLATFORM`, `awkAt`, `stepBase` in sim/passing.ts):**

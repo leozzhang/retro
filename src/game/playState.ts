@@ -1,7 +1,7 @@
 import { CONCEPTS } from '../data/concepts';
 import { taggedAssign, type DefCall, type DefPackage, type DefTags, type Disguise, type Front } from '../data/defenses';
 import { ROUTES, type PlayDef, type RunScheme } from '../data/plays';
-import { passBlockValue } from '../data/ratings';
+import { passBlockValue, type Ratings } from '../data/ratings';
 import { DEF_SLOTS, OFF_SLOTS, type DefSlot, type OffSlot, type RosterPlayer, type Team } from '../data/teams';
 import type { Camera } from '../engine/camera';
 import { FIELD_LEN, FIELD_W, OPP_GOAL, OWN_GOAL, STEP } from '../engine/constants';
@@ -16,7 +16,10 @@ import {
   accelOf, breaksInside, endurance, isEligible, JUKE, knockDown, makePlayer, maxSpeed, seek, setPose, startJuke, stepPlayer, tickTimers, leanMul, LEAN_FX, type Lean, type Player,
   startCatch, startGather,
 } from '../sim/player';
-import { aimLag, aimTarget, awkAt, composure, maxThrowDist, MIN_DRAG_PX, MOVE_FULL, PLATFORM, stepAimCursor, stepBase, throwErrorSd, withBase, type Aim } from '../sim/passing';
+import {
+  aimLag, aimSway, aimTarget, awkAt, composure, maxThrowDist, MIN_DRAG_PX, MOVE_FULL, passerRatings, PLATFORM, stepAimCursor, stepBase, testPasser,
+  throwErrorSd, USER_AIM, withBase, type Aim,
+} from '../sim/passing';
 import {
   ARM_LEVERED, armOdds as runArmOdds, assignRunBlocks, CLIMB, POA, getOffWins, pileCap, playSide, pressEdge, RUN_CONTROL, BLOCK_ROLL_SD, DRAW_SET, levered, releaseClimbers, RUN_ENGAGE, runEngagement,
 } from '../sim/runBlocking';
@@ -485,6 +488,8 @@ export class Play {
   /** The throw type picked while aiming (the wheel or 1), TOUCH each snap; and the one in the air. */
   throwKind: ThrowKind = 'touch';
   thrownKind: ThrowKind = 'touch';
+  /** The arm the ball in the air was thrown with (the user's: curved, less on an awkward platform; `hotness`). */
+  thrownArm = 0;
   /** The pass was tipped in flight (by `tipper`); it's a free ball now. */
   passTipped = false;
   tipper: Player | null = null;
@@ -1327,10 +1332,14 @@ export class Play {
     // Aim feel: the line chases the mouse, slower for a worse passer (one real-time step, so SLOW AIM doesn't add to it).
     this.aim.mouse = { x: m.x, y: m.y };
     const { pressure, moving } = this.passContext(true);
+    // The user's own aim feel (`USER_AIM`, his raw ratings), heavier than the CPU's, and his hand's sway.
+    const raw = testPasser(qb.r);
     const lag = PLATFORM.on
-      ? aimLag(qb.r, pressure, 0, this.aimNerves, this.platform().awk)
-      : aimLag(qb.r, pressure, moving, this.aimNerves);
+      ? aimLag(raw, pressure, 0, this.aimNerves, this.platform().awk, USER_AIM)
+      : aimLag(raw, pressure, moving, this.aimNerves, 0, USER_AIM);
     this.aim.cur = stepAimCursor(this.aim.cur, this.aim.mouse, lag.tau, lag.vmax, STEP);
+    this.aim.sway = aimSway(raw, pressure, this.time, (qb.id * 1.37) % (Math.PI * 2));
+    const arm = this.userPasser().arm;
     if (!canThrow) {
       this.aim = null;
     } else if (input.hit('Space')) {
@@ -1338,12 +1347,12 @@ export class Play {
       this.aim = null;
     } else if (m.released || !m.down) {
       const drag = len(sub(this.aim.start, this.aim.cur));
-      const tgt = aimTarget(this.aim, qb.pos, cam, qb.r.arm, this.throwKind);
+      const tgt = aimTarget(this.aim, qb.pos, cam, arm, this.throwKind);
       this.aim = null;
       if (drag >= MIN_DRAG_PX) this.throwBall(tgt, this.throwKind, true);
     } else {
       // Pulling back to throw turns him to face it, as if stepping into it (D), even on the drop.
-      const tgt = aimTarget(this.aim, qb.pos, cam, qb.r.arm, this.throwKind);
+      const tgt = aimTarget(this.aim, qb.pos, cam, arm, this.throwKind);
       this.aimDir = sub(tgt, qb.pos);
       qb.facing = tgt.x < qb.pos.x - 0.5 ? -1 : 1;
       setPose(qb, windupPose(qb, this.platform()), 0.05);
@@ -1582,7 +1591,15 @@ export class Play {
 
   /** Current aim point while dragging, for the trajectory preview. */
   aimPoint(cam: Camera): Vec | null {
-    return this.aim ? aimTarget(this.aim, this.qb.pos, cam, this.qb.r.arm, this.throwKind) : null;
+    return this.aim ? aimTarget(this.aim, this.qb.pos, cam, this.userPasser().arm, this.throwKind) : null;
+  }
+
+  /**
+   * The ratings the user's QB throws with: his own (or `QB_TEST`'s level, dev) on the QB curve
+   * (`passerRatings`; docs/PASSING.md, "QB rating curve and the arc"). The CPU's throws read `qb.r`.
+   */
+  userPasser(): Ratings {
+    return passerRatings(testPasser(this.qb.r));
   }
 
   /**
@@ -1634,14 +1651,15 @@ export class Play {
    */
   platform(dir: Vec | null = this.aimDir, release = false): { awk: number; c: number; s: number; hit: boolean } {
     const qb = this.qb;
-    const a = awkAt(qb.vel, dir ?? { x: 1, y: 0 }, qb.r.tup);
+    const r = this.userPasser();
+    const a = awkAt(qb.vel, dir ?? { x: 1, y: 0 }, r.tup);
     let awk = withBase(a.awk, this.qbBase);
     let hit = false;
     if (release) {
       for (const d of this.def) {
         if (!d.down && !d.engagedBy.length && dist(d.pos, qb.pos) < PLATFORM.hitRange) hit = true;
       }
-      if (hit) awk += PLATFORM.hitAwk * composure(qb.r.pac);
+      if (hit) awk += PLATFORM.hitAwk * composure(r.pac);
     }
     return { awk, c: a.c, s: a.s, hit };
   }
@@ -1653,8 +1671,9 @@ export class Play {
       this.qbBase = 0;
       return;
     }
-    const a = awkAt(qb.vel, this.aimDir ?? { x: 1, y: 0 }, qb.r.tup);
-    this.qbBase = stepBase(this.qbBase, a.awk, qb.r.tup, qb.r.acc, dt);
+    const r = this.userPasser();
+    const a = awkAt(qb.vel, this.aimDir ?? { x: 1, y: 0 }, r.tup);
+    this.qbBase = stepBase(this.qbBase, a.awk, r.tup, qb.r.acc, dt);
   }
 
   /**
@@ -1727,7 +1746,9 @@ export class Play {
     const { pressure, moving } = this.passContext(aimed);
     // The user's throws: the platform (docs/PASSING.md, "Throwing platform") in place of plain movement.
     const plat = aimed && PLATFORM.on ? this.platform(sub(target, qb.pos), true) : null;
-    let arm = qb.r.arm;
+    // The user's throws are on the QB curve (`userPasser`); the CPU's read his ratings as they are.
+    const pr = aimed ? this.userPasser() : qb.r;
+    let arm = pr.arm;
     if (plat) {
       arm *= 1 - PLATFORM.zipLoss * Math.min(1, plat.awk) - (plat.hit ? PLATFORM.hitZip : 0);
       // Less arm, less reach: a fade-away dies short of where he aimed it.
@@ -1736,12 +1757,13 @@ export class Play {
       const l = len(off);
       if (l > max) target = add(qb.pos, scale(off, max / l));
     }
-    const sd = plat ? throwErrorSd(dist(qb.pos, target), qb.r, pressure, 0, kind, plat.awk) : throwErrorSd(dist(qb.pos, target), qb.r, pressure, moving, kind);
+    const sd = plat ? throwErrorSd(dist(qb.pos, target), pr, pressure, 0, kind, plat.awk) : throwErrorSd(dist(qb.pos, target), pr, pressure, moving, kind);
     const to = { x: target.x + gauss(rng) * sd, y: target.y + gauss(rng) * sd * 0.8, z: 1.2 };
     const from = { x: qb.pos.x + qb.facing * 0.3, y: qb.pos.y, z: 2.0 };
     const { dur, peak } = passParams(dist(from, to), arm, kind);
     launch(this.ball, from, to, dur, peak);
     this.thrownKind = kind;
+    this.thrownArm = arm;
 
     this.ballTarget = { x: to.x, y: to.y };
     this.carrier = null;
@@ -1900,7 +1922,7 @@ export class Play {
     this.catchSet = bestO ? facingQB(bestO, this.qb, this.time) : 0;
     this.catchReady = bestO ? readyAt(bestO, this.time) : 1;
     // A bullet on a short throw comes in hot (a tipped ball has none of that left).
-    const hot = this.passTipped ? 0 : hotness(this.thrownKind, dist(this.ball.from, this.ball.to), this.qb.r.arm);
+    const hot = this.passTipped ? 0 : hotness(this.thrownKind, dist(this.ball.from, this.ball.to), this.thrownArm);
     // How the ball was placed for him: in stride, a reach, a dive (`PLACEMENT`). A tipped ball is a scramble for it.
     const graded = bestO && !this.passTipped ? catchGrade(bestO === this.intended ? bestO.track : null, land, so, len(bestO.vel), bestO.diving) : null;
     const grade = graded?.grade ?? 'clean';

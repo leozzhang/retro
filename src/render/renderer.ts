@@ -4,6 +4,7 @@ import { add, dist, len, scale, type Vec } from '../engine/math';
 import type { Play } from '../game/playState';
 import { facingQB } from '../sim/ai';
 import { flightPos, passParams, type ThrowKind } from '../sim/ball';
+import { aimPull, arcSight, ARC_SIGHT } from '../sim/passing';
 import { CATCH_REACH } from '../sim/catching';
 import { arcAngle, RUSH } from '../sim/passPro';
 import { endurance, poseOf, type Player } from '../sim/player';
@@ -309,31 +310,46 @@ function drawAim(g: CanvasRenderingContext2D, cam: Camera, play: Play): void {
   const tgt = play.aimPoint(cam);
   if (!tgt || !play.aim) return;
   const qb = play.qb;
+  const pr = play.userPasser();
   const from = { x: qb.pos.x, y: qb.pos.y, z: 2 };
   const to = { x: tgt.x, y: tgt.y, z: 1.2 };
-  const { peak } = passParams(Math.hypot(to.x - from.x, to.y - from.y), qb.r.arm, play.throwKind);
+  const d = Math.hypot(to.x - from.x, to.y - from.y);
+  const { peak } = passParams(d, pr.arm, play.throwKind);
 
-  // Pull-back band
+  // Pull-back band, to where the hand's sway puts it.
+  const end = aimPull(play.aim);
   g.strokeStyle = 'rgba(255,255,255,0.35)';
   g.lineWidth = 1;
   g.beginPath();
   g.moveTo(play.aim.start.x, play.aim.start.y);
-  g.lineTo(play.aim.cur.x, play.aim.cur.y);
+  g.lineTo(end.x, end.y);
   g.stroke();
   // Aim feel: a faint dot where the mouse is while the line drags behind it.
   const ms = play.aim.mouse;
-  if (ms && Math.hypot(ms.x - play.aim.cur.x, ms.y - play.aim.cur.y) > 3) {
+  if (ms && Math.hypot(ms.x - end.x, ms.y - end.y) > 3) {
     g.fillStyle = 'rgba(255,255,255,0.3)';
     g.fillRect(Math.round(ms.x) - 1, Math.round(ms.y) - 1, 2, 2);
   }
 
-  // Dotted arc
-  g.fillStyle = '#ffffff';
+  // Dotted arc, as far down it as he sees (`arcSight`): past that it fades out and the landing ring hides.
+  const sight = arcSight(pr, play.passContext(true).pressure);
+  const seen = d <= sight;
   const n = 22;
+  let last = cam.toScreen(from.x, from.y, from.z);
   for (let i = 1; i < n; i++) {
+    const yd = (d * i) / n;
+    if (yd > sight) break;
+    const a = seen ? 1 : Math.min(1, (sight - yd) / ARC_SIGHT.fade);
     const p = flightPos(from, to, peak, i / n);
     const s = cam.toScreen(p.x, p.y, p.z);
+    g.fillStyle = `rgba(255,255,255,${a})`;
     g.fillRect(Math.round(s.x) - 1, Math.round(s.y) - 1, 2, 2);
+    last = s;
+  }
+  if (!seen) {
+    // The throw type, by the last of the arc he sees (the wheel or 1 changes it).
+    text(g, THROW_LABEL[play.throwKind], Math.round(last.x) + 6, Math.round(last.y) - 6, { size: 6, color: '#ffd23f' });
+    return;
   }
   // Landing reticle
   const c = cam.toScreen(tgt.x, tgt.y);

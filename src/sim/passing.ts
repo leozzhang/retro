@@ -3,6 +3,7 @@ import type { Camera } from '../engine/camera';
 import { FIELD_W } from '../engine/constants';
 import type { Ratings } from '../data/ratings';
 import { THROWS, type ThrowKind } from './ball';
+import { templateValue } from '../data/athletes';
 
 /** Screen-space multiplier: the target lands this many times the pull-back distance in front of the QB. */
 export const AIM_GAIN = 2.6;
@@ -16,6 +17,13 @@ export interface Aim {
   cur: Vec;
   /** The raw mouse, which `cur` chases. */
   mouse?: Vec;
+  /** The user QB's hand sway (`aimSway`), view px, on top of `cur`: the line and the throw go where both put it. */
+  sway?: Vec;
+}
+
+/** Where the pull-back line ends: the lagged point plus the hand's sway. */
+export function aimPull(aim: Aim): Vec {
+  return aim.sway ? { x: aim.cur.x + aim.sway.x, y: aim.cur.y + aim.sway.y } : aim.cur;
 }
 
 export function maxThrowDist(arm: number, kind: ThrowKind = 'touch'): number {
@@ -28,7 +36,7 @@ export function maxThrowDist(arm: number, kind: ThrowKind = 'touch'): number {
  */
 export function aimTarget(aim: Aim, qbPos: Vec, cam: Camera, arm: number, kind: ThrowKind = 'touch'): Vec {
   const qbScreen = cam.toScreen(qbPos.x, qbPos.y);
-  const pull = sub(aim.start, aim.cur);
+  const pull = sub(aim.start, aimPull(aim));
   const tgtScreen = { x: qbScreen.x + pull.x * AIM_GAIN, y: qbScreen.y + pull.y * AIM_GAIN };
   const w = cam.toWorld(tgtScreen.x, tgtScreen.y);
   let off = sub(w, qbPos);
@@ -100,9 +108,9 @@ export const PLATFORM = {
   on: true,
   stepFree: 1.0,
   rollInto: 0.1, rollPerp: 0.45,
-  awayMax: 1.0, offTup: 0.5,
+  awayMax: 1.0, offTup: 0.7,
   tauDown: 0.05, tauUp: { slow: 0.32, fast: 0.12, lo: 60, hi: 95 }, baseWeight: 0.8,
-  errPer: 0.8, lagPer: 0.1,
+  errPer: 0.8, lagPer: 0.16,
   zipLoss: 0.18,
   hitRange: 1.3, hitAwk: 0.8, hitZip: 0.12,
   cleanAt: 0.12,
@@ -163,9 +171,89 @@ export const AIM_FEEL = {
   vBase: 600, vPer: 40,
 };
 
+/**
+ * The user's QB's aim feel (docs/PASSING.md, "Aim feel"): `AIM_FEEL`'s shape, heavier and spread mostly
+ * downward, so a mid-pack QB drags and only an elite one is crisp. The CPU QB keeps `AIM_FEEL`. Plus the
+ * hand's sway (`aimSway`): `sway.max` view px of pull at worst, growing as the accuracy average falls from
+ * `sway.top` over `sway.span` (to the `sway.pow`), × `1 + pressure × sway.pac × (92 − pac) / 30`; two
+ * sines a side at `sway.f1` and `sway.f2` Hz.
+ */
+export const USER_AIM = {
+  on: true,
+  accTop: 100, accPer: 0.0062,
+  pacTop: 98, pacPer: 0.0076,
+  tupTop: 98, tupPer: 0.0092,
+  vBase: 300, vPer: 30,
+  sway: { max: 5, top: 97, span: 45, pow: 1.3, pac: 1, f1: 0.55, f2: 1.45 },
+};
+
+/**
+ * The user QB's hand sway at play time `t` (s): a slow drift he has to steady, from his accuracy and, with
+ * a rusher close, his poise. `phase` keeps two QBs apart. Deterministic (no rng): replays don't move.
+ */
+export function aimSway(r: PasserRatings, pressure: number, t: number, phase = 0): Vec {
+  const w = USER_AIM.sway;
+  if (!USER_AIM.on) return { x: 0, y: 0 };
+  const a = (r.sac + r.mac + r.dac) / 3;
+  const amp = w.max * Math.pow(clamp((w.top - a) / w.span, 0, 1), w.pow) * (1 + pressure * w.pac * Math.max(0, 92 - r.pac) / 30);
+  if (amp <= 0) return { x: 0, y: 0 };
+  const tau = Math.PI * 2;
+  const x = (Math.sin(tau * w.f1 * t + phase) + 0.6 * Math.sin(tau * w.f2 * t + 2.1 * phase)) / 1.6;
+  const y = (Math.sin(tau * w.f1 * 0.83 * t + phase + 1.7) + 0.6 * Math.sin(tau * w.f2 * 1.13 * t + 0.7 * phase + 0.4)) / 1.6;
+  return { x: x * amp, y: y * amp };
+}
+
+/**
+ * The user QB's rating curve (docs/PASSING.md, "QB rating curve and the arc"): each passing rating
+ * against what a level-`anchor` QB has for it (`templateValue`). Below, each point counts `below` times;
+ * above, a knee adds `knee × (r − a)²`, so a 95 separates from an 85. User only until the CPU port.
+ */
+export const QB_CURVE = { on: true, anchor: 85, below: 1.3, knee: 0.04 };
+const CURVED = ['arm', 'sac', 'mac', 'dac', 'tup', 'pac'] as const;
+
+/** One rating on the curve, `a` its anchor. */
+export function talent(r: number, a: number): number {
+  const c = QB_CURVE;
+  return r < a ? a - (a - r) * c.below : r + c.knee * (r - a) * (r - a);
+}
+
+/** The ratings a passer throws with on the curve (`QB_CURVE`); the rest unchanged. */
+export function passerRatings<R extends Pick<Ratings, (typeof CURVED)[number]>>(r: R): R {
+  if (!QB_CURVE.on) return r;
+  const out = { ...r };
+  for (const k of CURVED) out[k] = talent(r[k], templateValue('QB', k, QB_CURVE.anchor));
+  return out;
+}
+
+/** Dev only (`window.QB_TEST`): play the user's QB at a level's passing ratings (`templateValue`), to compare QBs. */
+export const QB_TEST: { level: number | null } = { level: null };
+
+/** The user QB's raw passing ratings: his own, or `QB_TEST.level`'s. */
+export function testPasser<R extends Pick<Ratings, (typeof CURVED)[number]>>(r: R): R {
+  if (QB_TEST.level === null) return r;
+  const out = { ...r };
+  for (const k of CURVED) out[k] = templateValue('QB', k, QB_TEST.level);
+  return out;
+}
+
+/**
+ * How far down the arc the user's QB sees (yd; docs/PASSING.md): past it the aim's arc fades out and the
+ * landing ring hides. `base + per × (curved (mac + dac) / 2 − from)`, at least `min`, cut by `pressureCut` of the pressure.
+ * `fade`: the last yards of dots fading.
+ */
+export const ARC_SIGHT = { on: true, base: 16, per: 0.3, from: 55, min: 14, pressureCut: 0.2, fade: 3 };
+
+/** `r`: the curved ratings (`passerRatings`). */
+export function arcSight(r: Pick<Ratings, 'mac' | 'dac'>, pressure: number): number {
+  const f = ARC_SIGHT;
+  if (!f.on) return Infinity;
+  return Math.max(f.min, f.base + f.per * ((r.mac + r.dac) / 2 - f.from)) * (1 - pressure * f.pressureCut);
+}
+
 /** `moving`: 0-1 (`Play.passContext`); `nerves`: extra seconds from a shaken QB on a big snap (`shakenAimLag`). */
-export function aimLag(r: PasserRatings, pressure: number, moving: number, nerves = 0, platform = 0): { tau: number; vmax: number } {
-  const f = AIM_FEEL;
+export function aimLag(
+  r: PasserRatings, pressure: number, moving: number, nerves = 0, platform = 0, f: Omit<typeof AIM_FEEL, 'on'> & { on: boolean } = AIM_FEEL,
+): { tau: number; vmax: number } {
   if (!f.on) return { tau: 0, vmax: Infinity };
   const a = (r.sac + r.mac + r.dac) / 3;
   const tau =

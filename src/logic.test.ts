@@ -19,7 +19,10 @@ import { overall, overallBreakdown, overallRaw, OVR_WEIGHTS, POSITIONS, SLOT_POS
 import { passBlockValue, RATING_INFO, RATING_KEYS, runBlockValue, type Ratings } from './data/ratings';
 import { COMPOSITION } from './data/rosterGen';
 import { DEF_EXTRA, DEF_SLOTS, OFF_EXTRA, OFF_SLOTS, ST_SLOTS, teamById, TEAMS } from './data/teams';
-import { accuracyAt, AIM_FEEL, aimLag, awkAt, composure, PLATFORM, stepAimCursor, stepBase, throwErrorSd, withBase } from './sim/passing';
+import {
+  accuracyAt, AIM_FEEL, aimLag, aimSway, arcSight, awkAt, composure, passerRatings, PLATFORM, QB_CURVE, stepAimCursor, stepBase, talent,
+  throwErrorSd, USER_AIM, withBase,
+} from './sim/passing';
 import { clutchRoster, shakenAimLag } from './data/confidence';
 import { FIELD_W, HASH_BOT, HASH_TOP, STEP } from './engine/constants';
 import type { Input } from './engine/input';
@@ -1636,6 +1639,54 @@ describe('aim feel', () => {
     const { tau, vmax } = aimLag(qb(40), 1, 1);
     AIM_FEEL.on = true;
     expect(stepAimCursor({ x: 0, y: 0 }, { x: -80, y: 30 }, tau, vmax, STEP)).toEqual({ x: -80, y: 30 });
+  });
+});
+
+describe('the user QB by level', () => {
+  const lvl = (n: number) => ({
+    arm: templateValue('QB', 'arm', n), sac: templateValue('QB', 'sac', n), mac: templateValue('QB', 'mac', n),
+    dac: templateValue('QB', 'dac', n), tup: templateValue('QB', 'tup', n), pac: templateValue('QB', 'pac', n),
+  });
+  const lag = (n: number) => aimLag(lvl(n), 0, 0, 0, 0, USER_AIM).tau;
+  it('aim lag: heavy for the middle of the pack, gone only at the top; the CPU keeps AIM_FEEL', () => {
+    expect(lag(85)).toBeGreaterThan(0.07);
+    expect(lag(60)).toBeGreaterThan(0.2);
+    expect(lag(99)).toBeLessThan(0.005);
+    expect(lag(75)).toBeGreaterThan(lag(85));
+    expect(aimLag(lvl(85), 0, 0).tau).toBeLessThan(0.05);
+    expect(aimLag(lvl(60), 0, 0, 0, 0, USER_AIM).vmax).toBeLessThan(aimLag(lvl(95), 0, 0, 0, 0, USER_AIM).vmax);
+  });
+  it('the sway: none at the top, more as he drops, more with a rusher on him, the same at the same time', () => {
+    const amp = (n: number, p = 0) => Math.max(...Array.from({ length: 200 }, (_, i) => Math.hypot(aimSway(lvl(n), p, i * 0.05).x, aimSway(lvl(n), p, i * 0.05).y)));
+    expect(amp(96)).toBe(0);
+    expect(amp(60)).toBeGreaterThan(amp(80));
+    expect(amp(80)).toBeGreaterThan(amp(88));
+    expect(amp(70, 1)).toBeGreaterThan(amp(70, 0));
+    expect(aimSway(lvl(70), 0.5, 1.234, 2)).toEqual(aimSway(lvl(70), 0.5, 1.234, 2));
+  });
+  it('the curve: the anchor holds, below stretches, above bends up', () => {
+    const a = templateValue('QB', 'sac', QB_CURVE.anchor);
+    expect(talent(a, a)).toBe(a);
+    expect(a - talent(a - 20, a)).toBeCloseTo(20 * QB_CURVE.below);
+    expect(talent(a + 10, a) - a).toBeGreaterThan(10);
+    expect(talent(a + 10, a) - talent(a + 5, a)).toBeGreaterThan(talent(a + 5, a) - a);
+    QB_CURVE.on = false;
+    const r = lvl(60);
+    expect(passerRatings(r)).toBe(r);
+    QB_CURVE.on = true;
+  });
+  it('a 60 to an 80 and an 85 to a 95 both show', () => {
+    const err = (n: number) => throwErrorSd(10, passerRatings(lvl(n)), 0, 0);
+    expect(err(60) / err(80)).toBeGreaterThan(1.3);
+    expect(err(85) / err(95)).toBeGreaterThan(1.2);
+    expect(Math.abs(err(85) / throwErrorSd(10, lvl(85), 0, 0) - 1)).toBeLessThan(0.03);
+  });
+  it('the arc: he sees farther the better he is, less with a rusher on him', () => {
+    const sight = (n: number, p = 0) => arcSight(passerRatings(lvl(n)), p);
+    expect(sight(60)).toBeLessThan(16);
+    expect(sight(95)).toBeGreaterThan(sight(85));
+    expect(sight(85)).toBeGreaterThan(sight(70));
+    expect(sight(85, 1)).toBeLessThan(sight(85));
   });
 });
 

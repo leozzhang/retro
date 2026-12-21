@@ -238,6 +238,36 @@ Between the rows it blends by `c`. The resulting throw error is `× (1 + awk × 
 - **A clean release** (`awk < cleanAt`, 0.12, no hit): a faint streak off his hand, a puff of turf at the plant foot, and a sharper throw sound with a snap (game/sounds.ts). A duck sounds dull.
 - **F1 debug:** AWK and BASE under the QB. In dev builds, `window.PLATFORM` tunes it live (`on = false` gives the old model back).
 
+## The user's QB by level: aim feel, the QB curve, the arc (`USER_AIM`, `aimSway`, `QB_CURVE`, `ARC_SIGHT` in sim/passing.ts; 2026-12-19)
+
+QBs of different levels didn't feel different enough in the user's hands, and a mid-pack QB played as smooth as an elite one. To keep parity and the reports where they are, the main lever is how the QB **feels to control**. The outcome curve is gentle. All of it is the user's QB only; the CPU QB keeps `AIM_FEEL` and his ratings as they are, so `npm run balance` and `npm run drives` don't move. When the CPU QB gets the throwing platform, it should get the curve with it, followed by one rebalance with parity in mind.
+
+**Aim feel (`USER_AIM`, `aimLag(..., USER_AIM)`).** This is `AIM_FEEL`'s shape, heavier and spread mostly downward: `accTop` 100, `accPer` 0.0062, `pacTop`/`tupTop` 98, the pressure and moving costs about 1.4×, and `vmax = 300 + (A − 50) × 30`. `PLATFORM.lagPer` is 0.16.
+
+**Hand sway (`aimSway`).** The aim point drifts slowly on its own (two sines a side, deterministic, no rng) and the user steadies it. It's added to the lagged point (`Aim.sway`, `aimPull`), so the band, the arc and the throw all follow it. Amplitude: `max × ((top − A) / span)^pow` view px of pull, × `1 + pressure × (92 − pac) / 30`.
+
+**The QB curve (`QB_CURVE`, `talent`, `passerRatings`; `Play.userPasser`).** For arm, sac, mac, dac, tup and pac, the anchor is what a level-85 QB has (`templateValue('QB', k, 85)`). Below it each point counts `below` (1.3) times; above it a knee adds `knee × (r − a)²` (0.04). The user's throws, aim target, platform, hit and the bullet's `hotness` (`Play.thrownArm`) read the curved ratings. `PLATFORM.offTup` is 0.7, so throwing across the body separates QBs more.
+
+**The arc (`arcSight`).** He sees `16 + 0.3 × (curved (mac + dac) / 2 − 55)` yd down the arc, at least 14, minus 20% at full pressure. Past it the dots fade out over the last 3 yd and the landing ring hides (like Retro Bowl); the throw type shows at the last dot. Display only.
+
+By level (template QB; error in yd SD at 10 and 30 yd, raw → curved):
+
+| Level | Lag (s) | Lag, full pressure | Sway (px) | Err 10 | Err 30 | Range (yd) | Run/pressure cost | Sight (yd) |
+|---|---|---|---|---|---|---|---|---|
+| 55 | .269 | .641 | 6.0 | .48 → .52 | .96 → 1.05 | 59 → 56 | 1.64 → 1.82 | 14 |
+| 60 | .238 | .572 | 5.0 | .45 → .49 | .92 → .99 | 60 → 58 | 1.54 → 1.69 | 15 |
+| 70 | .176 | .434 | 3.3 | .41 → .43 | .83 → .87 | 63 → 62 | 1.34 → 1.43 | 19 |
+| 75 | .145 | .365 | 2.5 | .38 → .40 | .78 → .81 | 64 → 64 | 1.24 → 1.30 | 21 |
+| 80 | .114 | .296 | 1.7 | .36 → .37 | .74 → .75 | 66 → 65 | 1.14 → 1.17 | 23 |
+| 85 | .083 | .227 | 1.0 | .34 → .34 | .69 → .69 | 67 → 67 | 1.04 → 1.04 | 25 |
+| 90 | .052 | .158 | 0.4 | .31 → .31 | .65 → .64 | 69 → 69 | 0.94 → 0.92 | 27 |
+| 95 | .021 | .089 | 0 | .29 → .27 | .60 → .56 | 70 → 71 | 0.84 → 0.76 | 29 |
+| 99 | 0 | .038 | 0 | .27 → .23 | .56 → .49 | 71 → 73 | 0.76 → 0.60 | 32 |
+
+The old user lag was .143 at level 60, .036 at 85 and 0 from 95. Short error from 60 to 80 is now 1.32× (was 1.25×), and from 85 to 95 1.26× (was 1.17×).
+
+**Dev:** `window.USER_AIM`, `QB_CURVE`, `ARC_SIGHT` tune live. `window.QB_TEST.level = 60` plays the user's QB at a level's passing ratings (`null` off).
+
 ## Animation (render/renderer.ts `lookOf`, render/sprites.ts `Look`)
 Nothing new on the HUD. It's all in the players:
 - A route runner's helmet turns back over his shoulder toward the QB once he's looking (`eyes` > 0.5, running away from the QB).
