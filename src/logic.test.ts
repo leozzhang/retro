@@ -621,7 +621,7 @@ describe('kick rules', () => {
   });
   it('a return touchdown scores 7 for the CPU; a recovered muff is the users ball', () => {
     const td = applyKick(drive, k('returnTd', 'punt', 10));
-    expect(td.cpuPoints).toBe(7);
+    expect(td.cpuPoints).toBe(6);
     expect(td.change.kind).toBe('returnTd');
     const rec = applyKick(drive, k('recovered', 'punt', 95));
     expect(rec.change.kind).toBe('none');

@@ -5,7 +5,7 @@ import { mulberry32 } from './engine/math';
 import { simulateDrive, type SimPlay } from './game/rules';
 import { castDrive } from './season/cast';
 import {
-  creditCpuDrive, creditUserFg, creditUserSnap, finishLiveBox, liveGamePlays, newLiveBox, storyAgainst, storyCpuDrive, storyUserPoints, storyUserSnap,
+  creditCpuDrive, creditUserFg, creditUserSnap, finishLiveBox, liveGamePlays, newLiveBox, storyAgainst, storyCpuDrive, storyDefTry, storyUserPoints, storyUserSnap,
   userCredit, type SnapAt,
 } from './season/liveBox';
 import { gamePlays, lineScore, playCaption, scorer } from './season/gamePlays';
@@ -100,7 +100,9 @@ describe('live box score', () => {
     const pick = { gain: 0, explosive: false, turnover: true, down: 2, toGo: 8, yard: 40, t: 0, lev: 0.4 };
     const picker = Object.values(cOn).find((a) => a.pos === 'CB')!;
     storyUserSnap(box, at(1, 600, 7, 3), pick, userCredit({ kind: 'int', qb: uOn.QB, by: picker, yds: 0, td: false, turnover: true }, slotOf, true));
-    storyAgainst(box, pick, 7, 'pick6');
+    storyAgainst(box, pick, 6, 'pick6');
+    // Its try, kicked: the point goes on the pick six.
+    storyDefTry(box, 1);
     const plays = liveGamePlays(box);
     expect(plays.map((p) => p.kind)).toEqual(['explosive', 'td', 'fg', 'pick6']);
     expect(plays.reduce((t, p) => t + p.pts, 0)).toBe(17);
@@ -111,6 +113,24 @@ describe('live box score', () => {
     const names = (id: string) => (id === uOn.X.id ? 'Sam Jones' : id === picker.id ? 'Lee Park' : undefined);
     expect(playCaption(plays[1], names, 'Carson Beck')).toBe('S. JONES 35-YD TD PASS FROM C. BECK');
     expect(playCaption(plays[3], names)).toBe('L. PARK PICK SIX');
+  });
+
+  it("puts the user's try after his defense's touchdown on that play", () => {
+    const box = fresh();
+    const pick = { gain: 0, explosive: false, turnover: true, down: 3, toGo: 6, yard: 55, t: 40, lev: 0.3 };
+    storyCpuDrive(box, {
+      off: 'alabama', half: 0, left: 800, qSecs: 480, score: { georgia: 0, alabama: 0 }, start: 25, result: 'TURNOVER', points: 0, plays: [pick], credit: { snaps: [null] },
+    });
+    storyAgainst(box, pick, 6, 'pick6');
+    // The user's two-point try (no drive open): on the pick six.
+    storyUserPoints(box, 2);
+    const plays = liveGamePlays(box);
+    const six = plays.find((p) => p.kind === 'pick6')!;
+    expect(six).toMatchObject({ for: 'georgia', pts: 8, score: [8, 0] });
+    // A later snap of the user's closes it: nothing more goes on the play.
+    storyUserSnap(box, { half: 0, left: 700, qSecs: 480, score: { georgia: 8, alabama: 0 } }, { gain: 4, explosive: false, turnover: false, down: 1, toGo: 10, yard: 25, t: 0, lev: 0 }, null);
+    storyDefTry(box, 1);
+    expect(liveGamePlays(box).find((p) => p.kind === 'pick6')!.pts).toBe(8);
   });
 });
 

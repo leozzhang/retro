@@ -24,6 +24,8 @@ export interface LiveBox {
   open: StoryDrive | null;
   /** The user's snaps and kicks the CPU scored on. */
   against: Against;
+  /** The defensive touchdown (either side's) whose try is next: the try's points go on its play. */
+  defTd: SimPlay | null;
 }
 
 /** What one of the user's snaps was, for the box score. NCAA: sacks are rushes. */
@@ -67,7 +69,7 @@ export function newLiveBox(user: { id: string; on: Record<string, Athlete> }, cp
   });
   const story = newStory(init.home, init.away);
   if (init.story) story.drives.push(...init.story.drives);
-  return { user: side(user.id, user.on, from?.user), cpu: side(cpu.id, cpu.on, from?.cpu), story, open: null, against: new Map() };
+  return { user: side(user.id, user.on, from?.user), cpu: side(cpu.id, cpu.on, from?.cpu), story, open: null, against: new Map(), defTd: null };
 }
 
 export function creditUserSnap(box: LiveBox, s: UserSnap): void {
@@ -136,6 +138,7 @@ export function creditCpuDrive(box: LiveBox, d: DriveSim, plays: SimPlay[], snap
 export function storyCpuDrive(box: LiveBox, d: StoryDrive): void {
   box.story.drives.push(d);
   box.open = null;
+  box.defTd = null;
 }
 
 /** The SnapCredit a user's snap is told with: slots and names, as `castDrive`'s are. */
@@ -155,6 +158,7 @@ export function userCredit(s: UserSnap, slotOf: (a: Athlete) => string | undefin
  * `p.t` is set here from `at`. Returns the drive.
  */
 export function storyUserSnap(box: LiveBox, at: SnapAt, p: SimPlay, credit: SnapCredit | null, opts: { try?: boolean } = {}): StoryDrive {
+  box.defTd = null;
   let d = box.open;
   if (!d || d.half !== at.half || opts.try || d.try) {
     d = {
@@ -170,10 +174,16 @@ export function storyUserSnap(box: LiveBox, at: SnapAt, p: SimPlay, credit: Snap
   return d;
 }
 
-/** Points the user scored on the open drive (a touchdown, its try, a field goal) and how the drive ended. */
+/**
+ * Points the user scored on the open drive (a touchdown, its try, a field goal) and how the drive ended.
+ * With no drive open, a try after the user's defensive touchdown: its points go on that play.
+ */
 export function storyUserPoints(box: LiveBox, pts: number, result?: StoryDrive['result']): void {
   const d = box.open;
-  if (!d) return;
+  if (!d) {
+    storyDefTry(box, pts);
+    return;
+  }
   d.points += pts;
   if (result) d.result = result;
 }
@@ -188,6 +198,13 @@ export function storyUserEnd(box: LiveBox, result: StoryDrive['result']): void {
 export function storyAgainst(box: LiveBox, p: SimPlay, pts: number, kind: 'pick6' | 'returnTd' | 'safety'): void {
   box.against.set(p, { pts, kind });
   box.open = null;
+  box.defTd = kind === 'safety' ? null : p;
+}
+
+/** The kicked try after a defensive touchdown (either side's): its point goes on the touchdown's play. */
+export function storyDefTry(box: LiveBox, pts: number): void {
+  const a = box.defTd ? box.against.get(box.defTd) : undefined;
+  if (a) a.pts += pts;
 }
 
 /** The finished game's key plays, from its story. */

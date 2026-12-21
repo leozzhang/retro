@@ -24,7 +24,7 @@ import { crowd as stadium } from './crowd';
 import { fieldSounds } from './sounds';
 import { clamp, hashString, lerp, mulberry32, type Rng, type Vec3 } from '../engine/math';
 import {
-  creditCpuDrive, creditUserFg, creditUserSnap, finishLiveBox, liveGamePlays, newLiveBox, storyAgainst, storyCpuDrive, storyUserEnd, storyUserPoints,
+  creditCpuDrive, creditUserFg, creditUserSnap, finishLiveBox, liveGamePlays, newLiveBox, storyAgainst, storyCpuDrive, storyDefTry, storyUserEnd, storyUserPoints,
   storyUserSnap, userCredit, type LiveBox, type SnapAt, type UserSnap,
 } from '../season/liveBox';
 import { loadReel, TitleReel } from './titleReel';
@@ -601,6 +601,8 @@ export class Game {
   private kickTip: string | null = null;
   /** The user's onside kicks this game (the CPU's hands team stays alert for another). */
   private onsides = 0;
+  /** The tee for the user's next kickoff: the 35, or the 20 for the free kick after a safety. */
+  private kickoffLine = KICKOFF_LINE;
   /** Each kick card's forecast for this snap (`forecast`). */
   private kickCast = new Map<string, KickForecast>();
   private callMode: CallMode = 'normal';
@@ -1394,6 +1396,7 @@ export class Game {
     this.windQuarter = 1;
     this.kickSketch.clear();
     this.onsides = 0;
+    this.kickoffLine = KICKOFF_LINE;
     this.tab = 0;
     this.liveDrives = this.seasonGame ? [{ off: user.id, plays: [] }] : null;
     // The box score is built as the game goes (exhibitions keep none). Its casting stream is its own.
@@ -3545,7 +3548,7 @@ export class Game {
   }
 
   private spotX(): number {
-    return this.callMode === 'kickoff' ? KICKOFF_LINE : this.drive.los;
+    return this.callMode === 'kickoff' ? this.kickoffLine : this.drive.los;
   }
 
   /** Tabs on the call screen in this mode (none for the PAT choice and kickoffs). */
@@ -3971,7 +3974,7 @@ export class Game {
       kickRoster: clutchRoster(this.userRoster, this.snapLev),
       recvRoster: clutchRoster(this.cpuRoster, this.snapLev),
       def,
-      los: kickoff ? KICKOFF_LINE : this.drive.los,
+      los: kickoff ? this.kickoffLine : this.drive.los,
       ballY: kickoff ? FIELD_W / 2 : this.drive.ballY,
       wind: this.wind,
       rng,
@@ -4173,6 +4176,7 @@ export class Game {
       if (!this.applied) {
         this.logKick(kp.outcome);
         this.applied = applyKick(this.drive, kp.outcome);
+        if (kp.unit === 'kickoff') this.kickoffLine = KICKOFF_LINE;
         this.score.user += this.applied.userPoints;
         this.score.cpu += this.applied.cpuPoints;
         this.storyKick(kp.outcome, this.applied);
@@ -4208,7 +4212,11 @@ export class Game {
         } else this.toCall();
         return;
       case 'pat':
-        // The try happens even with no time left.
+        // The try happens even with no time left, unless the six won the game on the last play (NCAA).
+        if (this.userTryMoot()) {
+          this.endRegulation();
+          return;
+        }
         this.drive = { los: OPP_GOAL - 3, ballY: FIELD_W / 2, down: 1, firstDownX: OPP_GOAL, try: true };
         this.toCall('pat');
         return;
@@ -4221,7 +4229,10 @@ export class Game {
         this.drive = this.freshDrive(25);
         adminStop(this.clock);
         const sub = c.kind === 'pick6' ? 'Pick six' : c.sub;
-        this.notify({ title: `${this.cpu.abbr} SCORES`, sub: `${sub}. Kickoff to you.`, extra: '' });
+        this.notify({ title: `${this.cpu.abbr} SCORES`, sub, extra: this.scoreLine() });
+        // Then the CPU's try, even with no time left, unless the six won the game on the last play (NCAA).
+        const q = this.clock.quarter;
+        if (!(this.clock.time <= 0 && q >= 4 && this.score.cpu > this.score.user)) this.cpuTry(null, lateAndClose(q, this.score.user - this.score.cpu));
         if (this.clock.time <= 0) this.periodOver();
         else {
           this.pendingCpuKick = { unit: 'kickoff', yard: KICKOFF_FROM };
@@ -4229,10 +4240,16 @@ export class Game {
         }
         return;
       }
+      case 'safety':
+        // The user free-kicks from his own 20 (NCAA).
+        this.drive = this.freshDrive(25);
+        this.kickoffLine = OWN_GOAL + SAFETY_KICK_FROM;
+        this.kickOffNext();
+        return;
       default:
         break;
     }
-    const cpuStart = c.kind === 'safety' ? 40 : c.cpuStart;
+    const cpuStart = c.cpuStart;
     if (this.clock.time > 0) {
       this.cpuDrive(cpuStart);
       return;
@@ -4245,6 +4262,11 @@ export class Game {
     } else {
       this.periodOver();
     }
+  }
+
+  /** The user's touchdown won the game on the last play of regulation: no try (NCAA). */
+  private userTryMoot(): boolean {
+    return !this.ot && this.clock.time <= 0 && this.clock.quarter >= 4 && this.score.user > this.score.cpu;
   }
 
   /** The user scored: kick off, unless the scoring play ended the half or the game. */
@@ -4381,7 +4403,15 @@ export class Game {
     const six = this.score.cpu + 6;
     const walkOff = td && second && six > this.score.user;
     const kick = td && !walkOff && period < OVERTIME.mustGoForTwo && !(second && this.score.user - six === 2);
-    const points = td ? (kick ? 7 : 6) : sim.points;
+    // The kick is good by the kicker's accuracy, as in regulation (`cpuTry`); the drive's log has it, always good.
+    const made = kick && this.cpuXpMade(true);
+    const log = td ? this.liveDrives?.[this.liveDrives.length - 1]?.plays : undefined;
+    const xpAt = log ? log.findIndex((p) => p.kick?.unit === 'xp') : -1;
+    if (xpAt >= 0) {
+      if (!kick) log!.splice(xpAt, 1); // going for two, or no try at all
+      else if (!made) log![xpAt].kick!.good = false;
+    }
+    const points = td ? (made ? 7 : 6) : sim.points;
     const told: StoryDrive = {
       off: this.cpu.id, half: period + 1, left: 0, qSecs: this.clock.qSecs, score: { [this.cpu.id]: this.score.cpu, [this.user.id]: this.score.user },
       start: OVERTIME.start, result: sim.result, points, plays, credit, live: true,
@@ -4399,7 +4429,7 @@ export class Game {
     }
     this.notify({
       title: `${this.cpu.abbr} DRIVE: ${sim.result}`, sub: `${sim.plays} plays, ${sim.yards} yards`,
-      extra: kick ? 'Extra point is good' : td && !walkOff ? 'Going for two' : '',
+      extra: kick ? `Extra point is ${made ? 'good' : 'no good'}` : td && !walkOff ? 'Going for two' : '',
     });
     if (td && !walkOff && !kick) this.cpuTwoPoint();
     this.otNext();
@@ -4429,17 +4459,26 @@ export class Game {
     this.notify({ title: `${this.cpu.abbr} TWO-POINT TRY: ${good ? 'GOOD' : 'NO GOOD'}`, sub: this.scoreLine(), extra: '', color: good ? '#ff5a5a' : '#ffd23f' });
   }
 
+  /** The CPU's extra point: good by its kicker's accuracy and confidence (`xpOdds`). */
+  private cpuXpMade(late: boolean): boolean {
+    const k = starters(this.cpuSquad).K;
+    const lev = leverage(1, 3, late, PAT.dist);
+    return this.rng() < xpOdds(k?.r.kac ?? PAT.mid, unitEdge(teamConf(this.cpuSquad).k, lev));
+  }
+
   /**
    * The try after a CPU touchdown in regulation: the coach reads the two-point chart (`goForTwo`), then
    * either goes for two or kicks. The kick is good by the kicker's accuracy and confidence (`xpOdds`),
    * counts on the touchdown's drive, and is shown as a replay of the kick unless key plays are off.
+   * `td` null: the try after a defensive touchdown on the user's snap or kick (a pick six, a return), whose
+   * kick counts on that play (`storyDefTry`).
    */
-  private cpuTry(td: StoryDrive, late: boolean): void {
+  private cpuTry(td: StoryDrive | null, late: boolean): void {
     const c = this.clock;
     const left = timeLeftInHalf(c);
     const half = c.quarter <= 2 ? 0 : 1;
     // The drive's grades log has the kick in it, always good (`driveLog`): make it the real try.
-    const log = this.liveDrives?.[this.liveDrives.length - 1]?.plays;
+    const log = td ? this.liveDrives?.[this.liveDrives.length - 1]?.plays : undefined;
     const xpAt = log ? log.findIndex((p) => p.kick?.unit === 'xp') : -1;
     const sit: Situation = {
       down: 1, toGo: 3, yardsToGoal: 3, secsLeft: left, qSecs: c.qSecs, finalHalf: half === 1, lead: this.score.cpu - this.score.user,
@@ -4452,16 +4491,18 @@ export class Game {
     }
     const k = starters(this.cpuSquad).K;
     const lev = leverage(1, 3, late, PAT.dist);
-    const made = this.rng() < xpOdds(k?.r.kac ?? PAT.mid, unitEdge(teamConf(this.cpuSquad).k, lev));
+    const made = this.cpuXpMade(late);
     if (this.keyLevel('defense') !== 'off') {
       // Shown as its own kick from the score after the six; the story keeps it on the touchdown's drive.
-      const play: SimPlay = { gain: 0, explosive: false, turnover: false, down: 1, toGo: 3, yard: 97, t: td.left - left, fg: { dist: PAT.dist, made }, lev };
-      const drive: StoryDrive = { ...td, score: { [this.cpu.id]: this.score.cpu, [this.user.id]: this.score.user }, points: made ? 1 : 0, plays: [play], credit: { snaps: [] } };
+      const play: SimPlay = { gain: 0, explosive: false, turnover: false, down: 1, toGo: 3, yard: 97, t: td ? td.left - left : 0, fg: { dist: PAT.dist, made }, lev };
+      const from: StoryDrive = td ?? { off: this.cpu.id, half, left, qSecs: c.qSecs, score: {}, start: 97, result: 'TOUCHDOWN', points: 0, plays: [], credit: { snaps: [] }, live: true };
+      const drive: StoryDrive = { ...from, score: { [this.cpu.id]: this.score.cpu, [this.user.id]: this.score.user }, points: made ? 1 : 0, plays: [play], credit: { snaps: [] } };
       this.queueShows([{ drive, play, kind: made ? 'xp' : 'xpMiss', priority: 3 }]);
     }
     if (xpAt >= 0) log![xpAt].kick!.good = made;
     if (made) {
-      td.points += 1;
+      if (td) td.points += 1;
+      else if (this.liveBox) storyDefTry(this.liveBox, 1);
       this.score.cpu += 1;
     }
     const name = k ? `${k.first[0]}. ${k.last}`.toUpperCase() : 'THE KICK';
@@ -4677,6 +4718,7 @@ export class Game {
 
   /** The user took the opening kickoff, so the user kicks off to start the second half. */
   private halftime(): void {
+    this.kickoffLine = KICKOFF_LINE; // a safety's free kick doesn't carry over the half
     this.notify({ title: 'HALFTIME', sub: this.scoreLine(), extra: `You kick off to ${this.cpu.abbr}`, color: '#9ad7ff' });
     if (this.brain) {
       // Every DC closes the gap to his read at the half. Your OC sees as much of it as his scouting finds.
@@ -5481,8 +5523,12 @@ export class Game {
       notice.title = `${this.user.abbr} DEFENSE: PICK SIX`;
       notice.color = '#ffd23f';
       notice.extra = this.scoreLine();
-      this.drive = { los: OPP_GOAL - 3, ballY: FIELD_W / 2, down: 1, firstDownX: OPP_GOAL, try: true };
       adminStop(c);
+      if (halfOver && this.userTryMoot()) {
+        this.endRegulation();
+        return;
+      }
+      this.drive = { los: OPP_GOAL - 3, ballY: FIELD_W / 2, down: 1, firstDownX: OPP_GOAL, try: true };
       this.showNotices('pat');
       return;
     }
@@ -5631,6 +5677,10 @@ export class Game {
       newDrive(this.brain);
       this.dcNote = null;
     }
+    if (ek.recvTd && this.userTryMoot()) {
+      this.endRegulation();
+      return;
+    }
     if (ek.recvTd) {
       // The user's try, even with no time left.
       this.drive = { los: OPP_GOAL - 3, ballY: FIELD_W / 2, down: 1, firstDownX: OPP_GOAL, try: true };
@@ -5748,7 +5798,7 @@ export class Game {
     const dl = this.screen === 'defense' ? this.defLive : null;
     if (this.cpuKick) drawLines(g, this.cam, this.cpuKick.run.kp.los, this.cpuKick.run.kp.los);
     else if (dl?.req) drawLines(g, this.cam, dl.req.drive.los, dl.req.drive.firstDownX);
-    else drawLines(g, this.cam, kickoff ? KICKOFF_LINE : this.drive.los, kickoff || this.kick ? OPP_GOAL : this.drive.firstDownX);
+    else drawLines(g, this.cam, kickoff ? this.kickoffLine : this.drive.los, kickoff || this.kick ? OPP_GOAL : this.drive.firstDownX);
     if (this.kick) drawKickPlay(g, this.cam, this.kick, this.debug);
     else if (this.play) drawPlay(g, this.cam, this.play, this.debug, !!dl, this.runAssist(), this.menuMouse, !!dl);
     else this.drawBallSpot(g);
@@ -5895,7 +5945,7 @@ export class Game {
   }
 
   private drawBallSpot(g: CanvasRenderingContext2D): void {
-    const s = this.callMode === 'kickoff' ? this.cam.toScreen(KICKOFF_LINE, FIELD_W / 2) : this.cam.toScreen(this.drive.los, this.drive.ballY);
+    const s = this.callMode === 'kickoff' ? this.cam.toScreen(this.kickoffLine, FIELD_W / 2) : this.cam.toScreen(this.drive.los, this.drive.ballY);
     g.fillStyle = '#7a3e14';
     g.fillRect(Math.round(s.x) - 3, Math.round(s.y) - 2, 6, 3);
   }
@@ -5903,9 +5953,18 @@ export class Game {
   private renderPlayHud(g: CanvasRenderingContext2D, play: Play): void {
     if (play.phase === 'over' && play.outcome && this.applied) {
       const o = play.outcome;
+      if (this.drive.try) {
+        // A try's banner is the try's result ("TWO-POINT TRY GOOD"), not the play's ("TOUCHDOWN!"); a failed one says how.
+        const a = this.applied;
+        const title = a.userPoints ? `${a.headline}!` : a.headline;
+        const how = o.type === 'td' ? '' : o.text.replace('!', '');
+        drawBanner(g, title, o.sub, a.userPoints ? o.color : a.cpuPoints ? '#ff5a5a' : o.color, how === a.headline ? '' : how);
+        drawHint(g, 'CLICK OR SPACE TO CONTINUE');
+        return;
+      }
       const extra = this.applied.headline && this.applied.headline !== o.text.replace('!', '') ? this.applied.headline : '';
       drawBanner(g, o.text, o.sub, o.color, extra);
-      if (!this.drive.try) this.drawReveal(g, play, extra ? 192 : 180);
+      this.drawReveal(g, play, extra ? 192 : 180);
       drawHint(g, 'CLICK OR SPACE TO CONTINUE');
       return;
     }

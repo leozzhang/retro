@@ -35,7 +35,7 @@ export type Change =
   | { kind: 'int'; cpuStart: number }
   | { kind: 'cpuBall'; cpuStart: number } // after a punt, a kickoff or a missed field goal
   | { kind: 'safety' }
-  | { kind: 'pick6' }
+  | { kind: 'pick6' } // the CPU's six; its try follows (none in overtime)
   | { kind: 'returnTd'; sub: string };
 
 export interface Applied {
@@ -71,7 +71,8 @@ export function applyOutcome(drive: Drive, out: PlayOutcome): Applied {
     case 'td':
       return { ...base, userPoints: 6, headline: 'TOUCHDOWN', change: { kind: 'pat' } };
     case 'pick6':
-      return { ...base, cpuPoints: 7, headline: 'PICK SIX', change: { kind: 'pick6' } };
+      // The six: the CPU's try is its own play after it (`Game.cpuTry`), none in overtime.
+      return { ...base, cpuPoints: 6, headline: 'PICK SIX', change: { kind: 'pick6' } };
     case 'safety':
       return { ...base, cpuPoints: 2, headline: 'SAFETY', change: { kind: 'safety' } };
     case 'int':
@@ -184,7 +185,7 @@ export function applyKick(drive: Drive, out: KickOutcome): Applied {
       // NCAA: the defense takes over at the previous line of scrimmage, or its 20 if that's closer to its goal.
       return cpuBall(Math.max(20, cpuYard(drive.los)), 'NO GOOD');
     case 'returnTd':
-      return { ...base, cpuPoints: 7, headline: 'RETURN TOUCHDOWN', change: { kind: 'returnTd', sub: out.sub } };
+      return { ...base, cpuPoints: 6, headline: 'RETURN TOUCHDOWN', change: { kind: 'returnTd', sub: out.sub } };
     case 'recovered': {
       const los = clamp(out.spot, OWN_GOAL + 0.5, OPP_GOAL - 0.5);
       const next = { los, ballY: clamp(out.spotY, HASH_TOP, HASH_BOT), down: 1, firstDownX: Math.min(OPP_GOAL, los + 10) };

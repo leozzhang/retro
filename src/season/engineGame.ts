@@ -371,18 +371,18 @@ class Run {
     return made ? 1 : 0;
   }
 
-  /** The defense scored on `e` (a pick six: then its try; a safety). */
-  defScore(o: ESide, d: ESide, e: EngineDrive, half: number, left: number): void {
-    const last = e.result === 'TURNOVER' ? this.story.drives[this.story.drives.length - 1].plays.at(-1) : undefined;
+  /** The defense scored on `e` (a pick six: then its try, unless `last` and the six won it; a safety). */
+  defScore(o: ESide, d: ESide, e: EngineDrive, half: number, left: number, last = false): void {
+    const at = e.result === 'TURNOVER' ? this.story.drives[this.story.drives.length - 1].plays.at(-1) : undefined;
     if (e.defPoints === 7) {
       d.tl.points += 6;
       // The defense's try: with no log of its own (the grades have the snap that scored). Its kick counts
-      // on the pick six, as a touchdown drive's does.
-      const kick = this.tryAfter(d, o, null, null, half, left);
-      if (last) this.against.set(last, { pts: 6 + kick, kind: 'pick6' });
+      // on the pick six, as a touchdown drive's does. None when the six won the game on the last play (NCAA).
+      const kick = last && d.tl.points > o.tl.points ? 0 : this.tryAfter(d, o, null, null, half, left);
+      if (at) this.against.set(at, { pts: 6 + kick, kind: 'pick6' });
     } else if (e.defPoints === 2) {
       d.tl.points += 2;
-      if (last) this.against.set(last, { pts: 2, kind: 'safety' });
+      if (at) this.against.set(at, { pts: 2, kind: 'safety' });
     }
   }
 
@@ -485,7 +485,7 @@ class Run {
       const leftAfter = timeLeftInHalf(clock);
       // A touchdown that wins the game on its last play needs no try.
       if (e.result === 'TOUCHDOWN' && !(halfOver && clock.quarter >= 4 && off.tl.points > dfn.tl.points)) this.tryAfter(off, dfn, told, log, half, leftAfter);
-      if (e.defPoints) this.defScore(off, dfn, e, half, leftAfter);
+      if (e.defPoints) this.defScore(off, dfn, e, half, leftAfter, halfOver && clock.quarter >= 4);
       if (halfOver) {
         if (halfDone()) break;
         continue;

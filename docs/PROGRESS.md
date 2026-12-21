@@ -1,6 +1,15 @@
 # Progress
 
-_Last updated: 2026-12-18_
+_Last updated: 2026-12-21_
+
+## Bug fixes: tries and defensive scores in the live game (2026-12-21)
+- **Two-point try banner:** a good two-point try showed the play's own "TOUCHDOWN!". A try's banner is now its result: TWO-POINT TRY GOOD!, TRY FAILED (with how, e.g. INCOMPLETE), or DEFENSIVE TWO POINTS (`renderPlayHud`).
+- **The CPU's try after a pick six or a return touchdown:** `applyOutcome`/`applyKick` gave a flat 7. Now 6, then the CPU's real try (`cpuTry(null, ...)`): the two-point chart, then a kick by `xpOdds` shown as a replay, or a two-point play. The try's points go on the scoring play in the story (`storyDefTry`, `LiveBox.defTd`). In overtime a defensive score is 6 and ends the game, with no try.
+- **The user's try after his defense's touchdown** was missing from the game page's scoring plays (no drive open). `storyUserPoints` now puts it on the pick six.
+- **No try when the six wins on the last play** (NCAA), now for the user too: his touchdown, kick return or pick six (`userTryMoot`). The headless engine game's `defScore` follows the same rule.
+- **Safety:** after the user gave one up, the CPU got the ball at its 40. Now the user free-kicks from his 20 (`kickoffLine`).
+- **Overtime extra points:** the CPU's were always good. Now rolled by `xpOdds` (`cpuXpMade`); the grades log drops the kick when it goes for two.
+- **Checks:** typecheck clean; tests updated and 1 new test (liveBox.test.ts). The full suite passes. `moments.test.ts` timed out only while the season report ran alongside.
 
 ## The user's QB by level: aim feel, QB curve, the arc (2026-12-19)
 A 60 QB and an 80 QB, or an 85 and a 95, didn't feel different in the user's hands, and mid-pack QBs played as smooth as elite ones. To spare parity and the reports, the main lever is control feel. The outcome curve is gentle. User's QB only (docs/PASSING.md, "The user's QB by level").
