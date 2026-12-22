@@ -6,6 +6,7 @@ import { teamById } from '../data/teams';
 import { hashString } from '../engine/math';
 import { heismanRace } from './awards';
 import type { BreakoutEvent, SparkEvent } from './confidence';
+import type { AttentionEvent } from './attention';
 import { START_SLOTS } from './confidence';
 import { impact, statLine } from './gameStars';
 import { outText } from './injuries';
@@ -55,6 +56,8 @@ export interface WeekEvents {
   levelUps: LevelUpEvent[];
   sparks: SparkEvent[];
   breakouts: BreakoutEvent[];
+  /** Players gaining national attention this week (season/attention.ts), every team's. */
+  attention?: AttentionEvent[];
   /** The playoff field was picked this week. */
   selection?: boolean;
 }
@@ -189,6 +192,17 @@ export function weekMoments(state: SeasonState, week: number, ev: WeekEvents): M
       key: `bo:${e.athlete.id}`, kind: 'breakout', tier: 3, w: 3 + (MOMENTS.posW[p.pos] ?? 0.5), title: 'BREAKOUT',
       sub: `${withPos(p)} HAS ARRIVED`, lines, p, d: e.d, dev: [e.from, e.to],
       n: [overall(e.athlete.r, e.athlete.pos), p.ovr], ...(e.pot ? { pot: e.pot } : {}),
+    });
+  }
+  // National attention on the user's team (season/attention.ts): the run, the raise, the level-up.
+  for (const e of (ev.attention ?? []).filter((x) => x.team === u)) {
+    broke.add(e.athlete.id);
+    const p = momentPlayer(current(state, u, e.athlete.id) ?? e.athlete, u);
+    const lines = [originLine(p), `NO. ${e.rank} IN FBS AT HIS POSITION${e.line ? `: ${statLine(e.line)}` : ''}`];
+    lines.push('BIG PROGRAMS ARE WATCHING. SO ARE THE NFL SCOUTS.');
+    add({
+      key: `att:${e.athlete.id}`, kind: 'attention', tier: 3, w: 3.5 + (MOMENTS.posW[p.pos] ?? 0.5), title: 'GAINING ATTENTION',
+      sub: `${withPos(p)} HAS THE NATION'S EYES`, lines, p, n: e.ovr, pot: e.pot,
     });
   }
   for (const e of ev.levelUps.filter((x) => x.team === u && x.big && !broke.has(x.athlete.id))) {
@@ -471,6 +485,9 @@ function around(state: SeasonState, week: number, ev: WeekEvents, before: Poll |
   }
   const bo = ev.breakouts.filter((e) => e.team !== u).sort((a, b) => Number(!!b.athlete.real) - Number(!!a.athlete.real))[0];
   if (bo) rows.push({ text: `BREAKOUT: ${athleteName(bo.athlete).toUpperCase()} ${ABBR(bo.team)} ${bo.athlete.pos}`, team: bo.team });
+  for (const e of (ev.attention ?? []).filter((x) => x.team !== u).slice(0, 2)) {
+    rows.push({ text: `GAINING ATTENTION: ${athleteName(e.athlete).toUpperCase()} ${ABBR(e.team)} ${e.athlete.pos}`, team: e.team });
+  }
   const bz = state.buzz?.[state.buzz.length - 1];
   if (bz?.week === week) {
     const prev = state.buzz!.length > 1 ? state.buzz![state.buzz!.length - 2] : undefined;
@@ -529,7 +546,7 @@ export function headlineMoment(state: SeasonState): Moment | undefined {
  * injury card folds into that card (its lines added, its storyline linked).
  */
 export function mergeWeek(ms: Moment[], stories: SeasonState['stories']): Moment[] {
-  const main = ms.filter((m) => m.kind === 'firstStart' || m.kind === 'breakout');
+  const main = ms.filter((m) => m.kind === 'firstStart' || m.kind === 'breakout' || m.kind === 'attention');
   const out: Moment[] = [];
   for (const m of ms) {
     if (m.kind === 'story' && m.p) {
@@ -543,7 +560,7 @@ export function mergeWeek(ms: Moment[], stories: SeasonState['stories']): Moment
     out.push(m);
   }
   for (const m of out) {
-    if (m.arc || !m.p || (m.kind !== 'injury' && m.kind !== 'breakout' && m.kind !== 'firstStart')) continue;
+    if (m.arc || !m.p || (m.kind !== 'injury' && m.kind !== 'breakout' && m.kind !== 'firstStart' && m.kind !== 'attention')) continue;
     const s = (stories ?? []).find((x) => x.status === 'open' && (m.kind === 'injury' ? x.kind === 'nextManUp' && x.other?.id === m.q?.id : x.star?.id === m.p!.id));
     if (s) m.arc = s.id;
   }

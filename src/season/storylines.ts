@@ -14,7 +14,8 @@ import { prospect } from '../data/recruits';
 import { teamStories } from './teamStories';
 import { takeCall } from './calls';
 import { records, recordText, winner } from './standings';
-import type { Moment, MomentPlayer, SeasonGame, SeasonState, Storyline, StoryKind } from './types';
+import type { Moment, MomentPlayer, Progress, SeasonGame, SeasonState, Storyline, StoryKind } from './types';
+import { ATTENTION } from './attention';
 import { squadFor } from './world';
 
 /**
@@ -49,6 +50,17 @@ export function had(state: SeasonState, kind: StoryKind, key: string): boolean {
 }
 
 /** The squad's player by id, now. */
+/** A national-attention storyline's meter and stakes: starts toward a national name, and how he's playing since. */
+function attentionMeter(s: Storyline, att: NonNullable<Progress['att']>): void {
+  const need = Math.max(0, ATTENTION.keepStarts - att.n);
+  const hot = !att.n || att.z / att.n >= ATTENTION.zKeep;
+  s.meter = { at: Math.min(att.n, ATTENTION.keepStarts), of: ATTENTION.keepStarts, label: `${att.n} STARTS SINCE` };
+  s.stakes = need
+    ? `NATIONAL NAME: ${need} MORE START${need === 1 ? '' : 'S'} PLAYING LIKE THIS`
+    : hot ? 'NATIONAL NAME: KEEP IT UP TO THE END' : 'NATIONAL NAME: HE HAS COOLED OFF';
+  s.k = { starts: att.n, need: ATTENTION.keepStarts };
+}
+
 function who(sq: Squad, id: string) {
   return sq.athletes.find((a) => a.id === id);
 }
@@ -224,6 +236,39 @@ export function storyStep(state: SeasonState, week: number, ev: WeekEvents): Mom
       tier: 2, w: 1.5 + (MOMENTS.posW[star.pos] ?? 0.5), sub: `${withPos(star)}: THE CHANCE`,
       lines: [`START ${BREAKOUT.minStarts} OF HIS FIRST ${BREAKOUT.games} GAMES AND PLAY WELL, AND HE BREAKS OUT`],
     });
+  }
+
+  // ---- National attention (season/attention.ts): the run that got him noticed, the stretch since, the season's verdict.
+  for (const s of stories.filter((x) => x.kind === 'attention' && x.status === 'open')) {
+    const p = prog(s.star!.id);
+    const att = p?.att?.y === state.year ? p.att : undefined;
+    if (!att) {
+      resolve(s, 'LEFT THE TEAM');
+      continue;
+    }
+    if (att.s === 2) {
+      beat(s, 'A NATIONAL NAME', 'up', { tier: 3, w: 4, sub: `${withPos(s.star!)} IS A NATIONAL NAME`, lines: [`HE KEPT IT UP: ${att.n} STARTS SINCE THE NATION NOTICED`] });
+      resolve(s, 'A NATIONAL NAME');
+      continue;
+    }
+    if (att.f) {
+      beat(s, 'THE BUZZ FADES', 'down', { tier: 1, sub: `${withPos(s.star!)}: THE BUZZ FADES`, lines: ['HE KEEPS THE GROWTH, BUT NOT THE SPOTLIGHT'] });
+      resolve(s, 'THE BUZZ FADED');
+      continue;
+    }
+    const l = line(s.star!.id);
+    if (l && week > s.opened) s.beats.push({ week, text: statLine(l) || 'A QUIET GAME', tone: impact(l, false) >= 0.5 ? 'up' : 'flat' });
+    attentionMeter(s, att);
+  }
+  // Opened from the team's mark, so it opens however he gained it; the week's event adds the numbers.
+  const attId = state.teamState[u]?.att?.y === state.year ? state.teamState[u]!.att!.id : undefined;
+  const attP = attId ? prog(attId) : undefined;
+  const attA = attId ? who(sq, attId) : undefined;
+  if (attId && attA && attP?.att?.y === state.year && attP.att.s === 1 && !attP.att.f && !had(state, 'attention', `${attId}:${state.year}`)) {
+    const e = (ev.attention ?? []).find((x) => x.athlete.id === attId);
+    const s = add({ id: `attention:${attId}:${state.year}`, kind: 'attention', team: u, title: 'GAINING ATTENTION', star: momentPlayer(attA, u), stakes: '' });
+    s.beats.push({ week, text: e ? `NO. ${e.rank} IN FBS AT HIS POSITION. POTENTIAL ${e.pot[0]} TO ${e.pot[1]}` : 'THE NATION NOTICED', tone: 'up' });
+    attentionMeter(s, attP.att);
   }
 
   // ---- Slumps: a starter's confidence through the floor; the job is at stake.

@@ -1,5 +1,6 @@
 import { TEAMS, teamById } from '../data/teams';
 import type { SeasonState, SeasonSummary } from './types';
+import { attentionStanding } from './attention';
 
 /**
  * A program's standing: its brand as recruits, transfers, coaches, voters and fans see it now. Half the
@@ -34,7 +35,8 @@ function seasonScores(h: SeasonSummary): Map<string, number> {
     const ap = h.ap ? h.ap.indexOf(id) + 1 : 0;
     const wp = h.wp?.[id] ?? (y ? y.w / Math.max(1, y.w + y.l) : 0.5);
     const seen = ap ? STANDING.ap.base + STANDING.ap.slope * (25 - ap) : 0;
-    const rest = h.pr ? (h.pr[id] ?? 0) + seen + (y?.cc ? STANDING.conf : 0) : (ap ? 60 - ap : 0) + wp * 30;
+    // National attention a player drew is the program's too (season/attention.ts).
+    const rest = (h.pr ? (h.pr[id] ?? 0) + seen + (y?.cc ? STANDING.conf : 0) : (ap ? 60 - ap : 0) + wp * 30) + attentionStanding(h, id);
     // Playoff games are in the power rating; the bracket itself isn't (a G5 auto-bid isn't a top-12 season).
     return (y?.nc || h.champion === id ? 1000 : 0) + (h.pr ? 0 : y?.seed !== undefined ? 100 + 50 * (y.rd ?? 0) : 0) + rest;
   };

@@ -1,5 +1,6 @@
 import type { Athlete } from '../data/athletes';
-import { athleteName, HEALTH, starters, type Squad } from '../data/depth';
+import { athleteName, healthy, HEALTH, starters, type Squad } from '../data/depth';
+import { askFor, makePromise, PROMISE_LABEL } from './meetings';
 import { prospect } from '../data/recruits';
 import { overall } from '../data/positions';
 import { TEAM_STATE } from '../data/fbs/geo';
@@ -60,7 +61,16 @@ export const CALLS = {
   heal: 15,
   pxp: 0.5,
   ineligible: 0.3,
+  /** A player with national attention: the sizes behind exposure and the pull toward leaving. */
+  exposure: 0.25,
+  pull: 0.3,
 };
+
+/**
+ * The decisions that come with a player gaining national attention (season/attention.ts): the chance of
+ * one in a week while he has it, at most `max` a season, `gap` weeks apart, outside the weekly calls' cap.
+ */
+export const ATT_CALLS = { rate: 0.75, max: 3, gap: 2 };
 
 type Opt = { id: string; label: string; sub: string; eff: CallFx[] };
 
@@ -338,6 +348,98 @@ function viral(c: Ctx): Call | undefined {
   };
 }
 
+// ------------------------------------------------------------ national attention
+
+/** A national show wants him this week. */
+function attMedia(c: Ctx, a: Athlete): Call {
+  return {
+    type: 'attMedia', title: 'MEDIA REQUEST', star: a, staff: 'line',
+    prompt: `A NATIONAL SHOW WANTS ${named(a)} ON THIS WEEK. HE WANTS TO DO IT; SOME COACHES WORRY ABOUT THE DISTRACTION.`,
+    options: [
+      { id: 'send', label: 'SEND HIM', sub: 'HE DOES THE SHOW ON HIS OWN.', eff: [{ k: 'exposure', id: a.id, v: CALLS.exposure * 2 }, { k: 'mood', id: a.id, v: CALLS.mood.more }, { k: 'chance', p: 0.35, fx: [{ k: 'conf', id: a.id, v: -CALLS.conf.more }] }] },
+      { id: 'line', label: 'SEND HIM WITH TEAMMATES', sub: 'HE BRINGS THE GUYS WHO BLOCK OR THROW FOR HIM.', eff: [{ k: 'exposure', id: a.id, v: CALLS.exposure }, { k: 'mood', id: a.id, v: CALLS.mood.little }, { k: 'team', v: CALLS.team.little }] },
+      { id: 'no', label: 'NOT DURING THE SEASON', sub: 'THE FOCUS STAYS ON THE NEXT GAME.', eff: [{ k: 'mood', id: a.id, v: -CALLS.mood.little }, { k: 'conf', id: a.id, v: CALLS.conf.little }] },
+    ],
+  };
+}
+
+/** Big programs are reaching him through the people around him. */
+function attCalling(c: Ctx, a: Athlete): Call {
+  const ask = askFor(a, 'contender', true, false, false);
+  const pr = c.ts.progress?.[a.id]?.pr;
+  const held = !!pr && pr.year >= c.state.year;
+  return {
+    type: 'attCalls', title: 'OTHER SCHOOLS CALLING', star: a, staff: 'trust',
+    prompt: `WORD IS STAFFS FROM BIG PROGRAMS ARE REACHING ${named(a)} THROUGH PEOPLE AROUND HIM. HE HASN'T SAID A WORD ABOUT IT.`,
+    options: [
+      held
+        ? { id: 'sit', label: 'SIT DOWN WITH HIM', sub: 'REMIND HIM OF YOUR PROMISE AND WHAT YOU ARE BUILDING.', eff: [{ k: 'pull', id: a.id, v: -CALLS.pull }, { k: 'mood', id: a.id, v: CALLS.mood.little }] }
+        : { id: 'sit', label: 'SIT DOWN WITH HIM', sub: `HE TELLS YOU WHAT WOULD KEEP HIM: ${PROMISE_LABEL[ask]}.`, eff: [{ k: 'promise', id: a.id, kind: ask }, { k: 'pull', id: a.id, v: -CALLS.pull * 2 }] },
+      { id: 'trust', label: 'TRUST HIM', sub: 'SAY NOTHING. HE KNOWS WHERE HE STANDS.', eff: [{ k: 'mood', id: a.id, v: CALLS.mood.little }] },
+      { id: 'out', label: 'CALL IT OUT IN PUBLIC', sub: 'TELL THE PRESS YOU KNOW WHAT IS GOING ON.', eff: [{ k: 'pull', id: a.id, v: -CALLS.pull }, { k: 'mood', id: a.id, v: -CALLS.mood.more }, { k: 'team', v: CALLS.team.little }] },
+    ],
+  };
+}
+
+/** He wants more: the offense through him, or the campaign. */
+function attDemand(c: Ctx, a: Athlete): Call | undefined {
+  const want = askFor(a, 'draft', true, false, false);
+  if (want === 'develop') return undefined;
+  return {
+    type: 'attDemand', title: 'HIS DEMANDS', star: a, staff: 'counter',
+    prompt: `${named(a)} AND HIS FAMILY WANT MORE NOW THAT THE NATION IS WATCHING: ${PROMISE_LABEL[want]}.`,
+    options: [
+      { id: 'agree', label: 'AGREE', sub: 'GIVE HIM WHAT HE ASKS FOR THE REST OF THE SEASON.', eff: [{ k: 'promise', id: a.id, kind: want }, { k: 'mood', id: a.id, v: CALLS.mood.more }, { k: 'pull', id: a.id, v: -CALLS.pull * 2 }] },
+      { id: 'counter', label: 'OFFER EXTRA WORK INSTEAD', sub: 'THE POSITION COACH BUILDS PRACTICE AROUND HIS GAME.', eff: [{ k: 'promise', id: a.id, kind: 'develop' }, { k: 'mood', id: a.id, v: -CALLS.mood.little }] },
+      { id: 'refuse', label: 'SAY NO', sub: 'NOBODY IS BIGGER THAN THE TEAM.', eff: [{ k: 'mood', id: a.id, v: -CALLS.mood.lot }, { k: 'pull', id: a.id, v: CALLS.pull * 2 }, { k: 'team', v: CALLS.team.little }] },
+    ],
+  };
+}
+
+/** The school's media people want to push him nationally. */
+function attCampaign(c: Ctx, a: Athlete): Call {
+  return {
+    type: 'attCampaign', title: 'A NATIONAL CAMPAIGN', star: a, staff: 'quiet',
+    prompt: `THE SCHOOL'S MEDIA STAFF WANT TO PUSH ${named(a)} FOR NATIONAL AWARDS: VIDEOS, MAILERS, A WEBSITE.`,
+    options: [
+      { id: 'go', label: 'CAMPAIGN FOR HIM', sub: 'THE SCHOOL PUTS HIS FACE ON EVERYTHING.', eff: [{ k: 'exposure', id: a.id, v: CALLS.exposure * 2 }, { k: 'mood', id: a.id, v: CALLS.mood.little }, { k: 'team', v: -CALLS.team.little }] },
+      { id: 'quiet', label: 'LET HIS PLAY TALK', sub: 'NO CAMPAIGN. THE TEAM COMES FIRST.', eff: [{ k: 'mood', id: a.id, v: -CALLS.mood.little }, { k: 'team', v: CALLS.team.little / 2 }] },
+    ],
+  };
+}
+
+const ATT_POOL: { type: string; make: (c: Ctx, a: Athlete) => Call | undefined }[] = [
+  { type: 'attMedia', make: attMedia },
+  { type: 'attCalls', make: attCalling },
+  { type: 'attDemand', make: attDemand },
+  { type: 'attCampaign', make: attCampaign },
+];
+
+/** Every national-attention call type's id. */
+export const ATT_CALL_TYPES = ATT_POOL.map((p) => p.type);
+
+const isAttCall = (s: Storyline) => ATT_CALL_TYPES.includes(s.id.split(':')[1]);
+
+/** This week's national-attention call for the user's player, if one comes (`ATT_CALLS`). */
+function attentionCall(c: Ctx): Call | undefined {
+  const { state, ts, sq, kit } = c;
+  const id = ts.att?.y === state.year ? ts.att.id : undefined;
+  const p = id ? ts.progress?.[id] : undefined;
+  if (!id || !p?.att || p.att.y !== state.year || p.att.f) return undefined;
+  const a = sq.athletes.find((x) => x.id === id);
+  if (!a || !healthy(a)) return undefined;
+  const mine = (state.stories ?? []).filter((s) => s.kind === 'call' && s.id.split(':')[2] === String(state.year) && isAttCall(s));
+  if (mine.length >= ATT_CALLS.max || mine.some((s) => kit.week - s.opened < ATT_CALLS.gap)) return undefined;
+  const rng = seasonRng(state, 'attcall', kit.week);
+  if (rng() >= ATT_CALLS.rate) return undefined;
+  const done = new Set(mine.map((s) => s.id.split(':')[1]));
+  // A demand needs no promise already held; the rest any week.
+  const ready = ATT_POOL.filter((x) => !done.has(x.type) && !(x.type === 'attDemand' && p.pr && p.pr.year >= state.year))
+    .map((x) => x.make(c, a))
+    .filter((x): x is Call => !!x);
+  return ready.length ? ready[Math.floor(rng() * ready.length)] : undefined;
+}
+
 const POOL: { type: string; make: (c: Ctx) => Call | undefined; w: number }[] = [
   { type: 'curfew', make: curfew, w: 1 },
   { type: 'fight', make: fight, w: 1 },
@@ -384,6 +486,9 @@ export function fxLines(fx: CallFx[], who: (id: string) => string): CallLine[] {
         break;
       }
       case 'chance': out.push({ t: `${Math.round(f.p * 100)}% CHANCE: ${fxLines(f.fx, who).map((l) => l.t).join(', ')}`, tone: 'down' }); break;
+      case 'exposure': out.push({ t: `${who(f.id)} NATIONAL ATTENTION: ${dir(f.v, CALLS.exposure)}. HELPS THE PROGRAM, BUT MORE SCHOOLS CALL`, tone: 'flat' }); break;
+      case 'pull': out.push({ t: `${who(f.id)} ODDS OF LEAVING AFTER THE SEASON: ${dir(f.v, CALLS.pull)}`, tone: tone(-f.v) }); break;
+      case 'promise': out.push({ t: `PROMISE ${who(f.id)} ${PROMISE_LABEL[f.kind]}: KEEP IT OR HE TAKES IT HARD`, tone: 'flat' }); break;
     }
   }
   return out;
@@ -430,6 +535,17 @@ export function applyFx(state: SeasonState, fx: CallFx[], week: number, salt: st
       case 'chance':
         if (seasonRng(state, 'call', salt, 'chance')() < f.p) applyFx(state, f.fx, week, salt);
         break;
+      case 'exposure': {
+        const p = entry(f.id);
+        if (p.att?.y === state.year) p.att.ex = r2((p.att.ex ?? 0) + f.v);
+        break;
+      }
+      case 'pull': {
+        const p = entry(f.id);
+        p.ap = { y: state.year, v: r2((p.ap?.y === state.year ? p.ap.v : 0) + f.v) };
+        break;
+      }
+      case 'promise': makePromise(state, f.id, f.kind); break;
     }
   }
 }
@@ -490,8 +606,20 @@ export function callStep(state: SeasonState, week: number): void {
   const g = userGame(state, week);
   const kit: Week = { u, week, g, won: g ? winner(g) === u : false, next: nextGame(state, week) };
   const nextWeek = kit.next?.week ?? 0;
-  if (!nextWeek || week < CALLS.fromWeek) return;
-  const mine = (state.stories ?? []).filter((s) => s.kind === 'call' && s.id.split(':')[2] === String(state.year));
+  if (!nextWeek) return;
+  // National attention's decisions first, outside the weekly calls' cap (season/attention.ts).
+  {
+    const sq = squadFor(state, u);
+    const att = attentionCall({ kit, state, sq, ts, rng: seasonRng(state, 'attcall', 'pick', week), nextWeek });
+    if (att) {
+      const s = toStory(state, kit, sq, att, nextWeek);
+      if (state.config.delegate.calls) takeCall(state, s, att.staff, true);
+      else (state.moments ??= []).push(decisionMoment(state, week, s));
+      return;
+    }
+  }
+  if (week < CALLS.fromWeek) return;
+  const mine = (state.stories ?? []).filter((s) => s.kind === 'call' && s.id.split(':')[2] === String(state.year) && !isAttCall(s));
   if (mine.length >= CALLS.max || mine.some((s) => s.opened === week - 1)) return;
   const rng = seasonRng(state, 'call', week);
   if (rng() >= CALLS.rate) return;

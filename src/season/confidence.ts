@@ -7,6 +7,7 @@ import { DEF_SLOTS, OFF_SLOTS, type GameGrade } from './grades';
 import { levelUp } from './progression';
 import type { ConfEvent, PlayerLine, Progress, RatingDelta, SeasonState, TeamState } from './types';
 import { impact } from './gameStars';
+import { trackAttention } from './attention';
 
 /**
  * Confidence over a season, next man up, and breakouts. Confidence follows how a player plays against
@@ -84,6 +85,8 @@ export function overachievers(state: SeasonState, team: string, athletes: Athlet
     const p = prog[a.id];
     const sz = p?.sz;
     if (!p || !sz || sz.y !== state.year || sz.n < OVERACHIEVE.starts || p.oa === state.year) continue;
+    // A player with national attention had his raise (season/attention.ts).
+    if (p.att?.y === state.year) continue;
     const z = sz.z / sz.n;
     if (z < OVERACHIEVE.z) continue;
     const t = clamp((z - OVERACHIEVE.z) / (OVERACHIEVE.zTop - OVERACHIEVE.z), 0, 1);
@@ -386,6 +389,8 @@ export function confidenceStep(
       p.sz.n++;
       p.sz.z = round3(p.sz.z + z);
     }
+    // The attention window, and his stretch since he gained it (season/attention.ts).
+    trackAttention(p, state.year, started, z);
     if (p.sp) {
       if (started) {
         const keep = z >= 0 ? p.sp * CONFIDENCE.sparkKeep : 0;
@@ -431,6 +436,7 @@ export function carryConfidence(p: Progress): void {
   delete p.sp;
   delete p.spn;
   delete p.sw;
+  delete p.aw;
   delete p.ls;
   delete p.gs;
 }

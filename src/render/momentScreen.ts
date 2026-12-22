@@ -1,5 +1,6 @@
 import { teamById, type Team } from '../data/teams';
 import { VIEW_W } from '../engine/constants';
+import { hashString } from '../engine/math';
 import type { Box } from './menuScreen';
 import { storyOf } from '../season/storylines';
 import type { Moment, MomentPlayer, SeasonState, Storyline } from '../season/types';
@@ -41,6 +42,7 @@ export function sceneDur(m: Moment): number {
   switch (m.kind) {
     case 'final': return 1.4 + per;
     case 'breakout': return 2.6 + per;
+    case 'attention': return 2.6 + per;
     case 'breakthrough': return 1.8 + per;
     case 'injury': return m.p ? 2.4 + per : 1.2 + per;
     case 'poll': return 1.2 + 0.12 * (m.rows?.length ?? 0);
@@ -88,6 +90,7 @@ export function drawWrap(g: CanvasRenderingContext2D, s: SeasonState, v: WrapVie
   switch (m.kind) {
     case 'final': drawFinal(g, m, team, t); break;
     case 'breakout': drawBreakout(g, m, team, t); break;
+    case 'attention': drawAttention(g, m, team, t); break;
     case 'breakthrough': drawBreakthrough(g, m, team, t); break;
     case 'injury': drawInjury(g, m, team, t); break;
     case 'firstStart': drawFirstStart(g, m, team, t); break;
@@ -222,6 +225,38 @@ function drawBreakout(g: CanvasRenderingContext2D, m: Moment, team: Team, t: num
   }
   if (m.d && t >= 1.6) ratingBars(g, m.d, seg(t, 1.6, 0.9), x, 124 + dy);
   lines(g, m.lines, x, 206 + dy, t, 2.2, 'left', 40);
+}
+
+/** National attention: the cameras find him, flashbulbs going off, his overall and the new ceiling rolling up. */
+function drawAttention(g: CanvasRenderingContext2D, m: Moment, team: Team, t: number): void {
+  backdrop(g, team, t, 'dark');
+  const p = m.p!;
+  spotlight(g, 170, FLOOR, ease(seg(t, 0.1, 0.5)));
+  hero(g, team, p.skin, 170, FLOOR, 6, t < 0.8 ? 'stand' : Math.floor(t * 2) % 2 ? 'cheer' : 'stand', 1);
+  // Flashbulbs around him, a few at a time, from a hash of the moment and the frame.
+  if (t >= 0.4) {
+    const k = Math.floor(t * 12);
+    for (let i = 0; i < 4; i++) {
+      const h = hashString(`${m.id}:${k}:${i}`);
+      const x = 40 + (h % 260);
+      const y = 120 + ((h >> 8) % 130);
+      const r = 2 + ((h >> 16) % 3);
+      g.fillStyle = `rgba(255,255,240,${0.5 + ((h >> 4) % 50) / 100})`;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  }
+  const x = 310;
+  slam(g, m.title, x, 30, seg(t, 0.6, 0.4), fit(m.title, VIEW_W - x - 12), GOLD, 'left');
+  rise(g, `#${p.num} ${p.name}  ${p.pos}`, x, 74, seg(t, 0.9, 0.3), { color: '#ffffff' });
+  if (m.n) {
+    rise(g, 'OVR', x, 100, seg(t, 1.1, 0.3), { color: DIM });
+    text(g, t >= 1.1 ? `${rolled(m.n[0], m.n[1], seg(t, 1.1, 0.9))}` : '', x + 40, 96, { size: 16, color: GREEN });
+  }
+  if (m.pot) {
+    rise(g, 'POT', x + 120, 100, seg(t, 1.4, 0.3), { color: DIM });
+    text(g, t >= 1.4 ? `${rolled(m.pot[0], m.pot[1], seg(t, 1.4, 0.9))}` : '', x + 160, 96, { size: 16, color: GOLD });
+  }
+  lines(g, m.lines, x, 140, t, 2.0, 'left', 40);
 }
 
 function drawBreakthrough(g: CanvasRenderingContext2D, m: Moment, team: Team, t: number): void {

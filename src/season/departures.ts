@@ -1,3 +1,4 @@
+import { attentionOf, attentionPull } from './attention';
 import { declarePull, makePromise, offseasonHonest, promiseBlock, retentionAsk, retentionHold } from './meetings';
 import type { Athlete } from '../data/athletes';
 import { athleteName, generatedAthlete } from '../data/depth';
@@ -72,7 +73,7 @@ function draftClass(state: SeasonState): Prospect[] {
       if (!grad && c.seasons < 3) continue;
       const left = grad ? 0 : 3 - c.idx + (rs === state.year ? 1 : 0);
       const sz = prog[a.id]?.sz;
-      const tape = { z: sz?.y === state.year ? sz.z : 0, n: sz?.y === state.year ? sz.n : 0, seen: seen.has(t.id) };
+      const tape = { z: sz?.y === state.year ? sz.z : 0, n: sz?.y === state.year ? sz.n : 0, seen: seen.has(t.id), att: attentionOf(prog[a.id], state.year) };
       out.push({ a, team: t.id, grad, value: draftValue(a, left, tape) + draftNoise(state.seed, state.year, a.id) });
     }
   }
@@ -133,7 +134,9 @@ function declareOdds(state: SeasonState, pool: Prospect[]): Map<string, Odds> {
     const last = x.a.year === 'JR' || x.a.year === 'SR';
     const pr = proj.get(x.a.id)!;
     // A kept promise keeps him; a broken one pushes him out (season/meetings.ts).
-    const pull = declarePull(state.teamState[x.team]?.progress?.[x.a.id], state.year);
+    // National attention has NFL eyes on him too (season/attention.ts).
+    const p = state.teamState[x.team]?.progress?.[x.a.id];
+    const pull = declarePull(p, state.year) + attentionPull(p, state.year, 'declare');
     out.set(x.a.id, { p: sigmoid(declareLogit(x.a, pr, last) + (adj[x.a.id] ?? 0) + pull), proj: pr });
   }
   return out;

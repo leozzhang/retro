@@ -1,5 +1,6 @@
 import { callXp } from './callFx';
 import { promiseXp } from './meetings';
+import { attentionXp } from './attention';
 import { templateValue, TEMPLATES, type Athlete, type ClassYear, type DevTrait } from '../data/athletes';
 import { buildSquad, generatedAthlete, type Squad } from '../data/depth';
 import { OVR_WEIGHTS, overallRaw, POSITIONS, type Position } from '../data/positions';
@@ -230,6 +231,8 @@ export function progressTeam(
   ts: TeamState, squad: Squad, grades: Map<string, GameGrade>, week: number, rng: Rng, focus?: { staff: Staff; picks?: Picks },
   /** The program's XP multiplier by position, from its head coach and position coaches (season/coaching.ts `programXp`). */
   program: (pos: Position) => number = () => 1,
+  /** The season, for a player with national attention's XP (season/attention.ts `attentionXp`). */
+  year?: number,
 ): LevelUpEvent[] {
   const base = new Map(buildSquad(squad.team).athletes.map((a) => [a.id, a]));
   const prog = (ts.progress ??= {});
@@ -243,7 +246,7 @@ export function progressTeam(
     const mult = xpMultiplier(a, p, moraleOf(ts, a)).total;
     if (played) {
       p.gp = (p.gp ?? 0) + 1;
-      p.xp += Math.round(gameXp(g) * mult * program(a.pos) * callXp(ts, p, week));
+      p.xp += Math.round(gameXp(g) * mult * program(a.pos) * callXp(ts, p, week) * attentionXp(p, year));
       const tags = (p.tags ??= {});
       for (const [k, v] of Object.entries(g.tags) as [RatingKey, number][]) tags[k] = round1((tags[k] ?? 0) + v);
       if (focus) for (const [k, v] of practiceTags(a.pos, g.share, focus.staff, focus.picks)) tags[k] = round1((tags[k] ?? 0) + v);

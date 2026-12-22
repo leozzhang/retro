@@ -1,6 +1,40 @@
 # Progress
 
-_Last updated: 2026-12-21_
+_Last updated: 2026-12-22_
+
+## National attention: small-school stars (2026-12-22)
+The goal was to give the early years at a small school more drama. A starter at a tier 3-5 program (on the ladder, by standing) who has a run of big games, with box-score numbers in the FBS top 5-15 at his position, is GAINING ATTENTION. There's at most one a team a season, about 15 a season league-wide (docs/ATTENTION.md, `src/season/attention.ts`).
+
+Built:
+- **Growth by his gap to a hidden ceiling,** drawn per player (around 87, SD 4, 81-96, higher for a bigger run):
+  - Stage 1: a random 25-75% of the gap in potential (2-18), a 3-5 point level-up now, and XP x1.5 the rest of the season.
+  - Stage 2 (kept up to the season's end): a NATIONAL NAME, with a dev trait step and a random 30-80% of what's left.
+  - An NIU-level 72/76 starter ends at potential 81-89 (10th-90th percentile), 7% at 90+.
+- **What it does:**
+  - His portal and declare odds rise, and tier 1-2 staffs chase him in the portal.
+  - The draft counts him as seen, plus points for a national name.
+  - The program gets standing points and award buzz.
+  - His position group gets a pipeline halo in recruiting and the portal, like a pick, stayed or gone.
+  - His morale wants more unless he holds a promise.
+- **The user's player:**
+  - A Week Wrap card (flashbulbs) and an `attention` storyline.
+  - Four coach's calls: MEDIA REQUEST, OTHER SCHOOLS CALLING, HIS DEMANDS, A NATIONAL CAMPAIGN (exposure, pull to leave, the meetings' promises).
+  - A card at the portal's reveal, the player card badge, news and career lines.
+- **Reports:** an ATTENTION section in `npm run season`, and an ATTN column in the movers riser.
+
+Results (5 seasons, measured before the random draws): 15.4 a season, 44% national names, +2.5 overall next offseason against +1.2 for comparable starters, 39% of underclassmen leave (25% portal), and 22 of 35 eligible drafted against 6%.
+
+A winning NIU (riser +6, 3 x 8) has one in about 60% of its seasons, against 8% without the edge.
+
+Checks:
+- typecheck clean; `src/attention.test.ts` added.
+- The season report's flags are the same as before.
+- `npm run culture`: no flags.
+
+Open:
+- The halo's recruiting effect isn't measured on its own.
+- Linebackers and linemen can't qualify (no box score).
+- Not yet seen in the app on the NIU save: `game.devAttention()` forces it for a look.
 
 ## Rising programs: winning and overachieving stick (2026-12-21)
 In the NIU dynasty, three winning seasons (9-5, 10-4, 11-3 with a conference title and AP 23) were followed by a lower preseason OVR (74 to 71). From the save:

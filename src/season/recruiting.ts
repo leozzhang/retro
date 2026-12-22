@@ -15,6 +15,7 @@ import { clamp, gauss, hashString, mulberry32 } from '../engine/math';
 import { tell } from './career';
 import { headRecruit, headRecruitZ } from './coaching';
 import { groupOf } from './emphasis';
+import { haloPicks } from './attention';
 import { temperament } from './morale';
 import { latestPoll, rankIn } from './polls';
 import type { NewsItem, RecruitingState, SeasonGame, SeasonState } from './types';
@@ -291,6 +292,8 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
   const drafts = state.history.filter((h) => h.draft).slice(-R.nfl.drafts);
   const picks = new Map<string, number>();
   for (const h of drafts) for (const p of h.draft!) picks.set(`${p.team}:${groupOf(p.pos)}`, (picks.get(`${p.team}:${groupOf(p.pos)}`) ?? 0) + 1);
+  // National attention at a position counts like a pick there (season/attention.ts), over the same seasons.
+  for (const [k, v] of haloPicks(drafts)) picks.set(k, (picks.get(k) ?? 0) + v);
   const rec = TEAMS.map((t) => {
     const now = (state.teamState[t.id]?.lu ?? 0) / 85;
     const hist = past.map((h) => h.dev?.[t.id] ?? now);

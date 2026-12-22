@@ -33,6 +33,7 @@ Tier 3 is the biggest; `w` orders moments within a tier.
 | --- | --- | --- |
 | `final` | first, always | your game. Its style is win, loss, `upset` (beat a team ranked 6+ spots higher or while unranked: STORM THE FIELD, confetti), `stunned` (the reverse: rain), `rivalry` (the series under you), `title` (conference champions), `champion`. It shows the score slam, the AP rank rolling, and the game ball (your best line by `impact`). |
 | `breakout` | 3 | a breakout on your team: the leap, the dev trait flipping, the bars filling, and the spark's backstory ("4 WEEKS AGO HE STEPPED IN FOR...") |
+| `attention` | 3 | your player gains national attention (docs/ATTENTION.md): flashbulbs, overall and potential rolling up, his FBS rank at his position and season line |
 | `breakthrough` | 2 | a big level-up: overall rolling up, the bars |
 | `injury` | 3 for a playmaker out 2+ weeks (`MOMENTS.keyW`), else 2 | a starter hurt: him down in red, then the next man up runs in with his card, career starts and "HIS TIME: AT #12 LSU" (from `newStarters`, so it's the man who'll actually start) |
 | `firstStart` | 2 | a first start **with a story**: a spark, or the man up for an injured starter, with his line ("IN HIS FIRST START: 18/25, 240 YDS") |
@@ -97,6 +98,7 @@ Each runs a few weeks with **stakes**: what the next game decides. The stakes sh
 | `transferRisk` | a user player at MISERABLE morale (`TSTORY.miserable`) who matters (within 4 of his position's weakest starter, or a 4-star+); at most 2. Why from `moraleReason`. No decision of its own: a miserable player who matters comes to the coach's door instead (docs/MEETINGS.md) | back to CONTENT, or the portal's reveal: ENTERED THE PORTAL / STAYED |
 | `promise` | a promise made at the door or on the leaving list (season/meetings.ts `syncPromiseStories`): its progress in numbers as the stakes, ON TRACK / BEHIND / SLIPPING, a beat a start | KEPT / BENT / BROKEN at season's end, or TAKEN BACK |
 | `call` | a coach's call (season/calls.ts, docs/CALLS.md): **decision** with 2-3 options, each listing its effects; not display only, but run in its own week step | YOU CHOSE / THE STAFF'S CALL |
+| `attention` | your player gains national attention (season/attention.ts) | a beat a game (his line); the meter is his starts toward `keepStarts`; stakes NATIONAL NAME: N MORE STARTS PLAYING LIKE THIS, KEEP IT UP TO THE END, or HE HAS COOLED OFF. Its decisions are coach's calls (docs/CALLS.md) | A NATIONAL NAME, or THE BUZZ FADED, as the season ends. The portal's reveal adds a card: he enters the portal, or he's staying |
 | `phenom` | a true freshman (`joinYear`) who starts with a spark or a big line; his recruiting stars and rank | the season's end |
 | `newFace` | the season opener, for up to 3 new starters at playmaker positions (THE NEW QB: TRANSFER FROM UCF) | 3 starts (the first is TRANSFER DEBUT / THE DEBUT, tier 2) |
 | `seniorDay` | the week before the last regular-season home game; the seniors leaving (`seniorsLeaving`) | the game, then a SENIOR DAY card of the seniors with their career starts |

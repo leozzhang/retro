@@ -35,6 +35,7 @@ import type { GameResult } from './season/types';
 import { autoGamePlan } from './season/staff';
 import { SCHEME_PASS } from './season/staff';
 import { START_SLOTS } from './season/confidence';
+import { attentionStanding } from './season/attention';
 import { decide, pendingDecisions } from './season/storylines';
 import { actOnLeaving, buildBoard, entryOdds, leavingList, MIN_COUNT, PORTAL } from './season/portal';
 import { advanceOffseason, startOffseason, startToPortal } from './season/offseason';
@@ -543,6 +544,148 @@ function tierStarters(s: SeasonState): number[] {
   });
 }
 
+/**
+ * National attention (docs/ATTENTION.md): who gained it, how much they grew, where they went. `start` is
+ * taken from a finished season, `after` once its offseason is done.
+ */
+interface AttSample {
+  seasons: number;
+  n: number;
+  stage2: number;
+  perTeamMax: number;
+  tiers: number[];
+  pos: Map<string, number>;
+  /** Overall before it, at the season's end, at the next opener (players found again). */
+  o0: number;
+  o1: number;
+  oEnd: number;
+  oNext: number;
+  next: number;
+  /** Non-senior starters at tiers 3-5 without it: the season's end to the next opener. */
+  cEnd: number;
+  cNext: number;
+  cn: number;
+  under: number;
+  entered: number;
+  up: number;
+  stayedPortal: number;
+  declared: number;
+  drafted: number;
+  draftedCtl: number;
+  ctlSeniors: number;
+  seniors: number;
+  standing: number;
+}
+const newAttSample = (): AttSample => ({
+  seasons: 0, n: 0, stage2: 0, perTeamMax: 0, tiers: [0, 0, 0, 0, 0], pos: new Map(), o0: 0, o1: 0, oEnd: 0, oNext: 0, next: 0,
+  cEnd: 0, cNext: 0, cn: 0, under: 0, entered: 0, up: 0, stayedPortal: 0, declared: 0, drafted: 0, draftedCtl: 0, ctlSeniors: 0, seniors: 0, standing: 0,
+});
+
+type AttStart = { recs: { id: string; team: string; ovr: number; sr: boolean }[]; ctl: { id: string; team: string; ovr: number }[]; ctlSr: { id: string; team: string; ovr: number }[] };
+
+function attStart(s: SeasonState, x: AttSample): AttStart {
+  const h = s.history[s.history.length - 1];
+  const recs = h?.year === s.year ? h.att ?? [] : [];
+  x.seasons++;
+  const per = new Map<string, number>();
+  const out: AttStart = { recs: [], ctl: [], ctlSr: [] };
+  for (const r of recs) {
+    x.n++;
+    if (r.s === 2) x.stage2++;
+    per.set(r.team, (per.get(r.team) ?? 0) + 1);
+    x.tiers[teamById(r.team).profile.tier - 1]++;
+    x.pos.set(r.pos, (x.pos.get(r.pos) ?? 0) + 1);
+    x.standing += attentionStanding(h, r.team);
+    const p = s.teamState[r.team]?.progress?.[r.id];
+    const a = squadFor(s, r.team).athletes.find((y) => y.id === r.id);
+    if (!a) continue;
+    const ovr = overall(a.r, a.pos);
+    x.o0 += p?.att?.o ?? ovr;
+    x.oEnd += ovr;
+    out.recs.push({ id: r.id, team: r.team, ovr, sr: a.year === 'SR' });
+  }
+  x.perTeamMax = Math.max(x.perTeamMax, ...per.values(), 0);
+  // The control: starters at tiers 3-5 who didn't have it, every other team for time.
+  const ids = new Set(recs.map((r) => r.id));
+  for (const t of TEAMS.filter((y) => y.profile.tier >= 3).filter((_, i) => i % 2 === 0)) {
+    const st = starters(squadFor(s, t.id));
+    for (const slot of START_SLOTS) {
+      const a = st[slot];
+      if (!a || ids.has(a.id) || a.pos === 'K' || a.pos === 'P') continue;
+      (a.year === 'SR' ? out.ctlSr : out.ctl).push({ id: a.id, team: t.id, ovr: overall(a.r, a.pos) });
+    }
+  }
+  return out;
+}
+
+function attAfter(old: SeasonState, s: SeasonState, st: AttStart, x: AttSample): void {
+  const portal = old.portal!;
+  const picks = new Set((s.history.find((h) => h.year === old.year)?.draft ?? []).map((p) => p.id));
+  const declared = new Set((old.departures?.gone ?? []).filter((g) => g.why !== 'grad').map((g) => g.id));
+  const ovrNow = (id: string, team: string): number | undefined => {
+    const a = squadFor(s, team).athletes.find((y) => y.id === id);
+    return a ? overall(a.r, a.pos) : undefined;
+  };
+  for (const r of st.recs) {
+    if (r.sr) {
+      x.seniors++;
+      if (picks.has(r.id)) x.drafted++;
+      continue;
+    }
+    x.under++;
+    if (declared.has(r.id)) {
+      x.declared++;
+      if (picks.has(r.id)) x.drafted++;
+      continue;
+    }
+    const e = portal.entrants.find((y) => y.id === r.id);
+    let team = r.team;
+    if (e) {
+      x.entered++;
+      const to = portal.commits[r.id];
+      if (to && to !== r.team) {
+        team = to;
+        if (teamById(to).profile.tier < teamById(r.team).profile.tier) x.up++;
+      } else if (to === r.team || e.out === 'return') x.stayedPortal++;
+    }
+    const o = ovrNow(r.id, team);
+    if (o !== undefined) {
+      x.o1 += r.ovr;
+      x.oNext += o;
+      x.next++;
+    }
+  }
+  for (const c of st.ctl) {
+    const o = ovrNow(c.id, c.team);
+    if (o === undefined) continue;
+    x.cEnd += c.ovr;
+    x.cNext += o;
+    x.cn++;
+  }
+  for (const c of st.ctlSr) {
+    x.ctlSeniors++;
+    if (picks.has(c.id)) x.draftedCtl++;
+  }
+}
+
+function attentionReport(x: AttSample): string[] {
+  const per = x.n / Math.max(1, x.seasons);
+  const k = (v: number, n: number) => (n ? (v / n).toFixed(1) : '-');
+  return [
+    '', `ATTENTION (docs/ATTENTION.md), the same career. Targets: 10-20 a season, never two on a team, mostly T4-T5; national names about 30-40%;`,
+    'about 30-50% of underclassmen leave (portal, mostly up, or the draft); they outgrow non-senior starters at their tiers.',
+    `per season ${per.toFixed(1)}` + (per < 10 || per > 20 ? '  <-- off target' : '') + `, most on one team ${x.perTeamMax}` + (x.perTeamMax > 1 ? '  <-- two on a team' : '') +
+      `, national names ${pctText(x.stage2 / Math.max(1, x.n))}` + (x.n && (x.stage2 / x.n < 0.25 || x.stage2 / x.n > 0.5) ? '  <-- off target' : ''),
+    'by tier: ' + x.tiers.map((v, i) => `T${i + 1} ${v}`).join('  ') + '   by position: ' + [...x.pos].sort((a, b) => b[1] - a[1]).map(([p, v]) => `${p} ${v}`).join(' '),
+    `overall: before it ${k(x.o0, x.n)}, season's end ${k(x.oEnd, x.n)}; underclassmen still in FBS at the next opener ${k(x.o1, x.next)} to ${k(x.oNext, x.next)} (+${k(x.oNext - x.o1, x.next)}, ${x.next} players)`,
+    `  control: non-senior starters at T3-T5 without it ${k(x.cEnd, x.cn)} to ${k(x.cNext, x.cn)} (+${k(x.cNext - x.cEnd, x.cn)})`,
+    `underclassmen ${x.under}: declared ${pctText(x.declared / Math.max(1, x.under))}, entered the portal ${pctText(x.entered / Math.max(1, x.under))} (${x.up} moved up a tier, ${x.stayedPortal} stayed or went home)` +
+      ((x.declared + x.entered) / Math.max(1, x.under) < 0.3 || (x.declared + x.entered) / Math.max(1, x.under) > 0.5 ? '  <-- off target' : ''),
+    `drafted: ${x.drafted} of ${x.seniors + x.declared} seniors and early entrants with it; seniors starting at T3-T5 without it ${pctText(x.draftedCtl / Math.max(1, x.ctlSeniors))} (half the teams)`,
+    `standing points it added (power-rating points on season scores) per season ${(x.standing / Math.max(1, x.seasons)).toFixed(1)}`,
+  ];
+}
+
 /** Overall by season in the program (a redshirt freshman is in his second) and players a team: the class ladder. */
 function ladderRow(s: SeasonState): string {
   const by = new Map<number, number[]>();
@@ -720,6 +863,7 @@ function portalReport(n: number): string[] {
   let gapDrift = 0;
   const market: Market = { heads: 0, chairs: 0, fbs: 0, outside: 0, free: 0, ga: 0, promoted: 0, flows: [0, 0, 0], why: new Map(), teach: [] };
   const rec = newRecruitSample();
+  const att = newAttSample();
   const offices = new Map<string, OfficeState>(TEAMS.map((t) => [t.id, newOffice()]));
   const officeRun = (st: SeasonState, hooks: OfficeHook[]) => {
     const o0 = Date.now();
@@ -745,6 +889,7 @@ function portalReport(n: number): string[] {
         if (n && g !== 'ST') market.teach.push([groupXp(s, t.id, g), (s.teamState[t.id]?.lug?.[g] ?? 0) / n]);
       }
     }
+    const attSt = attStart(s, att);
     const chairsBefore = allChairs(s);
     startToPortal(s);
     carouselStats(s, chairsBefore, allChairs(s), market);
@@ -781,6 +926,7 @@ function portalReport(n: number): string[] {
     recruitSigned(old, rec);
     officeRun(old, ['carousel', 'draft', 'signing']);
     const portal = old.portal!;
+    attAfter(old, s, attSt, att);
     {
       const gone = old.departures!.gone!;
       const picks = s.history.find((h) => h.year === old.year)!.draft!;
@@ -878,6 +1024,7 @@ function portalReport(n: number): string[] {
     'picks per draft by tier: ' + dep.tier.map((k, i) => `T${i + 1} ${(k / n).toFixed(1)}`).join('  '),
     'overall by season in the program (and players a team), each new season:', ...ladder,
     ...recruitingReport(rec, n),
+    ...attentionReport(att),
     '', `CAREERS (docs/CAREERS.md), the same career after ${n} seasons. History only: nothing in the sim reads it.`,
     `${careers.length} players, ${(JSON.stringify(s.careers ?? {}).length / n / 1e6).toFixed(2)} MB of JSON per season; ` +
       `rostered players with a past season ${pctText(withRows / rostered.length)}`,

@@ -30,6 +30,15 @@ Quick decisions that come up during the season, like a missed curfew, a practice
 | ACADEMIC WARNING | a random player | **study hall** / let it ride (`ineligible`, 30%, to sit a game) |
 | VIRAL VIDEO | a young or blue-chip starter | let him enjoy it / **a quiet word** / no phones in the locker room |
 
+**National attention's calls** (docs/ATTENTION.md): while the user's player has attention, one may come in a week (`ATT_CALLS.rate`, 75%), at most `max` (3) a season, `gap` (2) weeks apart, each type once. They're outside `CALLS.max`, and a week with one has no other call.
+
+| Type | When | Options (staff's in bold) |
+| --- | --- | --- |
+| MEDIA REQUEST | any week | send him (exposure up a lot, his mood up, 35% chance his confidence dips) / **send him with teammates** (exposure up, team mood up) / not during the season |
+| OTHER SCHOOLS CALLING | any week | sit down with him (the promise he asks for, through `askFor`, and his pull to leave down; with a promise already held, a reminder) / **trust him** / call it out in public (pull down, his mood down a lot, team mood up) |
+| HIS DEMANDS | no promise held, and he wants a featured role or the campaign | agree (that promise: `throw`, `run` or `spotlight`) / **offer extra work instead** (`develop`) / say no (his mood down a lot, his pull to leave up) |
+| A NATIONAL CAMPAIGN | any week | campaign for him (exposure up a lot, team mood down) / **let his play talk** |
+
 ## Effects (`CallFx`, `applyFx`)
 - **Team mood:** `TeamState.cm`, a part of `teamMood` (reason LIKED / UPSET BY YOUR DECISION), fading by game like the event bumps.
 - **A player's mood:** a coach decision (`Progress.me`, `mk: 'call'`), fading as a benching does.
@@ -39,6 +48,7 @@ Quick decisions that come up during the season, like a missed curfew, a practice
 - **XP and injury risk for the next game week:** `TeamState.cw` (team) and `Progress.cx` (one player), read by `progressTeam` and `injureGame`.
 - **Heal:** health back now for everyone banged up, not injured.
 - **Recruit interest:** `boostInterest` (a share of an in-home's gain).
+- **Exposure, pull, promise** (national attention): `Progress.att.ex` (standing, awards and his pull to leave read it), `Progress.ap` (a logit on his portal entry and draft declaration after this season), and `makePromise`.
 - **Culture:** `TeamState.cn`, a lean per axis added on top of the program's culture (`cultures`). It carries into the next season at ×`fade` (0.6). This gives **style** facts from the user's own choices.
 
 ## Balance (CALLS in `npm run season`)

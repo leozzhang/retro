@@ -1,6 +1,7 @@
 import { credPortal, makePromise, portalPull, offseasonHonest, promiseBlock, retentionAsk, retentionHold } from './meetings';
 import { CULTURE, fitScore, simCulture, transferLean, type Culture } from './culture';
 import { standingOf as programStanding } from './standing';
+import { attentionOf, attentionPull, haloPicks } from './attention';
 import type { Athlete } from '../data/athletes';
 import { headRecruit } from './coaching';
 import { REACT } from './carousel';
@@ -281,6 +282,8 @@ export function buildBoard(state: SeasonState): Board {
       picks.set(k, (picks.get(k) ?? 0) + (p.round === 1 ? N.first : p.round <= 3 ? N.day2 : N.late));
     }
   }
+  // National attention at a position counts like a pick there (season/attention.ts), over the same seasons.
+  for (const [k, v] of haloPicks(drafts)) picks.set(k, (picks.get(k) ?? 0) + v);
   const schools = new Map<string, School>();
   const players: Board['players'] = new Map();
   const user = state.config.userTeamId;
@@ -421,6 +424,8 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
   const E = PORTAL.entry;
   const logit = E.base + E.k * (market - stay) + E.morale * mo + E.loyal * (t.team - 1)
     + (prog?.tr ? E.again : 0) + (prog?.pb === state.year && !prog.pbm ? E.broken : 0) + portalPull(prog, state.year) + E.cls[a.year] + (left ? REACT.entry * left.bond : 0)
+    // National attention: the big programs' calls, and what the coach's calls did about them (season/attention.ts).
+    + attentionPull(prog, state.year, 'portal')
     // RELOAD loses its young and keeps its veterans; DEVELOP the reverse (season/culture.ts).
     + CULTURE.fx.entry * own.cu.build * (a.year === 'FR' || a.year === 'SO' ? 1 : -1);
   let best: Motive = 'PT';
@@ -852,10 +857,14 @@ export function autoPortal(state: SeasonState, team: string, cuts: Map<string, {
   const view = staffChart(state, s);
   const bar = (pos: Position, deep = 1) => (deep === 1 ? view.get(pos)?.[STARTERS[pos] - 1] ?? -Infinity : depthBar(view.get(pos), STARTERS[pos] * deep));
   const hunt = hunting(state, team, view);
+  // A national name in the portal: a big program (tier 1-2) goes after him if he'd make its two-deep (season/attention.ts).
+  const big = teamById(team).profile.tier <= 2;
+  const noticed = (e: PortalEntrant) => big && attentionOf(state.teamState[e.from]?.progress?.[e.id], state.year) > 0 && e.ovr > bar(e.pos, 2);
   // A position it must refill first (a star left and nobody close is coming): starters there, deeper on
   // their lists. Then starters (he has the school in his top six); then, deeper on his list, players who'd
   // make the two-deep, and at a position short of its usual count, anyone who'd make the three-deep.
   const tier = (e: PortalEntrant): number => {
+    if (noticed(e)) return 3;
     if (e.ovr > bar(e.pos) - 1) return hunt.has(e.pos) ? 3 : 2;
     if (e.ovr > bar(e.pos, 2)) return 1;
     return (s.count.get(e.pos) ?? 0) < USUAL.get(e.pos)! && e.ovr > bar(e.pos, 3) ? 0 : -1;
@@ -879,7 +888,7 @@ export function autoPortal(state: SeasonState, team: string, cuts: Map<string, {
   // Visits go to the hunted positions first, then the best.
   const rank = (id: string) => {
     const e = entrant(portal, id);
-    return (e ? e.ovr : 0) + (e && hunt.has(e.pos) ? 100 : 0);
+    return (e ? e.ovr : 0) + (e && (hunt.has(e.pos) || noticed(e)) ? 100 : 0);
   };
   const best = [...offered].sort((x, y) => rank(y) - rank(x));
   for (const id of best.slice(0, PORTAL.visits)) pursue(state, team, id, 'visit');

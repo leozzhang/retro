@@ -9,7 +9,7 @@ import { athleteName, buildSquad, lineupOf, onField, reorderPosition, starters, 
 import { changedSlots, nextManUp, sideOf, subCandidates, substitute, type SubSide } from './lineup';
 import { drawSubs, drawSubsChip, newSubsView, setSubsTab, slotAt as slotAt0, slotLabel, SUB_ROWS, subRowAt as subRowAt0, SUBS_CHIP, SUBS_DONE, subsTabRect, type SubsView } from '../render/subsScreen';
 import type { Athlete } from '../data/athletes';
-import { POSITIONS } from '../data/positions';
+import { overall, POSITIONS } from '../data/positions';
 import { CONFERENCES } from '../data/fbs/profile';
 import { DEF_SLOTS, teamById, TEAMS, type RosterPlayer, type Team } from '../data/teams';
 import { Camera } from '../engine/camera';
@@ -99,6 +99,7 @@ import { answerMeeting, pendingMeetings, PROMISE_LABEL, promiseBlock, retentionA
 import { autoGamePlan, setUserDepth, useStaffDepth } from '../season/staff';
 import { loadStarred, toggleStar } from './starred';
 import { squadFor, staffFor } from '../season/world';
+import { attentionNews, BOX, gainAttention } from '../season/attention';
 import { mergeFilm, rosterRead } from './offModel';
 import { driveSteps, driveStream, engineTry, playReq, runDrive, SnapRun, type EngineDrive, type EngineSide, type EngineSnap, type SnapBack, type SnapReq } from './engineDrive';
 import { newOcBrain, ocAdjustments, ocHalftime, type OcBrain } from './ocBrain';
@@ -2215,6 +2216,22 @@ export class Game {
     this.programBack = [{ screen: 'season' }];
     this.screen = 'season';
     this.toProgram(s.config.userTeamId, PROGRAM_TABS.indexOf('ALUMNI'));
+  }
+
+  /**
+   * Dev: the user's player `id` (or his best box-score starter) gains national attention now, from the
+   * console (`game.devAttention()`); his storyline and calls follow from the next week. Not saved.
+   */
+  devAttention(id?: string): string | undefined {
+    const s = this.season;
+    if (!s) return undefined;
+    const u = s.config.userTeamId;
+    const sq = squadFor(s, u);
+    const a = id ? sq.athletes.find((x) => x.id === id) : Object.values(starters(sq)).filter((x) => BOX[x.pos]).sort((x, y) => overall(y.r, y.pos) - overall(x.r, x.pos))[0];
+    if (!a) return undefined;
+    const e = gainAttention(s, u, a, 4, 1, 1, undefined, s.week, mulberry32(s.week + 1));
+    s.news.push({ week: s.week, kind: 'progress', teams: [u], text: attentionNews(e) });
+    return `${a.id}: potential ${e.pot[0]} to ${e.pot[1]}, overall ${e.ovr[0]} to ${e.ovr[1]}`;
   }
 
   /** Dev: the office showroom in room `tier`, every item on show, from the console (`game.devOffice(3)`). */

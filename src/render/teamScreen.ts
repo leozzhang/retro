@@ -360,6 +360,7 @@ function drawConf(g: CanvasRenderingContext2D, a: Athlete, p: Progress | undefin
   }
   // An open promise takes the breakout's place (the registry keeps the breakout); after a spark, the word alone.
   if (promise) text(g, spark ? promise.t : `PROMISE: ${promise.t}`, CARD_R - 10, y, { align: 'right', color: promise.c, shadow: false });
+  else if (p?.att) text(g, p.att.s === 2 ? `NATIONAL NAME ${p.att.y}` : p.att.f ? `ATTENTION ${p.att.y}` : 'GAINING ATTENTION', tx, y, { color: GOLD, shadow: false });
   else if (p?.bo) text(g, `BREAKOUT ${p.bo}`, tx, y, { color: GOLD, shadow: false });
 }
 

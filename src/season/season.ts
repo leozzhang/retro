@@ -18,6 +18,7 @@ import { archiveChronicle, seasonRows } from './program';
 import { closeWhy, openWhy, spotlights } from './programStory';
 import { archiveCoaches, coachEdge, programXp, progressCoaches, unpricedEdge } from './coaching';
 import { carryConfidence, confidenceStep, type BreakoutEvent, type SparkReason } from './confidence';
+import { attentionNews, attentionStep, closeAttention, nationalNews } from './attention';
 import { emptyEvents, mergeWeek, weekMoments, type WeekEvents } from './moments';
 import { storyStep } from './storylines';
 import { carryMorale, moraleOf, moraleStep } from './morale';
@@ -258,7 +259,7 @@ const progress: WeekStep = (state, ctx) => {
       const t = sq.team.id;
       const ts = (state.teamState[t] ??= {});
       const focus = t === user && ts.emph ? { staff: staffFor(state, t), picks: ts.emph } : undefined;
-      const events = progressTeam(ts, sq, grades, ctx.week, seasonRng(state, 'progress', t, ctx.week), focus, programXp(state, t));
+      const events = progressTeam(ts, sq, grades, ctx.week, seasonRng(state, 'progress', t, ctx.week), focus, programXp(state, t), state.year);
       if (events.length) ts.lu = (ts.lu ?? 0) + events.length;
       // The staff's work this season (season/coaching.ts): level-ups by group, games on an emphasis.
       for (const e of events) {
@@ -301,6 +302,10 @@ const progress: WeekStep = (state, ctx) => {
   }
   // Real players first: breakouts are mostly backups, so they can't be the only ones told.
   for (const e of breakouts.sort((a, b) => Number(!!b.athlete.real) - Number(!!a.athlete.real)).slice(0, BREAKOUT_NEWS)) toldBreakout(e);
+  // National attention (season/attention.ts): every team's makes the news.
+  const att = attentionStep(state, ctx.week);
+  ctx.events.attention = att;
+  for (const e of att) state.news.push({ week: ctx.week, kind: 'progress', teams: [e.team], text: attentionNews(e) });
 };
 
 /** Injuries of 2+ weeks to real players elsewhere that make the news each week. */
@@ -404,9 +409,12 @@ const transition: WeekStep = (state, ctx) => {
       state.phase = 'complete';
       state.news.push({ week, kind: 'postseason', teams: [champ], text: `${teamById(champ).school} wins the ${state.year} national championship` });
       const heisman = state.awards.find((a) => a.id === 'heisman')?.finalists[0];
+      // National attention closes: a national name, or the buzz faded (season/attention.ts).
+      const att = closeAttention(state);
+      for (const e of att.events) if (e.team === state.config.userTeamId || e.kept) state.news.push({ week, kind: 'progress', teams: [e.team], text: nationalNews(e) });
       state.history.push({
         year: state.year, champion: champ, heisman: heisman?.name, heismanTeam: heisman?.team,
-        ...yearRecord(state), teams: withWhy(state, seasonRows(state)),
+        ...yearRecord(state), teams: withWhy(state, seasonRows(state)), ...(att.records.length ? { att: att.records } : {}),
       });
       archiveSeason(state);
       syncAlumni(state);

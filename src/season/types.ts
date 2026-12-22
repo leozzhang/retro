@@ -262,6 +262,16 @@ export interface Progress {
   sz?: { y: number; n: number; z: number };
   /** The season he was named an overachiever (season/confidence.ts `overachievers`). */
   oa?: number;
+  /** His last few games' performance z for the attention window (season/attention.ts): null a game he didn't start. */
+  aw?: (number | null)[];
+  /**
+   * National attention (season/attention.ts): the season `y`, the stage (1 gaining attention, 2 a
+   * national name), the week it began, his starts and summed z since, exposure from the coach's calls
+   * `ex`, `f` once the buzz faded at the season's end, his overall before it (`o`), and his drawn ceiling (`c`).
+   */
+  att?: { y: number; s: 1 | 2; w: number; n: number; z: number; ex?: number; f?: 1; o?: number; c?: number };
+  /** A coach's call's pull on his portal entry and draft declaration logits after season `y` (season/attention.ts). */
+  ap?: { y: number; v: number };
   /** The season he broke out (once a career), and what it changed: dev trait and potential. */
   bo?: number;
   dev?: DevTrait;
@@ -416,6 +426,8 @@ export interface TeamState {
   pin?: { slot: string; id: string };
   /** The user's players asking to redshirt, waiting on his answer (season/redshirts.ts). User team only. */
   rsAsk?: RedshirtAsk[];
+  /** This season's player gaining national attention (season/attention.ts): one a season at most. */
+  att?: { y: number; id: string };
 }
 
 /** A player's request to redshirt: who, the week he asked, and where he stood on the depth chart. */
@@ -614,7 +626,7 @@ export interface StoryEvent {
   /** The week it happened; missing means the offseason after `year`'s season. */
   week?: number;
   team: string;
-  kind: 'start' | 'spark' | 'bench' | 'breakout' | 'overachiever' | 'breakthrough' | 'injury' | 'award' | 'portal' | 'transfer' | 'left' | 'redshirt' | 'graduated' | 'declared' | 'drafted' | 'signed';
+  kind: 'start' | 'spark' | 'bench' | 'breakout' | 'overachiever' | 'attention' | 'breakthrough' | 'injury' | 'award' | 'portal' | 'transfer' | 'left' | 'redshirt' | 'graduated' | 'declared' | 'drafted' | 'signed';
   text: string;
   /** A transfer's old school (`team` is the new one). */
   from?: string;
@@ -697,6 +709,18 @@ export interface SeasonSummary {
   draft?: DraftPick[];
   /** Every team's season, for the program pages (season/program.ts). History only. */
   teams?: Record<string, TeamYear>;
+  /** The season's players who gained national attention (season/attention.ts): stage, position, exposure. */
+  att?: AttentionRecord[];
+}
+
+/** One player who gained national attention, as the season left him (season/attention.ts). */
+export interface AttentionRecord {
+  team: string;
+  id: string;
+  name: string;
+  pos: Position;
+  s: 1 | 2;
+  ex?: number;
 }
 
 /** One team's finished season (season/season.ts `yearRecord`). Missing fields are zero or none. */
@@ -1027,7 +1051,7 @@ export interface MomentPlayer {
 }
 
 export type MomentKind =
-  | 'final' | 'breakout' | 'breakthrough' | 'injury' | 'firstStart' | 'poll' | 'heisman' | 'milestone'
+  | 'final' | 'breakout' | 'attention' | 'breakthrough' | 'injury' | 'firstStart' | 'poll' | 'heisman' | 'milestone'
   | 'stakes' | 'progress' | 'around' | 'story' | 'decision' | 'preview'
   // Recruiting, awards, and the offseason's reveals and the season opener (season/offseasonMoments.ts).
   | 'commit' | 'award' | 'staff' | 'draft' | 'farewell' | 'signing' | 'portal' | 'opener' | 'arrivals';
@@ -1086,7 +1110,7 @@ export interface Moment {
 
 export type StoryKind = 'nextManUp' | 'breakoutWatch' | 'slump' | 'heisman' | 'unbeaten' | 'bowlChase' | 'rivalry' | 'reunion' | 'homecoming'
   | 'recruitment' | 'recruitClass' | 'confRace' | 'bubble' | 'award' | 'transferRisk' | 'phenom' | 'seniorDay' | 'draftStock' | 'newFace'
-  | 'promise' | 'call';
+  | 'promise' | 'call' | 'attention';
 
 export interface StoryBeat {
   week: number;
@@ -1203,4 +1227,8 @@ export type CallFx =
   | { k: 'axis'; a: 'build' | 'room' | 'style' | 'reach'; v: number }
   | { k: 'start'; id: string; slot: string }
   | { k: 'interest'; id: string; v: number }
-  | { k: 'chance'; p: number; fx: CallFx[] };
+  | { k: 'chance'; p: number; fx: CallFx[] }
+  // A player with national attention (season/attention.ts): his exposure, his pull toward leaving, a promise.
+  | { k: 'exposure'; id: string; v: number }
+  | { k: 'pull'; id: string; v: number }
+  | { k: 'promise'; id: string; kind: PromiseKind };

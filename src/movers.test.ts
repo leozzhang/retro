@@ -104,6 +104,8 @@ interface TY {
   declN: number;
   /** Draft picks from this team this offseason. */
   picks?: number;
+  /** Its player with national attention this season (season/attention.ts): 1 gaining it, 2 a national name. */
+  att?: number;
 }
 
 function career(c: number, n: number, seed: number, riser?: Riser): TY[] {
@@ -186,6 +188,7 @@ function career(c: number, n: number, seed: number, riser?: Riser): TY[] {
         pin: ins.length, pinTop: topIn ? { name: topInA ? `${topInA.first} ${topInA.last}` : topIn.id, pos: topIn.pos, ovr: topIn.ovr, from: topIn.from } : undefined,
         pout: entrants.filter((e) => e.from === id && pcommits[e.id] !== id).length, declN: declOut.size,
         picks: (hist.draft ?? []).filter((d) => d.team === id).length,
+        att: (hist.att ?? []).find((r) => r.team === id)?.s ?? 0,
       });
     }
     if (riser) COACH_EDGE.extra = {};
@@ -660,7 +663,7 @@ function riserSection(riser: Riser, on: TY[], off: TY[]): string[] {
     `RISER: ${t.school} (T${t.profile.tier}, prestige ${t.profile.prestige}) +${riser.edge} game-day ovr for ${riser.years} season(s), ${careers.length} careers; each cell is the mean over careers, ON | OFF (same seeds without the edge).`,
     `HS is the signed class's mean true level less the tier's mean that year (from OFF). PRE is preseason team ovr (unrounded). dPRE is PRE less year 1's.`,
     '',
-    'YR  W-L ON   W-L OFF  LUCK ON  STAND ON | OFF   PRE ON | OFF    dPRE ON | OFF   HS ON | OFF    PICKS ON | OFF  PORTAL IN-OUT ON | OFF',
+    'YR  W-L ON   W-L OFF  LUCK ON  STAND ON | OFF   PRE ON | OFF    dPRE ON | OFF   HS ON | OFF    PICKS ON | OFF  PORTAL IN-OUT ON | OFF  ATTN ON | OFF',
   ];
   const m = (rows: TY[], y: number, k: (r: TY) => number) => mean(careers.map((c) => of(rows, c, y)).filter((r): r is TY => !!r).map(k));
   const pre1 = { on: m(on, 1, (r) => r.pre), off: m(off, 1, (r) => r.pre) };
@@ -676,6 +679,8 @@ function riserSection(riser: Riser, on: TY[], off: TY[]): string[] {
       `${f(m(on, y, (r) => r.hsLevel) - tierHs(y), 1)} | ${f(m(off, y, (r) => r.hsLevel) - tierHs(y), 1)}`.padStart(14),
       `${m(on, y, (r) => r.picks ?? 0).toFixed(1)} | ${m(off, y, (r) => r.picks ?? 0).toFixed(1)}`.padStart(14),
       `${f(m(on, y, (r) => r.pin - r.pout), 1)} | ${f(m(off, y, (r) => r.pin - r.pout), 1)}`.padStart(16),
+      // Share of careers with a player gaining attention that season.
+      `${m(on, y, (r) => (r.att ? 1 : 0)).toFixed(2)} | ${m(off, y, (r) => (r.att ? 1 : 0)).toFixed(2)}`.padStart(13),
     ];
     out.push(row.join('  '));
   }

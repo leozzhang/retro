@@ -170,6 +170,19 @@ export function stageMoments(state: SeasonState, stage: OffseasonStage, cards?: 
       else close(s, 'STAYED', 'up');
     }
     if (rows.length) mk('portal', { kind: 'portal', tier: 2, w: 1, title: 'THE PORTAL OPENS', sub: `${rows.length} OF YOURS ENTER`, lines: [], rows: rows.slice(0, 8) });
+    // The season's player with national attention (season/attention.ts): stays, or tests the market.
+    const att = (state.history.find((h) => h.year === state.year)?.att ?? []).find((r) => r.team === u);
+    const declared = (state.departures?.gone ?? []).some((d) => d.id === att?.id);
+    const a = att && !declared ? athleteOf(state, u, att.id) : undefined;
+    if (att && a) {
+      const left = out.some((e) => e.id === att.id);
+      const card = cards?.get(att.id) ?? momentPlayer(a, u);
+      mk('att', {
+        kind: 'story', tier: 3, w: 3, title: att.s === 2 ? 'THE NATIONAL NAME' : 'AFTER THE ATTENTION', p: card,
+        sub: left ? `${withPos(card)} ENTERS THE PORTAL` : `${withPos(card)} IS STAYING`,
+        lines: left ? ['BIG PROGRAMS WILL CALL. HE HAS NOT SIGNED ANYWHERE YET.'] : ['HE TURNED DOWN THE CALLS FROM BIGGER PROGRAMS.'],
+      });
+    }
   }
   (state.moments ??= []).push(...ms);
 }

@@ -1,4 +1,5 @@
 import { grudgeCap } from './meetings';
+import { ATTENTION } from './attention';
 import { callMood } from './callFx';
 import { CULTURE, simCulture, type Culture } from './culture';
 import type { Athlete, ClassYear } from '../data/athletes';
@@ -311,8 +312,13 @@ export function moraleDrivers(ctx: MoraleContext, a: Athlete): MoraleDrivers {
     if (ctx.slotOf.has(a.id)) role += fx.starterLift * -ctx.cu.room;
     else if (gap < 0) role *= 1 - fx.backupGap * ctx.cu.room;
   }
+  // National attention (season/attention.ts): he wants more, unless the coach promised him something, and
+  // the team's results weigh more (he sees a contender's chance elsewhere).
+  const pa = ctx.ts?.progress?.[a.id];
+  const att = pa?.att?.y === ctx.year && !pa.att.f ? pa.att.s : 0;
+  if (att && !(pa?.pr && pa.pr.year >= ctx.year)) role -= ATTENTION.wants[att - 1] * t.pride;
   // DEVELOP's room holds when losing; RELOAD's rides the results.
-  const team = MORALE.teamW * t.team * ctx.mood.value * (1 + CULTURE.fx.teamMood * ctx.cu.build);
+  const team = MORALE.teamW * t.team * ctx.mood.value * (1 + CULTURE.fx.teamMood * ctx.cu.build) * (att ? 1 + ATTENTION.teamW : 1);
   // A benching is over once he's back in a starting slot (`moraleStep` clears it after his next game).
   const me = ctx.ts?.progress?.[a.id]?.me ?? 0;
   const coach = me < 0 && START_SLOTS.includes(ctx.slotOf.get(a.id) ?? '') ? 0 : me;

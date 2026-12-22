@@ -567,7 +567,7 @@ const STORY_SHORT: Record<Storyline['kind'], string> = {
   bowlChase: 'BOWL CHASE', rivalry: 'RIVALRY', reunion: 'REUNION', homecoming: 'HOMECOMING',
   recruitment: 'RECRUIT', recruitClass: 'THE CLASS', confRace: 'CONF RACE', bubble: 'PLAYOFF', award: 'AWARD',
   transferRisk: 'UNHAPPY', phenom: 'PHENOM', seniorDay: 'SENIOR DAY', draftStock: 'DRAFT', newFace: 'NEW FACE',
-  promise: 'PROMISE', call: 'YOUR CALL',
+  promise: 'PROMISE', call: 'YOUR CALL', attention: 'ATTENTION',
 };
 
 /** "SLUMP QB SMITH": a storyline's short name and its player (position, last name, linked), in `n` characters. */
