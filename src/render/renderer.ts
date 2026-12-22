@@ -1,5 +1,5 @@
 import type { Camera } from '../engine/camera';
-import { FIELD_W, OPP_GOAL } from '../engine/constants';
+import { FIELD_W, OPP_GOAL, VIEW_H, VIEW_W } from '../engine/constants';
 import { add, dist, len, scale, type Vec } from '../engine/math';
 import type { Play } from '../game/playState';
 import { facingQB } from '../sim/ai';
@@ -364,6 +364,42 @@ function drawAim(g: CanvasRenderingContext2D, cam: Camera, play: Play): void {
   text(g, THROW_LABEL[play.throwKind], Math.round(c.x) + 12, Math.round(c.y) - 3, { size: 6, color: '#ffd23f' });
 }
 
+/** QB_VISION prototype (game/game.ts): the user's QB's cone, angle and half-width in radians, length in yd. */
+export interface QbVision { ang: number; half: number; len: number; near: number; dark: number }
+
+/** QB_VISION prototype: darken everything outside the QB's cone and a small circle around him. */
+function drawVision(g: CanvasRenderingContext2D, cam: Camera, play: Play, v: QbVision): void {
+  const q = play.qb.pos;
+  const pt = (a: number, r: number) => cam.toScreen(q.x + Math.cos(a) * r, q.y + Math.sin(a) * r);
+  g.save();
+  g.beginPath();
+  g.rect(-50, -50, VIEW_W + 100, VIEW_H + 100);
+  // One outline: around his back on the `near` circle, out the cone's edge, along its far arc, and back in.
+  const m = 20;
+  for (let i = 0; i <= m; i++) {
+    const p = pt(v.ang + v.half + ((2 * Math.PI - 2 * v.half) * i) / m, v.near);
+    if (i === 0) g.moveTo(p.x, p.y);
+    else g.lineTo(p.x, p.y);
+  }
+  const n = 24;
+  for (let i = 0; i <= n; i++) {
+    const p = pt(v.ang - v.half + (2 * v.half * i) / n, v.len);
+    g.lineTo(p.x, p.y);
+  }
+  g.closePath();
+  g.fillStyle = `rgba(4,8,14,${v.dark})`;
+  g.fill('evenodd');
+  // Dotted edges.
+  g.fillStyle = 'rgba(255,236,140,0.55)';
+  for (const side of [-1, 1]) {
+    for (let r = v.near; r <= v.len; r += 1.2) {
+      const p = pt(v.ang + side * v.half, r);
+      g.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+    }
+  }
+  g.restore();
+}
+
 const THROW_LABEL: Record<ThrowKind, string> = { bullet: 'BULLET', touch: 'TOUCH', lob: 'LOB' };
 
 /** Hands go up for a found ball this close (yd) to where it's coming down. */
@@ -456,7 +492,7 @@ export function drawTape(g: CanvasRenderingContext2D, cam: Camera, tape: Tape, f
  */
 export function drawPlay(
   g: CanvasRenderingContext2D, cam: Camera, play: Play, debug: boolean, replay = false, assist: RunAssist = 'FULL',
-  mouse?: { x: number; y: number }, defense = false,
+  mouse?: { x: number; y: number }, defense = false, vision?: QbVision,
 ): void {
   const presnap = play.phase === 'presnap';
   if (presnap && !replay) drawRoutePreview(g, cam, play);
@@ -542,6 +578,7 @@ export function drawPlay(
     text(g, ho === 'pitch' ? 'R-CLICK PITCH' : 'R-CLICK', s.x, s.y + 6, { size: 8, align: 'center', color: '#9ad7ff' });
   }
 
+  if (vision) drawVision(g, cam, play, vision);
   drawAim(g, cam, play);
 
   for (const pp of play.popups) {

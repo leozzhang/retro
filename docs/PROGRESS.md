@@ -2,6 +2,10 @@
 
 _Last updated: 2026-12-21_
 
+## Prototype: QB vision cone on offense (2026-12-21, parked: off by default)
+
+A test of the feel: while the user's QB holds the ball on a live snap, only his vision cone shows and the rest of the field goes dark, players included. The cone points along the aim line while aiming, otherwise where he's moving (the drop points it backward). Its width runs 18-45° each side by SAC/MAC/DAC on the QB curve, and a 2.5 yd circle around him stays lit. F2 toggles it, and `QB_VISION.on` sets the default (`game/game.ts`). It's display only (`drawVision` in `render/renderer.ts`): nothing in the sim reads it. Tried 2026-12-21: too distracting for now, so it's off by default (`QB_VISION.on: false`; F2 still turns it on for a test). Not scrapped: the idea stays noted. If kept, it would need a setting, a rating that drives it, and a decision on what to show of the rush and the receivers.
+
 ## Bug fixes: tries and defensive scores in the live game (2026-12-21)
 - **Two-point try banner:** a good two-point try showed the play's own "TOUCHDOWN!". A try's banner is now its result: TWO-POINT TRY GOOD!, TRY FAILED (with how, e.g. INCOMPLETE), or DEFENSIVE TWO POINTS (`renderPlayHud`).
 - **The CPU's try after a pick six or a return touchdown:** `applyOutcome`/`applyKick` gave a flat 7. Now 6, then the CPU's real try (`cpuTry(null, ...)`): the two-point chart, then a kick by `xpOdds` shown as a replay, or a two-point play. The try's points go on the scoring play in the story (`storyDefTry`, `LiveBox.defTd`). In overtime a defensive score is 6 and ends the game, with no try.

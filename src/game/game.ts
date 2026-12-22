@@ -402,6 +402,14 @@ const LIVE_ROW = SETTINGS.findIndex((r) => r.label === 'PLAY DEFENSE');
  * and its lag from `lagLo` to `lagHi` s by your man's `prc` 40 to 99, `fade` s in and out); the verdict
  * shown `verdictTime` s.
  */
+/**
+ * PROTOTYPE, display only: the user's QB sees only his vision cone while he holds the ball on a live snap
+ * (F2 toggles). It points where he's aiming, else where he's moving, else where it last was; its half-width
+ * runs `tightDeg` to `wideDeg` by his accuracy (SAC/MAC/DAC on the QB curve, 40 to 99); `near` yd around him
+ * stay lit; `dark` is the alpha over the rest; the angle's lag `lagAim` / `lagRun` s.
+ */
+const QB_VISION = { on: false, wideDeg: 45, tightDeg: 18, len: 80, near: 2.5, dark: 0.93, lagAim: 0.05, lagRun: 0.15, minSpeed: 1.0 };
+
 /** The DEFENSE DRILL's offense calls only these: throws a defender can play (no runs, screens or RPOs). */
 const DRILL_FAMILIES: readonly string[] = ['quick', 'dropback', 'shot', 'pa', 'boot'];
 const DEF_FEEL = {
@@ -646,6 +654,9 @@ export class Game {
   private exhibitionLiveDef: LiveDefense = 'off';
   /** A CPU drive with the user on a defender, and the slot he played last (picked first next time). */
   private defLive: DefLive | null = null;
+  /** QB_VISION prototype: the cone's angle on this play, and whether it's on (F2). */
+  private qbVision: { ang: number; play: Play } | null = null;
+  private visionOn = QB_VISION.on;
   private defSlot: string | null = null;
   /** The half (0, 1, then overtime) of the CPU's last snap: its first snap of a half is a big one. */
   private cpuSnapHalf = -1;
@@ -789,6 +800,7 @@ export class Game {
     this.menuMouse = { x: input.mouse.x, y: input.mouse.y };
     if (input.mouse.pressed) armClick(input.mouse.x, input.mouse.y);
     if (input.hit('F1', 'Backquote')) this.debug = !this.debug;
+    if (input.hit('F2')) this.visionOn = !this.visionOn;
     this.watchOffice();
     switch (this.screen) {
       case 'title':
@@ -4071,6 +4083,7 @@ export class Game {
       }
     }
     play.update(dt, input, this.cam);
+    this.stepQbVision(play, dt);
     // Where the snap falls in the game, if it went off some other way than the snap key.
     if (!this.snapAt && play.phase !== 'presnap') this.snapAt = this.atNow();
     if (this.liveBox) {
@@ -5190,6 +5203,36 @@ export class Game {
     if ((f === 'pick' || f === 'pbu' || f === 'miss') && v) L.verdict = { grade: v.grade, ms: v.ms, result: v.result ?? '', kind: v.kind, edge: v.edge, at: this.t };
   }
 
+  /** QB_VISION prototype: turn the cone toward the aim, else where the QB is moving. */
+  private stepQbVision(play: Play, dt: number): void {
+    const V = QB_VISION;
+    if (this.qbVision?.play !== play) this.qbVision = { ang: 0, play };
+    const v = this.qbVision;
+    const qb = play.qb;
+    let want: number | null = null;
+    let lag = V.lagRun;
+    if (play.aimDir) {
+      want = Math.atan2(play.aimDir.y, play.aimDir.x);
+      lag = V.lagAim;
+    } else if (Math.hypot(qb.vel.x, qb.vel.y) > V.minSpeed) want = Math.atan2(qb.vel.y, qb.vel.x);
+    if (want === null) return;
+    let diff = want - v.ang;
+    while (diff > Math.PI) diff -= 2 * Math.PI;
+    while (diff < -Math.PI) diff += 2 * Math.PI;
+    v.ang += diff * (1 - Math.exp(-dt / lag));
+  }
+
+  /** QB_VISION prototype: the cone to draw this frame, or undefined when the whole field shows. */
+  private qbVisionView(play: Play): { ang: number; half: number; len: number; near: number; dark: number } | undefined {
+    const v = this.qbVision;
+    if (!this.visionOn || !v || v.play !== play) return undefined;
+    if ((play.phase !== 'snap' && play.phase !== 'live') || play.carrier !== play.qb || play.thrown) return undefined;
+    const V = QB_VISION;
+    const r = play.userPasser();
+    const k = clamp(((r.sac + r.mac + r.dac) / 3 - 40) / 59, 0, 1);
+    return { ang: v.ang, half: (lerp(V.tightDeg, V.wideDeg, k) * Math.PI) / 180, len: V.len, near: V.near, dark: V.dark };
+  }
+
   /** The QB's eyes as the user's man sees them (`DEF_FEEL.cone`): late and wide for a low-awareness man, fading in while he's looking. */
   private stepCone(L: DefLive, dt: number): void {
     const run = L.run;
@@ -5800,7 +5843,7 @@ export class Game {
     else if (dl?.req) drawLines(g, this.cam, dl.req.drive.los, dl.req.drive.firstDownX);
     else drawLines(g, this.cam, kickoff ? this.kickoffLine : this.drive.los, kickoff || this.kick ? OPP_GOAL : this.drive.firstDownX);
     if (this.kick) drawKickPlay(g, this.cam, this.kick, this.debug);
-    else if (this.play) drawPlay(g, this.cam, this.play, this.debug, !!dl, this.runAssist(), this.menuMouse, !!dl);
+    else if (this.play) drawPlay(g, this.cam, this.play, this.debug, !!dl, this.runAssist(), this.menuMouse, !!dl, dl || this.screen !== 'play' ? undefined : this.qbVisionView(this.play));
     else this.drawBallSpot(g);
     if (dl) this.renderDefense(g, dl);
     if (shaking) g.restore();
