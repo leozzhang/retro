@@ -1,6 +1,6 @@
 import { credRecruit, MEETINGS } from './meetings';
 import { CULTURE, fitScore, recruitLean, simCulture, type Culture } from './culture';
-import { standingOf as programStanding } from './standing';
+import { climbOn, standingOf as programStanding, TIER_PRESTIGE } from './standing';
 import { GROUPS, parseCoachId, type Group } from '../data/coaches';
 import { athleteName } from '../data/depth';
 import { CITIES, REGION, TALENT, TEAM_STATE } from '../data/fbs/geo';
@@ -47,9 +47,11 @@ import { baseRoster, headCoachFor, seasonRng, squadFor, staffFor } from './world
  * - `release`: a commit the user lets go to make room for a transfer: his interest in the school falls
  *   to `interest` times what it was, and the program's pipeline in his state loses `pipe`.
  * - `aimBelow`: how far under a school's freshman level (`freshmanLevel`) its board reaches, and `reach`
- *   further per 10 points of prestige it's short of its tier's mean (a weak brand recruits lower), and
- *   `reach` per 10 points its standing (season/standing.ts) sits over or under its own prestige, up to
- *   `head.lift` steps: a program on the rise reaches higher, one in a slump lower;
+ *   further per 10 points of prestige it's short of its tier's mean (a weak brand recruits lower);
+ * - `climb`: a program's standing (season/standing.ts) read on the tier ladder moves its aim (and so its
+ *   board's floor and the `above` discount) by `share` of the difference in the tiers' freshman levels
+ *   between its standing and its own prestige, within `max`: a program that wins for years recruits like
+ *   the tier its results put it in, one in a slump like the tier below (docs/MOVERS.md, "Rising programs");
  * - `above`: a prospect rated more than `at` over a school's aim (its freshman level, moved by `reach` and
  *   the head coach like the floor) discounts it by `cost` of appeal per 10 points over: a 4-star looks past
  *   a small program, though a rising one or a great recruiter gets in the door. Without it, the lowest
@@ -117,7 +119,8 @@ export const RECRUITING = {
   decommit: { base: -4.8, gap: 6, firm: -1.5, blowout: 0.8, streak: 0.6, unranked: 0.4, crowd: 0.5, coachLeft: 2.5 },
   early: { base: 1.6, firm: 1.5, late: 0.3 },
   pipe: { coach: 0.3, program: 0.3, grow: 0.12, decay: 0.75, eval: 0.3 },
-  head: { coach: 0.5, aim: 1.5, lift: 2 },
+  head: { coach: 0.5, aim: 1.5 },
+  climb: { share: 1, max: 8 },
   eval: { bias: 3.5, noise: 6, effort: 2, cpuEffort: 4 },
 };
 
@@ -346,7 +349,8 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
       plan.need.set(c.pos, Math.max(0, (plan.need.get(c.pos) ?? 0) - 1));
     }
     for (const c of chart.values()) c.sort((x, y) => y - x);
-    const aim = new Map<Position, number>(POSITIONS.map((p) => [p, freshmanLevel(prof, p)]));
+    const climb = (p: Position) => clamp(R.climb.share * climbOn(TIER_FRESH.get(p)!, stand, prof.prestige), -R.climb.max, R.climb.max);
+    const aim = new Map<Position, number>(POSITIONS.map((p) => [p, freshmanLevel(prof, p) + climb(p)]));
     const fg = new Float64Array(GROUPS.length * 3);
     // The head coach's word (season/meetings.ts): his players say whether he keeps it. The user's only.
     const word = credRecruit(state, t.id);
@@ -361,7 +365,7 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
     const school: RSchool = {
       id: t.id, home: TEAM_STATE[t.id] ?? 'TX', win: R.win.season * season + R.win.recent * recent + R.win.brand * brand,
       dev, nfl, coach, scout, head: headRecruit(state, t.id), chart, target: plan.target, need: plan.need, commits: mine.length, late, aim,
-      floor: new Float64Array(POSITIONS.map((p) => aim.get(p)! - R.aimBelow - R.reach * Math.max(0, TIER_PRESTIGE[prof.tier] - prof.prestige) / 10 + R.reach * clamp((stand - prof.prestige) / 10, -R.head.lift, R.head.lift) + R.head.aim * headRecruitZ(state, t.id))), bar2: new Float64Array(POSITIONS.length), top: new Float64Array(POSITIONS.length), fg,
+      floor: new Float64Array(POSITIONS.map((p) => aim.get(p)! - R.aimBelow - R.reach * Math.max(0, TIER_PRESTIGE[prof.tier] - prof.prestige) / 10 + R.head.aim * headRecruitZ(state, t.id))), bar2: new Float64Array(POSITIONS.length), top: new Float64Array(POSITIONS.length), fg,
       pipe: state.teamState[t.id]?.pipe ?? {}, cpipe, cu: simCulture(state, t.id),
     };
     for (let i = 0; i < POSITIONS.length; i++) school.top[i] = school.floor[i] + R.aimBelow + R.above.at;
@@ -372,11 +376,11 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
   return map;
 }
 
-/** Mean prestige by tier: a program with less of a brand than its tier reaches lower (`reach`). */
-const TIER_PRESTIGE = [0, 1, 2, 3, 4, 5].map((tier) => {
+/** Mean freshman level by tier (index 0 is tier 1), by position: the ladder a climbing program's aim moves on (`climb`). */
+const TIER_FRESH = new Map<Position, number[]>(POSITIONS.map((p) => [p, [1, 2, 3, 4, 5].map((tier) => {
   const ts = TEAMS.filter((t) => t.profile.tier === tier);
-  return ts.length ? ts.reduce((a, t) => a + t.profile.prestige, 0) / ts.length : 0;
-});
+  return ts.reduce((a, t) => a + freshmanLevel(t.profile, p), 0) / ts.length;
+})]));
 
 const POS_IX = new Map<Position, number>(POSITIONS.map((p, i) => [p, i]));
 const GROUP_IX = new Map<Group, number>(GROUPS.map((g, i) => [g, i]));

@@ -83,6 +83,16 @@ A banged-up starter sitting to heal (under `HEALTH.restBelow`) is a rest day: no
 - **It's his own ceiling, not the job's.** The jump is measured on him alone, never against the starter he replaced. A 74 behind a 78 will likely pass him; a 65 who filled in for an injured 88 becomes a good player, not automatically a better one.
 - **Why it's this big:** with the old flat +2, a breakout was worth about +2 OVR all told. Most breakout players are backups near their potential, and `potentialFactor` cuts their XP to 0.15× with under a point of room. Breakouts are rare (about 1 in 10 sparks, ~50 a season nationally, once a career), so a big reward barely moves league talent.
 
+## 5b. Overachievers (2026-12-21)
+A breakout needs a spark, so it only finds backups. A starter who plays over his ratings all season gets the smaller reward:
+- **His season on tape:** every start adds that game's performance z (the same mixed `gameZ` as above: the grades against his matchups, his box score, the result against the odds) to `Progress.sz` (season, starts, sum).
+- **At the season's close** (`startOffseason`, `overachievers`): a starter with at least `OVERACHIEVE.starts` (8) starts and a mean z of `OVERACHIEVE.z` (0.45) or more gets potential `pot` (2–4, more toward `zTop`, 1.0) over the higher of his potential and his overall (`Progress.pot`, like a breakout's). Once a season (`Progress.oa`).
+- **No dev trait and no level-up:** the room pays off in his offseason growth and next season, through the potential factor (PROGRESSION.md). OVR doesn't jump.
+- **The user's play counts:** the user beating the expected success rate raises his offense's grades, and wins over the odds raise everyone's result term. A team that overachieves leaves its starters more room.
+- **News:** `OVERACHIEVER: <name> (<TEAM> <POS>) PLAYED OVER HIS RATINGS ALL SEASON. POTENTIAL a TO b` for the user's team; a career line for everyone.
+- **The draft reads the same tape** (RECRUITING.md, `DRAFT.tape`).
+- **Measured** (`npm run season`, 5 seasons): 2.8 overachievers a team-season, about 1 in 8 regular starters. Breakouts are 0.3 a team-season (0.4 before).
+
 ## 6. Why benching a starter doesn't pay
 The worry: a starter and a slightly worse backup, and the best move is always to bench the starter to farm the backup's spark and a breakout.
 1. **No reason, no spark.** Benching a healthy, in-form starter who is better than his backup fires nothing.

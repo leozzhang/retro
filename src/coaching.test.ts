@@ -147,7 +147,7 @@ describe('coaches over time', () => {
     for (const pos of ['QB', 'WR', 'DT', 'CB'] as const) expect(mean(TEAMS.map((t) => programXp(s, t.id)(pos)))).toBeCloseTo(1, 2);
     const best = TEAMS.reduce((a, t) => (headCoachFor(s, t.id).r.develop > headCoachFor(s, a.id).r.develop ? t : a));
     // The coaches' part, less the program's tier (`PROGRAM_DEV`).
-    expect(mean((['QB', 'HB', 'WR', 'TE', 'OT', 'DE', 'OLB', 'CB'] as const).map((p) => programXp(s, best.id)(p))) - tierDev(best.id)).toBeGreaterThan(1.04);
+    expect(mean((['QB', 'HB', 'WR', 'TE', 'OT', 'DE', 'OLB', 'CB'] as const).map((p) => programXp(s, best.id)(p))) - tierDev(s, best.id)).toBeGreaterThan(1.04);
     // A better QB coach lifts the QBs, and only them.
     const better = season();
     better.coaches = { 'georgia-qb': { d: { teach: 25 } } };

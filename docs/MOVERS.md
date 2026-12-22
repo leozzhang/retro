@@ -135,6 +135,37 @@ Signees were tracked through 8 seasons in memory, and the report rerun at 4 care
 
 The market evens a class out. A rising school's raised board loses its top targets to bigger brands. Late offers and signing day (`signingOffers`, which reach `aimBelow` x 2 under the floor) then fill the class at the usual level. Playing time (`pt`) works against a deep roster too. In real FBS, class rankings are just as sticky; a program moves through the portal and the coach, and its classes follow years later. Making classes swing would mean reworking the market (the signing-day backfill, the PT bar), which risks the tier calibration. That's left as an option.
 
+## Rising programs (2026-12-21)
+A user's dynasty (Northern Illinois, T5, prestige 40) went 9-5, 10-4 and 11-3 (conference champion, AP 23) and opened the next season lower than the last. Graduation of a senior-heavy team was most of it, which is fair. But everything that refills a roster was pinned to the fixed profile:
+- Standing reached 49.7, because the 11-3 champion's power rating ranked 62nd.
+- The board's aim moved at most about ±4 points.
+- `PROGRAM_DEV` came from the fixed tier.
+- An 83 OVR DE with 12 sacks went undrafted.
+- Starters who played over their ratings all year gained nothing that lasted.
+
+The changes:
+- **Standing sees what voters and recruits see** (`STANDING`): a season's score adds `ap.base` (5) plus `ap.slope` (0.2) per spot above 25th for a final AP ranking, and `conf` (3) for a conference title, in power-rating points, before the quantile map. `recentW` goes from 0.5 to 0.6. The 11-3 champion now scores like a top-25 season.
+- **The tier ladder** (`ladderTier`, `atTier`, `climbOn` in `season/standing.ts`): a standing read as a continuous tier between the tiers' mean prestige. A program's climb on any per-tier table is its value at its standing less its value at its own prestige: zero when standing equals prestige.
+- **The recruiting aim climbs** (`RECRUITING.climb`: share 1, within 8; RECRUITING.md), on the tiers' freshman levels. This replaced `reach` per 10 points within ±2 steps.
+- **Development climbs** (`PROGRAM_DEV.climb`; PROGRESSION.md).
+- **The draft reads tape** (`DRAFT.tape`, `stage`; RECRUITING.md); the picks feed the NFL want and the portal's pipeline.
+- **Overachievers** get 2–4 potential at the season's close (`OVERACHIEVE`; CONFIDENCE.md).
+- **Bowl practices** add 10% offseason XP for a bowl team's underclassmen (`OFFSEASON.bowlXp`; PROGRESSION.md).
+
+**Measured with a riser** (`MOVERS_RISER=team:edge[:years]`, riser.txt). One team plays with an extra game-day overall edge that's left out of the pregame odds and the grades' expectation, like a user's skill (`COACH_EDGE.extra`, `unpricedEdge`). It's compared with the same seeds without it. Northern Illinois, 5 careers x 10 seasons, preseason team overall from 61.5 (unrounded):
+
+| Run | Wins, years 5–10 | Standing y10 | Pre ovr y6 | Pre ovr y10 | HS class vs the T5 mean, y9 | Picks a year, late |
+|---|---|---|---|---|---|---|
+| +10 edge, before | 10.0–12.6 | 51.4 | 68.6 | 72.3 | +5.5 | 0.2–1.4 |
+| +10 edge, after | 11.6–13.6 | 64.0 | 71.4 | 77.1 | +10.9 | 3.8–4.4 |
+| +6 edge, after (about +3 wins of luck a year) | 8.6–10.4 | 50.7 | 68.3 | 73.1 | +3.6 | 0.6–1.2 |
+| +10 for one season, after | 2.4–3.0 | 33.9 | — | ON − OFF +1.5 | — | 0 |
+| No edge (control) | 0.8–3.0 | 30.3 | 62.3 | 63.3 | −2.6 | 0 |
+
+- **A steady 9–10 win program** (+6) climbs about +5.6 over its five 9+ win seasons (67.5 at y5 to 73.1 at y10): the moderate target (+4–6 over 6–8 years).
+- **A fluke season** leaves about 1 point, within the seeds' drift.
+- **The slide is symmetric:** the losing control's standing falls under its prestige, and its aim and development fall with it (+1.8 since year 1 against +3.9 before).
+
 ## Next
 - **Classes:** if they should move programs more, rework the market (see above). Measure with MATURATION and the class-level slope on wins.
 - **Recheck the G5 poll and CFP targets** against real seasons (see "Still open").

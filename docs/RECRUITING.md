@@ -21,6 +21,7 @@ The offseason is `carousel` → `departures` → `portal` → `signing` (PORTAL.
      - overall plus `posValue` (QB +4, OT and DE +2.5 ... K and P −9 to −10)
      - athleticism over his position's template at his overall (speed, acceleration, and strength on the lines)
      - upside: potential room (`room`, capped) and `youth` per season of eligibility left
+     - **tape** (2026-12-21): `tape` (4) points per unit of his mean performance z over this season's starts (`Progress.sz`, written by `confidenceStep`: his grades against his matchups, his box score and the results against the odds), within `tapeCap` (4), counted in full from `tapeStarts` (8) starts; and `stage` (1.5) for playing on a team ranked in the final AP poll or a conference champion. A small school's productive star gets seen (`tapeValue`, `season/draft.ts`).
      - a fixed noise draw per player and year
 
      7 rounds of 32 in one seeded city order, plus `comp` compensatory picks closing rounds 3–7: 257 in all. NFL teams are only cities (`NFL_CITIES`).
@@ -76,6 +77,7 @@ The real-world references are approximate, from general knowledge, not a verifie
 | Early entrants a year | 103 | about 80–110 |
 | Underclassmen drafted | 64, 22 in round 1 | |
 | Picks by conference | SEC 74, Big Ten 66, Big 12 42, ACC 39, independents 14, the Group of 5 and Pac-12 about 22 | Group of 5 about 30 |
+| Picks by conference, with the tape (2026-12-21) | SEC 75, Big Ten 68, Big 12 39, ACC 38, independents 16, the Group of 5 and Pac-12 about 21 | the tape reorders within a level; it doesn't close the G5 talent gap |
 | Redshirts a team-offseason | about 12 (most true freshmen) | |
 | Overall by season in the program | holds the generated ladder within about 2 | |
 | Starter overall by tier since the start, after 5 | T1–T3 within about 0.7; T4 +2, T5 +4.5 | within 1.5 |
@@ -139,7 +141,7 @@ Season Y recruits the class of Y+1. Every school runs the same code. The user's 
     - The user sets his own on the CLASS tab with `[`/`]` (0 to `holdMax`, 15) until the portal opens (`RecruitingState.hold`). A delegated staff uses it too.
     - Portal losses aren't planned for: signing day, after the portal, fills them.
   - **Once departures have run,** the class is the room under the cap: the roster (with the early signees and transfers on it) and the commits still to come, with no over-commits.
-  - **Board:** `board.mult` targets a spot, from prospects who rank the school in their top 12 among the schools that would take them; a board still short reaches to the top 24. Each staff ranks by its own read (`estimate`): a weak scout's lasting bias plus noise that shrinks with effort. A program with less brand than its tier reaches lower (`reach`). A program whose standing has risen over its prestige reaches higher, and one in a slump lower, up to `head.lift` steps. The head coach's recruit raises the floor 1.5 per SD against his tier (`head.aim`).
+  - **Board:** `board.mult` targets a spot, from prospects who rank the school in their top 12 among the schools that would take them; a board still short reaches to the top 24. Each staff ranks by its own read (`estimate`): a weak scout's lasting bias plus noise that shrinks with effort. A program with less brand than its tier reaches lower (`reach`). A program whose standing has climbed over its prestige aims higher, and one in a slump lower: its standing is read on the tier ladder, and its aim moves by the difference in the tiers' freshman levels between its standing and its own prestige (`climb`: `share` 1, within `max` 8 points; `climbOn`, `season/standing.ts`). The floor, the `above` discount and signing day's backfill all move with the aim. Before 2026-12-21 this was `reach` per 10 points within 2 steps (about ±4). The head coach's recruit raises the floor 1.5 per SD against his tier (`head.aim`).
   - **Offers:** to prospects who rank it top 6, within twice the class plus `paceOffers` when behind pace. Offers to prospects committed elsewhere stand but don't count against the budget.
 - **The carousel** (`recruitsReact`, at its close): an unsigned commit whose head coach or position coach left rolls on decommitting, and the coach's new school picks up interest.
 - **Early signees join** `TeamState.roster.in` as the portal opens (`joinRosters`), as freshmen, with baseline morale and a `signed` career line. They don't grow this offseason and can't enter the portal before they enroll. A roster they put over 85 sends its lowest players to the portal (`overCap`); with the class capped at its plan that's rare.

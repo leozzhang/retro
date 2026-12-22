@@ -16,7 +16,7 @@ import { checkOffice } from './achievements';
 import { archiveSeason, storyWeek } from './career';
 import { archiveChronicle, seasonRows } from './program';
 import { closeWhy, openWhy, spotlights } from './programStory';
-import { archiveCoaches, coachEdge, programXp, progressCoaches } from './coaching';
+import { archiveCoaches, coachEdge, programXp, progressCoaches, unpricedEdge } from './coaching';
 import { carryConfidence, confidenceStep, type BreakoutEvent, type SparkReason } from './confidence';
 import { emptyEvents, mergeWeek, weekMoments, type WeekEvents } from './moments';
 import { storyStep } from './storylines';
@@ -105,13 +105,15 @@ const OFFSEASON_NEWS = 3;
  */
 function growOffseason(prev: SeasonState, state: SeasonState): void {
   const user = state.config.userTeamId;
+  // Bowl practices (`OFFSEASON.bowlXp`): every team that played a bowl or playoff game.
+  const bowl = new Set(prev.games.filter((g) => (g.kind === 'bowl' || g.kind === 'cfp') && g.result).flatMap((g) => [g.home, g.away]));
   for (const t of TEAMS) {
     const ts = (state.teamState[t.id] ??= {});
     const prog = (ts.progress ??= {});
     const old = prev.teamState[t.id];
     const gains = offseasonGrowth(
       prog, squadFor(prev, t.id), (a) => moraleOf(old, a), seasonRng(state, 'offseason', t.id), programXp(prev, t.id),
-      (id) => joinYear(id) === state.year,
+      (id) => joinYear(id) === state.year, bowl.has(t.id),
     );
     if (t.id !== user) continue;
     for (const g of gains.filter((x) => x.to > x.from).sort((a, b) => b.to - b.from - (a.to - a.from)).slice(0, OFFSEASON_NEWS)) {
@@ -208,7 +210,7 @@ const play: WeekStep = (state, ctx) => {
         drives, story: ctx.userStory, watch: w?.snaps, record: w?.record,
       });
     } else {
-      g.result = simGame(home, away, rng, { neutral: g.neutral, plans: { home: ctx.plans.get(g.home)!, away: ctx.plans.get(g.away)! }, drives, emph, coach });
+      g.result = simGame(home, away, rng, { neutral: g.neutral, plans: { home: ctx.plans.get(g.home)!, away: ctx.plans.get(g.away)! }, drives, emph, coach: { home: coach.home + unpricedEdge(g.home), away: coach.away + unpricedEdge(g.away) } });
     }
     ctx.played.set(g.id, { drives, home, away, neutral: g.neutral, coach: coach.home - coach.away });
     // Wins over the pregame odds (game day included), for the staffs' scouting growth.

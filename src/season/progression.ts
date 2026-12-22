@@ -281,9 +281,12 @@ export function progressTeam(
  * program's development (`program`), then it levels up as in season, without performance tags.
  * Calibrated so each class keeps the generated class ladder (`CLASS_ADJ`), in season and offseason
  * together: most of a backup's growth is here.
+ * `bowlXp`: a team that played a bowl or playoff game gets its bowl practices (15 extra in real FBS), more
+ * offseason XP for its returning underclassmen (FR to JR); the class XP is lowered to keep the ladder.
  */
 export const OFFSEASON = {
-  xp: { FR: 1450, SO: 1300, JR: 950, SR: 650 } as Record<ClassYear, number>,
+  xp: { FR: 1380, SO: 1235, JR: 905, SR: 650 } as Record<ClassYear, number>,
+  bowlXp: 0.1,
 };
 
 export interface OffseasonGain {
@@ -300,7 +303,7 @@ export interface OffseasonGain {
  */
 export function offseasonGrowth(
   prog: Record<string, Progress>, squad: Squad, mood: (a: Athlete) => number, rng: Rng,
-  program: (pos: Position) => number = () => 1, skip: (id: string) => boolean = () => false,
+  program: (pos: Position) => number = () => 1, skip: (id: string) => boolean = () => false, bowl = false,
 ): OffseasonGain[] {
   const base = new Map(buildSquad(squad.team).athletes.map((a) => [a.id, a]));
   const out: OffseasonGain[] = [];
@@ -308,7 +311,8 @@ export function offseasonGrowth(
     if (skip(a.id)) continue;
     const p = (prog[a.id] ??= { xp: 0, lvl: 0, d: {} });
     const m = xpMultiplier(a, { ...p, c: 0, sp: 0 }, mood(a)).total;
-    let xp = Math.round(OFFSEASON.xp[a.year] * m * program(a.pos));
+    const practice = bowl && a.year !== 'SR' ? 1 + OFFSEASON.bowlXp : 1;
+    let xp = Math.round(OFFSEASON.xp[a.year] * m * program(a.pos) * practice);
     const b = base.get(a.id) ?? generatedAthlete(a.id) ?? a;
     const ceil = p.pot ? { ...b, potential: b.potential + p.pot } : b;
     const r = { ...a.r };

@@ -54,6 +54,49 @@ export const CONFIDENCE = {
  * range, drawn) over the higher of his potential and his overall, so a player already past his potential
  * gets the full room. And a breakthrough of `points` rating points, bigger than an ordinary one's.
  */
+/**
+ * Overachievers (docs/CONFIDENCE.md): at the season's close, a starter whose season graded well over his
+ * matchups' expectation (mean performance z over his starts, `Progress.sz`, at least `z`, with at least
+ * `starts` starts) earns more room: his potential rises `pot[0]` to `pot[1]` over the higher of his potential
+ * and his overall, more for a bigger season (`zTop` gets the most). No dev trait and no level-up: the room
+ * pays off in his offseason growth. Once a season.
+ */
+export const OVERACHIEVE = { starts: 8, z: 0.45, zTop: 1.0, pot: [2, 4] as [number, number] };
+
+export interface OverachieverEvent {
+  team: string;
+  athlete: Athlete;
+  /** Mean performance z over his starts. */
+  z: number;
+  pot: [number, number];
+}
+
+/**
+ * The season's overachievers on one team (`OVERACHIEVE`). `athletes` is the team as it stands (potential
+ * includes earlier raises). Writes `Progress.pot` and `Progress.oa`.
+ */
+export function overachievers(state: SeasonState, team: string, athletes: Athlete[], rng: Rng): OverachieverEvent[] {
+  const prog = state.teamState[team]?.progress;
+  if (!prog) return [];
+  const out: OverachieverEvent[] = [];
+  const [lo, hi] = OVERACHIEVE.pot;
+  for (const a of athletes) {
+    const p = prog[a.id];
+    const sz = p?.sz;
+    if (!p || !sz || sz.y !== state.year || sz.n < OVERACHIEVE.starts || p.oa === state.year) continue;
+    const z = sz.z / sz.n;
+    if (z < OVERACHIEVE.z) continue;
+    const t = clamp((z - OVERACHIEVE.z) / (OVERACHIEVE.zTop - OVERACHIEVE.z), 0, 1);
+    const gain = Math.min(hi, lo + Math.floor(t * (hi - lo) + rng()));
+    const potAfter = Math.min(99, Math.max(a.potential, overall(a.r, a.pos)) + gain);
+    if (potAfter <= a.potential) continue;
+    p.pot = (p.pot ?? 0) + (potAfter - a.potential);
+    p.oa = state.year;
+    out.push({ team, athlete: a, z: round3(z), pot: [a.potential, potAfter] });
+  }
+  return out;
+}
+
 export const BREAKOUT = { games: 4, minStarts: 3, z: 0.55, potential: [5, 8] as [number, number], points: [7, 10] as [number, number] };
 
 const DEV_ORDER: DevTrait[] = ['normal', 'impact', 'star', 'elite'];
@@ -337,6 +380,12 @@ export function confidenceStep(
     const g = gradeOf(id);
     const pos = byId.get(id)?.pos;
     const z = g ? (pos ? gameZ(g, pos, look(id), slotOf.get(id)) : perfZ(g)) : 0;
+    // The season on tape: his starts and their summed performance (the draft and overachievers read it).
+    if (started) {
+      if (p.sz?.y !== state.year) p.sz = { y: state.year, n: 0, z: 0 };
+      p.sz.n++;
+      p.sz.z = round3(p.sz.z + z);
+    }
     if (p.sp) {
       if (started) {
         const keep = z >= 0 ? p.sp * CONFIDENCE.sparkKeep : 0;

@@ -102,14 +102,17 @@ interface TY {
   pinTop?: { name: string; pos: string; ovr: number; from: string };
   pout: number;
   declN: number;
+  /** Draft picks from this team this offseason. */
+  picks?: number;
 }
 
-function career(c: number, n: number, seed: number): TY[] {
+function career(c: number, n: number, seed: number, riser?: Riser): TY[] {
   const cfg = { ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true, recruiting: true, carousel: true, departures: true } };
   let s = newSeason(cfg, seed);
   const rows: TY[] = [];
   const prevHc = new Map<string, { id: string; years: number }>();
   for (let y = 1; y <= n; y++) {
+    if (riser) COACH_EDGE.extra = y <= riser.years ? { [riser.team]: riser.edge } : {};
     const preAth = new Map(TEAMS.map((t) => [t.id, clean(s, t.id)]));
     const pre = new Map(TEAMS.map((t) => [t.id, strength(preAth.get(t.id)!)]));
     const t0 = Date.now();
@@ -182,8 +185,10 @@ function career(c: number, n: number, seed: number): TY[] {
         hsTop: top ? { name: `${top.a.first} ${top.a.last}`, pos: top.pos, stars: top.stars, level: top.level } : undefined,
         pin: ins.length, pinTop: topIn ? { name: topInA ? `${topInA.first} ${topInA.last}` : topIn.id, pos: topIn.pos, ovr: topIn.ovr, from: topIn.from } : undefined,
         pout: entrants.filter((e) => e.from === id && pcommits[e.id] !== id).length, declN: declOut.size,
+        picks: (hist.draft ?? []).filter((d) => d.team === id).length,
       });
     }
+    if (riser) COACH_EDGE.extra = {};
     process.stderr.write(`career ${c} year ${y}: ${((Date.now() - t0) / 1000).toFixed(1)} s\n`);
   }
   return rows;
@@ -641,7 +646,73 @@ const ABLATIONS: Record<string, { what: string; off: () => () => void }> = {
   },
 };
 
+/** One team given a game-day edge for its first `years` seasons (a strong user), against the same seeds without it. */
+interface Riser { team: string; edge: number; years: number }
+
+/** HS class level against the tier's mean, from the control rows (same seeds, no edge). */
+function riserSection(riser: Riser, on: TY[], off: TY[]): string[] {
+  const of = (rows: TY[], c: number, y: number) => rows.find((r) => r.career === c && r.y === y && r.team === riser.team);
+  const t = teamById(riser.team);
+  const careers = [...new Set(on.map((r) => r.career))];
+  const ys = [...new Set(on.map((r) => r.y))].sort((a, b) => a - b);
+  const tierHs = (y: number) => mean(off.filter((r) => r.y === y && r.tier === t.profile.tier && r.hsN).map((r) => r.hsLevel));
+  const out = [
+    `RISER: ${t.school} (T${t.profile.tier}, prestige ${t.profile.prestige}) +${riser.edge} game-day ovr for ${riser.years} season(s), ${careers.length} careers; each cell is the mean over careers, ON | OFF (same seeds without the edge).`,
+    `HS is the signed class's mean true level less the tier's mean that year (from OFF). PRE is preseason team ovr (unrounded). dPRE is PRE less year 1's.`,
+    '',
+    'YR  W-L ON   W-L OFF  LUCK ON  STAND ON | OFF   PRE ON | OFF    dPRE ON | OFF   HS ON | OFF    PICKS ON | OFF  PORTAL IN-OUT ON | OFF',
+  ];
+  const m = (rows: TY[], y: number, k: (r: TY) => number) => mean(careers.map((c) => of(rows, c, y)).filter((r): r is TY => !!r).map(k));
+  const pre1 = { on: m(on, 1, (r) => r.pre), off: m(off, 1, (r) => r.pre) };
+  for (const y of ys) {
+    const row = [
+      String(y).padStart(2),
+      `${m(on, y, (r) => r.w).toFixed(1)}-${m(on, y, (r) => r.l).toFixed(1)}`.padStart(9),
+      `${m(off, y, (r) => r.w).toFixed(1)}-${m(off, y, (r) => r.l).toFixed(1)}`.padStart(9),
+      f(m(on, y, (r) => r.luck), 1).padStart(8),
+      `${m(on, y, (r) => r.standing ?? 0).toFixed(1)} | ${m(off, y, (r) => r.standing ?? 0).toFixed(1)}`.padStart(16),
+      `${m(on, y, (r) => r.pre).toFixed(1)} | ${m(off, y, (r) => r.pre).toFixed(1)}`.padStart(14),
+      `${f(m(on, y, (r) => r.pre) - pre1.on, 1)} | ${f(m(off, y, (r) => r.pre) - pre1.off, 1)}`.padStart(15),
+      `${f(m(on, y, (r) => r.hsLevel) - tierHs(y), 1)} | ${f(m(off, y, (r) => r.hsLevel) - tierHs(y), 1)}`.padStart(14),
+      `${m(on, y, (r) => r.picks ?? 0).toFixed(1)} | ${m(off, y, (r) => r.picks ?? 0).toFixed(1)}`.padStart(14),
+      `${f(m(on, y, (r) => r.pin - r.pout), 1)} | ${f(m(off, y, (r) => r.pin - r.pout), 1)}`.padStart(16),
+    ];
+    out.push(row.join('  '));
+  }
+  const last = ys.at(-1)!;
+  const gap = (y: number) => (m(on, y, (r) => r.pre) - m(off, y, (r) => r.pre));
+  out.push('', `ON - OFF preseason ovr: ${ys.map((y) => `y${y} ${f(gap(y), 1)}`).join('  ')}`);
+  out.push(`Lasting gain (ON - OFF, end-of-run talent): ${f(m(on, last, (r) => r.end) - m(off, last, (r) => r.end), 1)}`);
+  return out;
+}
+
 it.runIf(process.env.npm_lifecycle_event === 'movers')('movers report', () => {
+  if (process.env.MOVERS_RISER) {
+    const [team, edge, years] = process.env.MOVERS_RISER.split(':');
+    const n = Number(process.env.MOVERS_SEASONS ?? 10);
+    const riser: Riser = { team, edge: Number(edge ?? 6), years: Number(years ?? n) };
+    const careers = Number(process.env.MOVERS_CAREERS ?? 2);
+    const seed0 = Number(process.env.MOVERS_SEED ?? 1);
+    let on: TY[] = [];
+    let off: TY[] = [];
+    if (process.env.MOVERS_LOAD) {
+      for (const file of process.env.MOVERS_LOAD.split(',')) {
+        const d = JSON.parse(readFileSync(file, 'utf8')) as { on: TY[]; off: TY[] };
+        on.push(...d.on);
+        off.push(...d.off);
+      }
+    } else {
+      for (let c = 0; c < careers; c++) {
+        on.push(...career(seed0 + c, n, seed0 + c, riser));
+        if (process.env.MOVERS_RISER_OFF !== '0') off.push(...career(seed0 + c, n, seed0 + c));
+      }
+      if (process.env.MOVERS_DUMP) writeFileSync(process.env.MOVERS_DUMP, JSON.stringify({ on, off }));
+    }
+    if (!off.length) off = on;
+    on = on.filter(Boolean);
+    writeFileSync(process.env.MOVERS_OUT ?? 'riser.txt', riserSection(riser, on, off).join('\n') + '\n');
+    return;
+  }
   const careers = Number(process.env.MOVERS_CAREERS ?? 3);
   const n = Number(process.env.MOVERS_SEASONS ?? 12);
   const seed0 = Number(process.env.MOVERS_SEED ?? 1);

@@ -6,6 +6,7 @@ import { TEAMS, teamById } from '../data/teams';
 import { clamp } from '../engine/math';
 import { tell } from './career';
 import { classIn, outOfEligibility } from './classes';
+import { latestPoll } from './polls';
 import { DRAFT_PICKS, draftNoise, draftOrder, draftSchedule, draftValue } from './draft';
 import { temperament } from './morale';
 import { dropPlayer } from './portal';
@@ -50,9 +51,17 @@ interface Prospect {
   value: number;
 }
 
+/** Teams the NFL saw this season: ranked in the latest AP poll, or conference champions (`DRAFT.stage`). */
+function seenTeams(state: SeasonState): Set<string> {
+  const out = new Set(latestPoll(state, 'ap')?.ranks.map((r) => r.team) ?? []);
+  for (const g of state.games) if (g.kind === 'champ' && g.result) out.add(g.result.home > g.result.away ? g.home : g.away);
+  return out;
+}
+
 /** Everyone the draft could take, best first, with the redshirts this season's games have earned already taken. */
 function draftClass(state: SeasonState): Prospect[] {
   const out: Prospect[] = [];
+  const seen = seenTeams(state);
   for (const t of TEAMS) {
     const prog = state.teamState[t.id]?.progress ?? {};
     for (const a of squadFor(state, t.id).athletes) {
@@ -62,7 +71,9 @@ function draftClass(state: SeasonState): Prospect[] {
       const grad = outOfEligibility(gen, state.year, rs);
       if (!grad && c.seasons < 3) continue;
       const left = grad ? 0 : 3 - c.idx + (rs === state.year ? 1 : 0);
-      out.push({ a, team: t.id, grad, value: draftValue(a, left) + draftNoise(state.seed, state.year, a.id) });
+      const sz = prog[a.id]?.sz;
+      const tape = { z: sz?.y === state.year ? sz.z : 0, n: sz?.y === state.year ? sz.n : 0, seen: seen.has(t.id) };
+      out.push({ a, team: t.id, grad, value: draftValue(a, left, tape) + draftNoise(state.seed, state.year, a.id) });
     }
   }
   return out.sort((x, y) => y.value - x.value);

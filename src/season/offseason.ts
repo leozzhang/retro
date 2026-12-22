@@ -9,6 +9,10 @@ import { joinRosters, openSigning, recruitsReact, runSigningDay } from './recrui
 import { credOf, judgeMeetingPromises, wordLabel } from './meetings';
 import { autoPortal, closePortal, coachesWork, decide, judgePromises, LAST_ROUND, leavingList, listCuts, newPortal, overCap, refillFreshmen, rollEntries } from './portal';
 import type { NewsItem, OffseasonStage, SeasonState } from './types';
+import { overachievers } from './confidence';
+import { tell } from './career';
+import { athleteName } from '../data/depth';
+import { seasonRng, squadFor } from './world';
 import { stageMoments, userCards } from './offseasonMoments';
 
 /**
@@ -43,7 +47,27 @@ export function startOffseason(state: SeasonState): void {
       text: `YOUR WORD: ${word.kept} KEPT, ${word.bent} BENT, ${word.broken} BROKEN. AROUND THE ROOM: ${wordLabel(credOf(state))}`,
     });
   }
+  closeSeasonGrowth(state);
   openCarousel(state);
+}
+
+/**
+ * The season's overachievers get more room (season/confidence.ts `OVERACHIEVE`), on every team. The
+ * user's make the news; everyone's get a career line.
+ */
+function closeSeasonGrowth(state: SeasonState): void {
+  const user = state.config.userTeamId;
+  for (const t of TEAMS) {
+    const evs = overachievers(state, t.id, squadFor(state, t.id).athletes, seasonRng(state, 'overachieve', t.id));
+    for (const e of evs) {
+      tell(state, e.athlete.id, { team: t.id, kind: 'overachiever', text: `Overachiever: potential ${e.pot[0]} to ${e.pot[1]}` });
+      if (t.id !== user) continue;
+      state.news.push({
+        week: 0, kind: 'progress', teams: [user],
+        text: `OVERACHIEVER: ${athleteName(e.athlete).toUpperCase()} (${t.abbr} ${e.athlete.pos}) PLAYED OVER HIS RATINGS ALL SEASON. POTENTIAL ${e.pot[0]} TO ${e.pot[1]}`,
+      });
+    }
+  }
 }
 
 /**

@@ -258,6 +258,10 @@ export interface Progress {
   /** Team game number of his last start this season, and his starts this season. */
   ls?: number;
   gs?: number;
+  /** His season on tape (season/confidence.ts): the season, his starts and their summed performance z. */
+  sz?: { y: number; n: number; z: number };
+  /** The season he was named an overachiever (season/confidence.ts `overachievers`). */
+  oa?: number;
   /** The season he broke out (once a career), and what it changed: dev trait and potential. */
   bo?: number;
   dev?: DevTrait;
@@ -610,7 +614,7 @@ export interface StoryEvent {
   /** The week it happened; missing means the offseason after `year`'s season. */
   week?: number;
   team: string;
-  kind: 'start' | 'spark' | 'bench' | 'breakout' | 'breakthrough' | 'injury' | 'award' | 'portal' | 'transfer' | 'left' | 'redshirt' | 'graduated' | 'declared' | 'drafted' | 'signed';
+  kind: 'start' | 'spark' | 'bench' | 'breakout' | 'overachiever' | 'breakthrough' | 'injury' | 'award' | 'portal' | 'transfer' | 'left' | 'redshirt' | 'graduated' | 'declared' | 'drafted' | 'signed';
   text: string;
   /** A transfer's old school (`team` is the new one). */
   from?: string;

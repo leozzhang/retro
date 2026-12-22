@@ -15,6 +15,10 @@ import { clamp, gauss, hashString, mulberry32, type Rng } from '../engine/math';
  * - `room`: per point of potential over overall, capped at `roomCap`; `youth` per season of
  *   eligibility he gives up: the league drafts upside.
  * - `noise`: SD of each team's read of him, drawn once per player and year.
+ * - `tape`: points per unit of his mean performance z over this season's starts (`Progress.sz`: graded
+ *   against his matchups, his box score and the results against the odds; season/confidence.ts), within
+ *   `tapeCap`, with at least `tapeStarts` starts (fewer count in proportion): production on film gets a
+ *   small school's star seen. `stage`: points for playing on a ranked team or a conference champion (exposure).
  */
 export const DRAFT = {
   rounds: 7,
@@ -30,7 +34,25 @@ export const DRAFT = {
   roomCap: 8,
   youth: 0.6,
   noise: 2.5,
+  tape: 4,
+  tapeCap: 4,
+  tapeStarts: 8,
+  stage: 1.5,
 };
+
+/** His season on film for the draft: mean performance z and starts (`Progress.sz`), and whether his team was seen. */
+export interface Tape {
+  z: number;
+  n: number;
+  seen: boolean;
+}
+
+/** Draft points from his tape (`tape`, `stage`). */
+export function tapeValue(t: Tape | undefined): number {
+  if (!t) return 0;
+  const film = t.n ? clamp(DRAFT.tape * (t.z / t.n), -DRAFT.tapeCap, DRAFT.tapeCap) * Math.min(1, t.n / DRAFT.tapeStarts) : 0;
+  return film + (t.seen ? DRAFT.stage : 0);
+}
 
 /** NFL teams by their market, as the draft names them. */
 export const NFL_CITIES = [
@@ -44,14 +66,14 @@ const LINES = new Set<Position>(['OT', 'OG', 'C', 'DE', 'DT']);
 
 /**
  * What the NFL thinks of him, before its noise: overall plus position value, athleticism over his
- * position's template, and upside (potential room and the eligibility he leaves on the table).
+ * position's template, upside (potential room and the eligibility he leaves on the table), and his tape.
  */
-export function draftValue(a: Athlete, yearsLeft: number): number {
+export function draftValue(a: Athlete, yearsLeft: number, tape?: Tape): number {
   const ovr = overall(a.r, a.pos);
   const over = (k: 'spd' | 'acc' | 'str') => a.r[k] - templateValue(a.pos, k, ovr);
   const athletic = DRAFT.athletic.spd * over('spd') + DRAFT.athletic.acc * over('acc') + (LINES.has(a.pos) ? DRAFT.athletic.str * over('str') : 0);
   const room = DRAFT.room * clamp(a.potential - ovr, 0, DRAFT.roomCap);
-  return ovr + DRAFT.posValue[a.pos] + athletic + room + DRAFT.youth * yearsLeft;
+  return ovr + DRAFT.posValue[a.pos] + athletic + room + DRAFT.youth * yearsLeft + tapeValue(tape);
 }
 
 /** The league's read of him this year: a fixed draw per player, so a projection and the draft agree on him. */

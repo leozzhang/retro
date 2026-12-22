@@ -2,6 +2,37 @@
 
 _Last updated: 2026-12-21_
 
+## Rising programs: winning and overachieving stick (2026-12-21)
+In the NIU dynasty, three winning seasons (9-5, 10-4, 11-3 with a conference title and AP 23) were followed by a lower preseason OVR (74 to 71). From the save:
+- Graduation took 9 senior starters.
+- The 83 OVR DE with 12 sacks went undrafted.
+- The best sophomore left for Georgia.
+- Standing had reached only 49.7 against prestige 40 (the 11-3 champion's power rating ranked 62nd), and the HS aim and program development were pinned to the fixed tier.
+- Starters who played over their ratings gained nothing that lasted.
+
+Built (docs/MOVERS.md, "Rising programs"):
+- **Standing:** an AP ranking and a conference title count in a season's score; `recentW` goes from 0.5 to 0.6. There's a new tier ladder (`ladderTier`, `climbOn`).
+- **The recruiting aim** follows standing on the ladder (`RECRUITING.climb`), and so does **program development** (`PROGRAM_DEV.climb`).
+- **The draft reads tape** (`Progress.sz`, `DRAFT.tape`/`stage`).
+- **Overachievers:** a starter with a mean performance z of 0.45+ over 8+ starts gains 2-4 potential at the season's close (`OVERACHIEVE`; news and a career line).
+- **Bowl practices:** +10% offseason XP for a bowl team's underclassmen, with the class XP lowered about 5%.
+- **The riser measurement:** `MOVERS_RISER=team:edge[:years]` (an unpriced game-day edge, `COACH_EDGE.extra`) writes riser.txt.
+
+Results (5 careers x 10 seasons):
+- A +6 NIU (about +3 wins of luck a year, 9-10 wins from year 5) climbs 67.5 to 73.1 preseason OVR over its five 9+ win seasons. Its classes go from under the T5 mean to +3.5, and about one player a year is drafted (none before).
+- A +10 NIU reaches 77.1 by year 10 (72.3 before).
+- One fluke season leaves about 1 point.
+
+Checks:
+- typecheck clean; the full suite passes (641).
+- `npm run season`: the same flags as before, one fewer. The class ladder holds within 0.2, and starters by tier since the start are within 1.5 (T1 +0.9, T5 +1.2). There are 2.8 overachievers a team-season.
+- `npm run culture`: no flags.
+
+Open:
+- **G5 draft picks didn't move** (about 18 a draft against a reference of 30). The tape reshuffles players within a level but doesn't close the talent gap.
+- **League movers (4 x 12):** standing tails are wider, as intended (T4 p95 +17). T1's median standing − prestige is −3.6 (was −2.2), now flagged: a blue blood can't score above the top of the scale, and the higher `recentW` pulls its median down. Distinct champions were 7 in 48 seasons (was 13 in 60), with the same top-program share (42%); recheck with more careers.
+- The trajectory display (incoming and outgoing talent, why OVR moved) goes in the coming offseason UI revamp.
+
 ## Prototype: QB vision cone on offense (2026-12-21, parked: off by default)
 
 A test of the feel: while the user's QB holds the ball on a live snap, only his vision cone shows and the rest of the field goes dark, players included. The cone points along the aim line while aiming, otherwise where he's moving (the drop points it backward). Its width runs 18-45° each side by SAC/MAC/DAC on the QB curve, and a 2.5 yd circle around him stays lit. F2 toggles it, and `QB_VISION.on` sets the default (`game/game.ts`). It's display only (`drawVision` in `render/renderer.ts`): nothing in the sim reads it. Tried 2026-12-21: too distracting for now, so it's off by default (`QB_VISION.on: false`; F2 still turns it on for a test). Not scrapped: the idea stays noted. If kept, it would need a setting, a rating that drives it, and a decision on what to show of the rush and the receivers.

@@ -9,6 +9,7 @@ import { groupOf } from './emphasis';
 import { teamById, TEAMS } from '../data/teams';
 import { clamp, gauss, hashString, mulberry32 } from '../engine/math';
 import { records } from './standings';
+import { climbOn, standingOf } from './standing';
 import type { CoachCareer, CoachProgress, SeasonState } from './types';
 import { baseRoster, gasFor, headCoachFor, seasonRng, staffFor } from './world';
 import { CALENDAR } from '../data/season/calendar';
@@ -299,22 +300,35 @@ export const HEAD_EFFECT = { devXp: 0.12, teachXp: 0.08, recruit: 0.3 };
  * The program itself as a place to develop, by tier (T1..T5): facilities, the strength staff, practicing
  * against better players. Added to `programXp`, in season and offseason, so a raw prospect grows slower
  * at a small school and breaks out when he moves up (docs/PROGRESSION.md). About zero over the league.
+ * `climb`: the share of the ladder a program's standing has climbed (or slid) from its own prestige that
+ * its development follows (season/standing.ts `climbOn`): winning for years buys the facilities and the
+ * strength staff of the tier its results put it in.
  */
-export const PROGRAM_DEV = { xp: [0.1, 0.05, 0, -0.05, -0.1] };
+export const PROGRAM_DEV = { xp: [0.1, 0.05, 0, -0.05, -0.1], climb: 1 };
 const TIER_DEV = (() => {
   const mean = TEAMS.reduce((a, t) => a + PROGRAM_DEV.xp[t.profile.tier - 1], 0) / TEAMS.length;
   return PROGRAM_DEV.xp.map((x) => x - mean);
 })();
 
-/** A program's development term from its tier (`PROGRAM_DEV`, centered on the league). */
-export const tierDev = (teamId: string): number => TIER_DEV[teamById(teamId).profile.tier - 1];
+/**
+ * A program's development term from its tier (`PROGRAM_DEV`, centered on the league), moved by how far its
+ * standing has climbed or slid on the tier ladder from its prestige.
+ */
+export function tierDev(state: SeasonState, teamId: string): number {
+  const p = teamById(teamId).profile;
+  return TIER_DEV[p.tier - 1] + PROGRAM_DEV.climb * climbOn(TIER_DEV, standingOf(state, teamId), p.prestige);
+}
 
 /**
  * The head coach's game day in the drive sim (season/simGame.ts): `perSd` overall points on both offense and
  * defense per SD of his `game` against every FBS head coach (within ±2 SD). Against the league, not the tier,
  * so a great coach at a small school stands out. CPU games only: the user's games run through the engine.
  */
-export const COACH_EDGE = { perSd: 1.0 };
+export const COACH_EDGE = {
+  perSd: 1.0,
+  /** Measurement only (`MOVERS_RISER`, src/movers.test.ts): extra game-day overall by team, standing in for a strong user. Empty in the game. */
+  extra: {} as Record<string, number>,
+};
 
 interface TierZ {
   /** The head coach's game against the league, by team. */
@@ -358,7 +372,7 @@ export const groupXp = (state: SeasonState, teamId: string, g: Group): number =>
  * teach. Added, not multiplied, so the league's mean stays 1 (a product of two would carry their covariance).
  */
 export function programXp(state: SeasonState, teamId: string): (pos: Position) => number {
-  const head = HEAD_EFFECT.devXp * tierZ(state).head.get(teamId)!.develop + tierDev(teamId);
+  const head = HEAD_EFFECT.devXp * tierZ(state).head.get(teamId)!.develop + tierDev(state, teamId);
   return (pos) => 1 + head + (groupXp(state, teamId, groupOf(pos)) - 1);
 }
 
@@ -370,6 +384,9 @@ export const headDevelopZ = (state: SeasonState, teamId: string): number => tier
 
 /** A program's game-day edge in overall points from its head coach's `game` (`COACH_EDGE`). */
 export const coachEdge = (state: SeasonState, teamId: string): number => COACH_EDGE.perSd * (tierZ(state).game.get(teamId) ?? 0);
+
+/** The measurement's unpriced edge (`COACH_EDGE.extra`): played on the field, but not in the odds or the grades' expectation, like a user's skill. */
+export const unpricedEdge = (teamId: string): number => COACH_EDGE.extra[teamId] ?? 0;
 
 /** The head coach's portal pull from his recruit. */
 export const headRecruit = (state: SeasonState, teamId: string): number => 1 + HEAD_EFFECT.recruit * tierZ(state).head.get(teamId)!.recruit;
