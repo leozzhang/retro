@@ -182,9 +182,9 @@ export function starters(squad: Squad): Record<string, Athlete> {
  * kicker and punter moves to the bottom of each slot's list, so `starters` and `onField` give the backups.
  * Nothing is stored.
  */
-export function twosSquad(squad: Squad, keep: readonly string[] = ['K', 'P']): Squad {
+export function twosSquad(squad: Squad, keep: readonly string[] = ['K', 'P'], stay: readonly string[] = []): Squad {
   const st = starters(squad);
-  const out = new Set(Object.entries(st).filter(([slot]) => !keep.includes(slot)).map(([, a]) => a.id));
+  const out = new Set(Object.entries(st).filter(([slot, a]) => !keep.includes(slot) && !stay.includes(a.id)).map(([, a]) => a.id));
   const depth: DepthChart = {};
   for (const [slot, ids] of Object.entries(squad.depth)) {
     depth[slot] = keep.includes(slot) ? ids : [...ids.filter((id) => !out.has(id)), ...ids.filter((id) => out.has(id))];

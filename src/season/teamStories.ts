@@ -1,4 +1,5 @@
 import { athleteName, starters } from '../data/depth';
+import { squadFor } from './world';
 import { overall } from '../data/positions';
 import { prospect } from '../data/recruits';
 import { joinYear } from '../data/rosterGen';
@@ -13,7 +14,8 @@ import { moraleContext, moraleOf, moraleReason } from './morale';
 import { momentPlayer, MOMENTS, nextText, withPos } from './moments';
 import { latestPoll, rankIn } from './polls';
 import { selectPlayoff } from './postseason';
-import { standings } from './standings';
+import { standings, winner } from './standings';
+import { circledNow } from './poach';
 import { had, open, type StoryKit } from './storylines';
 import type { SeasonState, Storyline } from './types';
 
@@ -47,6 +49,8 @@ export function teamStories(k: StoryKit): void {
   bubble(k);
   awards(k);
   transferRisk(k);
+  circled(k);
+  pursuit(k);
   phenom(k);
   newFaces(k);
   seniorDay(k);
@@ -260,6 +264,71 @@ function transferRisk(k: StoryKit): void {
     beat(s, `${withPos(star)} IS MISERABLE`, 'down', { tier: 2, w: 1 + (MOMENTS.posW[a.pos] ?? 0.5), sub: `${withPos(star)} IS MISERABLE`, lines: [why.text, 'HE COULD HIT THE PORTAL THIS OFFSEASON'] });
     // His way out of it is the coach's door (season/meetings.ts): a player who matters and is unhappy asks there.
   }
+}
+
+// ---------------------------------------------------------------- rivals circling (season/poach.ts)
+
+/** What's keeping him or pulling him: a promise he holds, and the coach's calls on his pull. */
+function circledStakes(state: SeasonState, u: string, id: string, by: string[]): string {
+  const p = state.teamState[u]?.progress?.[id];
+  const calling = `${by.map((t) => teamById(t).abbr).join(', ')} CALLING`;
+  const held = p?.pr && p.pr.year >= state.year ? '. HE HOLDS YOUR PROMISE' : '';
+  return `${calling}${held}`;
+}
+
+/** The user's program is falling and other staffs are calling its young stars. */
+function circled(k: StoryKit): void {
+  const { state, u, sq, add, beat, resolve } = k;
+  if (state.phase === 'offseason') return;
+  const stories = state.stories!;
+  const prog = state.teamState[u]?.progress ?? {};
+  for (const s of stories.filter((x) => x.kind === 'circled' && x.status === 'open')) {
+    const a = sq.athletes.find((x) => x.id === s.star!.id);
+    if (!a) {
+      resolve(s, 'LEFT THE TEAM');
+      continue;
+    }
+    s.stakes = circledStakes(state, u, a.id, prog[a.id]?.po?.by ?? []);
+  }
+  const fall = state.teamState[u]?.fall;
+  if (fall?.y !== state.year) return;
+  for (const a of sq.athletes) {
+    const p = prog[a.id];
+    if (!circledNow(p, state.year) || had(state, 'circled', `${a.id}:${state.year}`)) continue;
+    const star = momentPlayer(a, u);
+    const by = p!.po!.by;
+    const s = add({ id: `circled:${a.id}:${state.year}`, kind: 'circled', team: u, title: 'RIVALS CIRCLING', star, stakes: circledStakes(state, u, a.id, by) });
+    beat(s, `OTHER STAFFS ARE CALLING ${withPos(star)}`, 'down', {
+      tier: 2, w: 1 + (MOMENTS.posW[a.pos] ?? 0.5), sub: `OTHER STAFFS ARE CALLING ${withPos(star)}`,
+      lines: [`A SEASON UNDER EXPECTATIONS HAS ${by.map(SCHOOL).join(', ')} REACHING OUT`, 'HE COULD HIT THE PORTAL THIS OFFSEASON'],
+    });
+  }
+}
+
+/** The user's eye on a circled player elsewhere: his school's results week by week. */
+function pursuit(k: StoryKit): void {
+  const { state, u, add, week } = k;
+  if (state.phase === 'offseason') return;
+  const eye = state.teamState[u]?.eye;
+  const stories = state.stories!;
+  for (const s of stories.filter((x) => x.kind === 'pursuit' && x.status === 'open')) {
+    // The star's card carries his school.
+    const from = s.star?.team;
+    const g = from ? state.games.find((x) => x.week === week && x.result && (x.home === from || x.away === from)) : undefined;
+    if (!g || !from) continue;
+    const won = winner(g) === from;
+    s.stakes = won ? `${SCHOOL(from)} WON: HE MAY COOL OFF` : `${SCHOOL(from)} LOST AGAIN: HE IS STILL LISTENING`;
+    s.beats.push({ week, text: won ? `${teamById(from).abbr} WON` : `${teamById(from).abbr} LOST`, tone: won ? 'down' : 'up' });
+  }
+  if (!eye || eye.y !== state.year || had(state, 'pursuit', `${eye.id}:${state.year}`)) return;
+  const a = squadFor(state, eye.from).athletes.find((x) => x.id === eye.id);
+  if (!a) return;
+  const star = momentPlayer(a, eye.from);
+  const s = add({
+    id: `pursuit:${eye.id}:${state.year}`, kind: 'pursuit', team: u, title: 'THE PURSUIT', star,
+    stakes: eye.r ? 'YOU REACHED OUT. THE PORTAL DECIDES' : 'YOU ARE WATCHING. THE PORTAL DECIDES',
+  });
+  s.beats.push({ week, text: eye.r ? 'YOU REACHED OUT THROUGH HIS PEOPLE' : 'YOUR STAFF IS WATCHING HIM', tone: 'flat' });
 }
 
 // ---------------------------------------------------------------- new faces

@@ -84,5 +84,6 @@ The season-report and riser numbers below were measured with a fixed raise (half
 Raising the portal pull from +0.6/+1.0 took the leave rate from 25% (15% portal) to 39%. The other sections' flags are the same as without it, and `npm run culture` shows no flags.
 
 ## Open
+- **The other side:** a program near the top having a bad season loses its young stars to rivals circling (docs/POACHING.md).
 - **The halo's effect on recruiting** isn't measured separately. It rides the NFL-want rows.
 - **Linebackers and linemen never qualify,** because their work isn't in a box score. A grade-only path for them would need its own visibility rule.

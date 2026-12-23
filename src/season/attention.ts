@@ -6,6 +6,7 @@ import { clamp, gauss, type Rng } from '../engine/math';
 import { tell } from './career';
 import { impactPts } from './gameStars';
 import { groupOf } from './emphasis';
+import { heismanHalo } from './heisman';
 import { levelUp } from './progression';
 import { ladderTier, standingOf } from './standing';
 import { seasonStats, type SeasonLine } from './stats';
@@ -130,6 +131,8 @@ export function haloPicks(seasons: SeasonSummary[]): Map<string, number> {
       const k = `${r.team}:${groupOf(r.pos)}`;
       out.set(k, (out.get(k) ?? 0) + ATTENTION.halo[r.s - 1]);
     }
+    // The Heisman finalists count the same way (season/heisman.ts).
+    heismanHalo(h, out);
   }
   return out;
 }

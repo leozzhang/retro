@@ -46,6 +46,7 @@ A player keeps his id for life, and the id names the roster he was generated on.
 - Low morale pushes him out. Loyalty (the team trait), a past transfer and class hold him. A promise broken last season pushes him out (`broken`).
 - Walk-ons can't enter (placeholder).
 - **A coach of his left in the carousel** (`Progress.cl`, `REACT` in `season/carousel.ts`): his morale already took the hit at the close, and his odds get +0.9 per unit of bond (seasons together, 1 to 3, over 3). The school the coach went to gets +0.15 × bond on its appeal, both in his market and when he decides. He follows his coach.
+- **Rivals circling** (docs/POACHING.md): a young star at a tier 1-2 program having a season well under expectations gets +1.0 (`POACH.pull`), and the coach's calls move it.
 - The biggest weighted gap gives his reason: BURIED ON THE DEPTH CHART, WANTS A CONTENDER, WANTS TO DEVELOP or CLOSER TO HOME. When morale is the bigger push, the reason is UNHAPPY HERE; when the coach leaving is, HIS COACH LEFT. The BOARD card says which coach left and for where.
 
 ## Rounds
@@ -53,6 +54,7 @@ Round 0 is the leaving list (below). Advancing it does three things:
 - **Entries roll.** CPU staffs first meet their at-risk starters, up to 4 (`cpuMeets`).
 - **The position coaches work the board.** Each coach takes 3 entrants at his positions who'd improve his chart, best first with a lean toward the gettable.
 - **Interest grows,** scaled by his `recruit` rating and the school's appeal.
+- **Rivals circling's head start** (`poachPortal`, docs/POACHING.md): before the coaches work, a circled player's suitors have interest with him, and a player the user reached out to in the season brings the user's. With a clear lead and room, he commits to the user at once (`signEarly`, logged as round 0).
 
 Rounds 1 to 3 (`LAST_ROUND`) are the head coaches':
 - **OFFER:** capped at the spots open to transfers plus 3 (`overOffer`), and only while the roster room can still meet every position's minimum (`MIN_COUNT`; signing day fills those from the room, so they're checked against the room, not the transfer spots). A promise can go with it. A refused offer says why (`offerBlock`).

@@ -31,7 +31,7 @@ const ABBR = (id: string) => teamById(id).abbr;
 
 /** The stories each stage settles; the rest of the season's close when the offseason opens. */
 const SETTLED_BY: Partial<Record<Storyline['kind'], OffseasonStage>> = {
-  draftStock: 'departures', recruitment: 'signing', recruitClass: 'signing', transferRisk: 'portal',
+  draftStock: 'departures', recruitment: 'signing', recruitClass: 'signing', transferRisk: 'portal', circled: 'portal', pursuit: 'portal',
 };
 
 /** A player who may be gone from every roster now: his last squad, else his generated self. */
@@ -168,6 +168,28 @@ export function stageMoments(state: SeasonState, stage: OffseasonStage, cards?: 
     for (const s of stories.filter((x) => x.kind === 'transferRisk' && x.status === 'open')) {
       if (out.some((e) => e.id === s.star!.id)) close(s, 'ENTERED THE PORTAL', 'down');
       else close(s, 'STAYED', 'up');
+    }
+    // Rivals circling (season/poach.ts): the players other staffs called, and the one the user went after.
+    const gone = new Set((state.departures?.gone ?? []).map((d) => d.id));
+    for (const s of stories.filter((x) => x.kind === 'circled' && x.status === 'open')) {
+      if (out.some((e) => e.id === s.star!.id)) close(s, 'ENTERED THE PORTAL', 'down');
+      else if (gone.has(s.star!.id)) close(s, 'LEFT FOR THE DRAFT', 'flat');
+      else close(s, 'STAYED', 'up');
+    }
+    for (const s of stories.filter((x) => x.kind === 'pursuit' && x.status === 'open')) {
+      const id = s.star!.id;
+      const from = s.star!.team;
+      const entered = (state.portal?.entrants ?? []).some((e) => e.id === id);
+      const mine = state.portal?.commits[id] === u;
+      const text = mine ? 'COMMITTED TO YOU' : entered ? 'ENTERED THE PORTAL: NOW IN THE RACE' : gone.has(id) ? 'LEFT FOR THE DRAFT' : `STAYED AT ${SCHOOL(from)}`;
+      close(s, text, mine ? 'up' : entered ? 'flat' : 'down');
+      if (mine || entered) {
+        mk(`pursuit:${id}`, {
+          kind: 'story', tier: mine ? 3 : 2, w: 3, title: 'THE PURSUIT', p: s.star!,
+          sub: mine ? `${withPos(s.star!)} COMMITS TO YOU` : `${withPos(s.star!)} ENTERS THE PORTAL`,
+          lines: mine ? [`HE LEFT ${SCHOOL(from)} WITH HIS MIND MADE UP.`] : ['YOU START WITH A HEAD START. OTHER SCHOOLS ARE CALLING TOO.'],
+        });
+      }
     }
     if (rows.length) mk('portal', { kind: 'portal', tier: 2, w: 1, title: 'THE PORTAL OPENS', sub: `${rows.length} OF YOURS ENTER`, lines: [], rows: rows.slice(0, 8) });
     // The season's player with national attention (season/attention.ts): stays, or tests the market.

@@ -100,6 +100,8 @@ import { autoGamePlan, setUserDepth, useStaffDepth } from '../season/staff';
 import { loadStarred, toggleStar } from './starred';
 import { squadFor, staffFor } from '../season/world';
 import { attentionNews, BOX, gainAttention } from '../season/attention';
+import { circle, poachNews } from '../season/poach';
+import { devCall } from '../season/calls';
 import { mergeFilm, rosterRead } from './offModel';
 import { driveSteps, driveStream, engineTry, playReq, runDrive, SnapRun, type EngineDrive, type EngineSide, type EngineSnap, type SnapBack, type SnapReq } from './engineDrive';
 import { newOcBrain, ocAdjustments, ocHalftime, type OcBrain } from './ocBrain';
@@ -2232,6 +2234,26 @@ export class Game {
     const e = gainAttention(s, u, a, 4, 1, 1, undefined, s.week, mulberry32(s.week + 1));
     s.news.push({ week: s.week, kind: 'progress', teams: [u], text: attentionNews(e) });
     return `${a.id}: potential ${e.pot[0]} to ${e.pot[1]}, overall ${e.ovr[0]} to ${e.ovr[1]}`;
+  }
+
+  /**
+   * Dev: rivals circling (season/poach.ts). `game.devPoach()` marks the user's program falling now and
+   * circles its young stars; `game.devPoach('alabama')` another program's. Their storylines and calls
+   * follow from the next week. Not saved.
+   */
+  devPoach(team?: string): string | undefined {
+    const s = this.season;
+    if (!s) return undefined;
+    const t = team ?? s.config.userTeamId;
+    (s.teamState[t] ??= {}).fall = { y: s.year, w: s.week };
+    const circled = circle(s, undefined, t, s.week);
+    s.news.push({ week: s.week, kind: 'progress', teams: [t], text: poachNews({ team: t, reason: 'pace', circled }) });
+    return circled.map((c) => `${c.athlete.id} (${c.athlete.pos}): ${c.by.join(', ')}`).join('\n') || 'nobody circled: no suitor needs them';
+  }
+
+  /** Dev: a special call now (`game.devCall('pursuit' | 'poach' | 'heisman')`), shown on HOME as YOUR CALL. */
+  devCall(group: 'poach' | 'pursuit' | 'heisman'): string | undefined {
+    return this.season ? devCall(this.season, group) : undefined;
   }
 
   /** Dev: the office showroom in room `tier`, every item on show, from the console (`game.devOffice(3)`). */

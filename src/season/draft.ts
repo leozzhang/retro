@@ -1,5 +1,6 @@
 import { templateValue, type Athlete } from '../data/athletes';
 import { ATTENTION } from './attention';
+import { heismanDraft } from './heisman';
 import { overall, type Position } from '../data/positions';
 import { clamp, gauss, hashString, mulberry32, type Rng } from '../engine/math';
 
@@ -48,13 +49,15 @@ export interface Tape {
   seen: boolean;
   /** National attention (season/attention.ts): a national name gets `ATTENTION.draft` points more. */
   att?: number;
+  /** The Heisman vote (season/heisman.ts): 1 the winner, 2 another finalist. */
+  h?: number;
 }
 
 /** Draft points from his tape (`tape`, `stage`). */
 export function tapeValue(t: Tape | undefined): number {
   if (!t) return 0;
   const film = t.n ? clamp(DRAFT.tape * (t.z / t.n), -DRAFT.tapeCap, DRAFT.tapeCap) * Math.min(1, t.n / DRAFT.tapeStarts) : 0;
-  return film + (t.seen || t.att ? DRAFT.stage : 0) + (t.att === 2 ? ATTENTION.draft : 0);
+  return film + (t.seen || t.att ? DRAFT.stage : 0) + (t.att === 2 ? ATTENTION.draft : 0) + heismanDraft(t.h);
 }
 
 /** NFL teams by their market, as the draft names them. */

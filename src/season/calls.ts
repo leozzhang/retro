@@ -1,6 +1,6 @@
 import type { Athlete } from '../data/athletes';
 import { athleteName, healthy, HEALTH, starters, type Squad } from '../data/depth';
-import { askFor, makePromise, PROMISE_LABEL } from './meetings';
+import { askFor, makePromise, moveCred, PROMISE_LABEL } from './meetings';
 import { prospect } from '../data/recruits';
 import { overall } from '../data/positions';
 import { TEAM_STATE } from '../data/fbs/geo';
@@ -14,6 +14,12 @@ import type { CallFx, CallLine, SeasonGame, SeasonState, Storyline, TeamState } 
 import { callMood } from './callFx';
 export { callHurt, callMood, callSits, callXp } from './callFx';
 import { seasonRng, squadFor } from './world';
+import { circledNow, fallingNow, POACH, pursuitFit } from './poach';
+import { HEISMAN, heismanPlace } from './heisman';
+import { heismanRace } from './awards';
+import { CALENDAR } from '../data/season/calendar';
+import { records } from './standings';
+import { latestPoll, rankIn } from './polls';
 
 /**
  * Coach's calls (docs/CALLS.md): quick decisions that come up during the week, a missed curfew, a
@@ -72,6 +78,23 @@ export const CALLS = {
  */
 export const ATT_CALLS = { rate: 0.75, max: 3, gap: 2 };
 
+/**
+ * Rivals circling (season/poach.ts): the user's program is falling and other staffs are calling its
+ * young stars and commits. The chance of one a week, at most `max` a season, `gap` weeks apart, outside
+ * the weekly calls' cap. `firm`: what a call takes off a commit's decommit logit.
+ */
+export const POACH_CALLS = { rate: 0.6, max: 2, gap: 2, firm: { visit: 0.8, path: 1.4 } };
+
+/**
+ * The Heisman race (season/heisman.ts): the user's player in the weekly top `HEISMAN.top`. The chance of
+ * one in a week, at most `max` a season, `gap` weeks apart, outside the weekly calls' cap. `soft`: the
+ * next opponent's win share at or under which KEEP HIM IN? comes; `exposure`: the campaign's step.
+ */
+export const HEISMAN_CALLS = { rate: 0.6, max: 3, gap: 2, soft: 0.5, exposure: 0.5 };
+
+/** The user going after a circled player elsewhere (season/poach.ts `pursuitFit`): the weekly chance when one fits. */
+export const PURSUIT_CALLS = { rate: 0.5 };
+
 type Opt = { id: string; label: string; sub: string; eff: CallFx[] };
 
 /** A call ready to put to the coach. */
@@ -80,6 +103,8 @@ interface Call {
   title: string;
   prompt: string;
   star?: Athlete;
+  /** The star's team when he isn't the user's (a player the user is going after). */
+  starTeam?: string;
   other?: Athlete;
   options: Opt[];
   staff: string;
@@ -408,6 +433,208 @@ function attCampaign(c: Ctx, a: Athlete): Call {
   };
 }
 
+// ------------------------------------------------------------ rivals circling (season/poach.ts)
+
+const SCHOOL = (id: string) => teamById(id).school.toUpperCase();
+const schools = (ids: string[]) => ids.map(SCHOOL).join(', ');
+
+/** Other staffs are calling one of the user's circled players while the season goes wrong. */
+function poachEar(c: Ctx): Call | undefined {
+  const { state, ts, sq } = c;
+  const called = new Set((state.stories ?? []).filter((s) => s.kind === 'call' && s.id.startsWith(`call:poEar:${state.year}:`)).map((s) => s.star?.id));
+  const a = sq.athletes
+    .filter((x) => circledNow(ts.progress?.[x.id], state.year) && healthy(x) && !called.has(x.id))
+    .sort((x, y) => y.potential - x.potential)[0];
+  if (!a) return undefined;
+  const by = ts.progress![a.id].po!.by;
+  const ask = askFor(a, 'contender', true, false, false);
+  const pr = ts.progress?.[a.id]?.pr;
+  const held = !!pr && pr.year >= state.year;
+  return {
+    type: 'poEar', title: 'OTHER STAFFS IN HIS EAR', star: a, staff: 'trust',
+    prompt: `WITH THE SEASON GOING WRONG, ${schools(by)} ${by.length > 1 ? 'ARE' : 'IS'} REACHING ${named(a)} THROUGH PEOPLE AROUND HIM.`,
+    options: [
+      held
+        ? { id: 'sit', label: 'SIT DOWN WITH HIM', sub: 'REMIND HIM OF YOUR PROMISE AND THE PLAN TO TURN THIS AROUND.', eff: [{ k: 'pull', id: a.id, v: -CALLS.pull }, { k: 'mood', id: a.id, v: CALLS.mood.little }] }
+        : { id: 'sit', label: 'SIT DOWN WITH HIM', sub: `HE TELLS YOU WHAT WOULD KEEP HIM: ${PROMISE_LABEL[ask]}.`, eff: [{ k: 'promise', id: a.id, kind: ask }, { k: 'pull', id: a.id, v: -CALLS.pull * 2 }] },
+      { id: 'trust', label: 'TRUST HIM', sub: 'SAY NOTHING. HE KNOWS WHERE HE STANDS.', eff: [{ k: 'mood', id: a.id, v: CALLS.mood.little }] },
+      { id: 'out', label: 'CALL OUT THE TAMPERING', sub: 'TELL THE PRESS YOU KNOW WHO IS CALLING.', eff: [{ k: 'pull', id: a.id, v: -CALLS.pull }, { k: 'mood', id: a.id, v: -CALLS.mood.lot }, { k: 'team', v: CALLS.team.little }] },
+    ],
+  };
+}
+
+/** A commit to the user's falling program is hearing from other schools. */
+function poachCommit(c: Ctx): Call | undefined {
+  const { state, sq, kit } = c;
+  const rs = state.recruiting;
+  if (!rs) return undefined;
+  const ids = Object.entries(rs.commits)
+    .filter(([id, t]) => t === kit.u && !rs.signed[id] && !rs.firmUp?.[id])
+    .map(([id]) => prospect(id))
+    .filter((p): p is NonNullable<typeof p> => !!p && (p.stars >= POACH.commitStars || p.rank <= POACH.commitRank))
+    .sort((x, y) => x.rank - y.rank);
+  const p = ids[0];
+  if (!p) return undefined;
+  const name = `${p.stars}-STAR ${p.pos} ${athleteName(p.a).toUpperCase()}`;
+  const starter = lineup(sq).map(([, a]) => a).filter((a) => a.pos === p.pos).sort((x, y) => ovr(x) - ovr(y))[0];
+  const path: CallFx[] = [{ k: 'firm', id: p.id, v: POACH_CALLS.firm.path }];
+  if (starter) path.push({ k: 'mood', id: starter.id, v: -CALLS.mood.more });
+  return {
+    type: 'poCommit', title: 'HIS COMMITMENT IS SHAKING', staff: 'look',
+    prompt: `${name}, NO. ${p.rank} IN THE NATION AND COMMITTED TO YOU, IS TAKING CALLS FROM OTHER SCHOOLS AS YOUR SEASON SLIPS.`,
+    options: [
+      { id: 'visit', label: 'GET ON A PLANE', sub: 'YOU VISIT HIM THIS WEEK AND MISS A PRACTICE DAY.', eff: [{ k: 'firm', id: p.id, v: POACH_CALLS.firm.visit }, { k: 'interest', id: p.id, v: 1 }, { k: 'xp', v: 1 - CALLS.xp }] },
+      { id: 'path', label: 'SHOW HIM HIS PATH', sub: `TELL HIM HE CAN START AS A FRESHMAN.${starter ? ` ${short(starter)} HEARS ABOUT IT.` : ''}`, eff: path },
+      { id: 'look', label: 'LET HIM LOOK', sub: 'HE COMMITTED. TRUST HIM TO STAY.', eff: [] },
+    ],
+  };
+}
+
+const POACH_POOL: { type: string; make: (c: Ctx) => Call | undefined }[] = [
+  { type: 'poEar', make: poachEar },
+  { type: 'poCommit', make: poachCommit },
+];
+
+/** This week's rivals-circling call for the user's falling program, if one comes (`POACH_CALLS`). */
+function poachCall(c: Ctx): Call | undefined {
+  const { state, kit } = c;
+  if (!fallingNow(state, kit.u)) return undefined;
+  const mine = specialThisSeason(state, POACH_POOL.map((x) => x.type));
+  if (mine.length >= POACH_CALLS.max || mine.some((s) => kit.week - s.opened < POACH_CALLS.gap)) return undefined;
+  if (c.rng() >= POACH_CALLS.rate) return undefined;
+  const ready = POACH_POOL.map((x) => x.make(c)).filter((x): x is Call => !!x);
+  return ready.length ? ready[Math.floor(c.rng() * ready.length)] : undefined;
+}
+
+/** A circled player elsewhere the user needs next year, at a school not far above it (season/poach.ts). */
+function pursuitCall(c: Ctx): Call | undefined {
+  const { state, kit, ts } = c;
+  if (!POACH.fx || kit.week < POACH.pursueFrom || kit.week > POACH.pursueTo || ts.eye?.y === state.year) return undefined;
+  if (specialThisSeason(state, ['puStar']).length >= POACH.pursueMax) return undefined;
+  if (c.rng() >= PURSUIT_CALLS.rate) return undefined;
+  const fit = pursuitFit(state);
+  if (!fit) return undefined;
+  const { athlete: a, team } = fit;
+  const mineAt = c.sq.athletes.filter((x) => x.pos === a.pos).sort((x, y) => ovr(y) - ovr(x))[0];
+  return {
+    type: 'puStar', title: `A STAR AT ${teamById(team).abbr} IS UNHAPPY`, star: a, starTeam: team, staff: 'look',
+    prompt: `${named(a)} (${ovr(a)} OVR, ${a.year}) IS HEARING FROM OTHER STAFFS AS ${SCHOOL(team)}'S SEASON GOES WRONG. YOU NEED HELP AT ${a.pos} NEXT YEAR${mineAt ? `: YOUR BEST IS ${ovr(mineAt)}` : ''}.`,
+    options: [
+      { id: 'reach', label: 'REACH OUT', sub: 'THROUGH PEOPLE AROUND HIM. IF HE ENTERS THE PORTAL, HE MAY HAVE MADE UP HIS MIND.', eff: [
+        { k: 'eye', id: a.id, from: team, v: POACH.eye.reach, r: 1 },
+        { k: 'chance', p: POACH.caught, fx: [{ k: 'tamper', id: a.id, from: team }, { k: 'word', v: -POACH.word }] },
+      ] },
+      { id: 'look', label: 'KEEP AN EYE ON HIM', sub: 'NO CONTACT. YOUR STAFF IS READY IF HE ENTERS THE PORTAL.', eff: [{ k: 'eye', id: a.id, from: team, v: POACH.eye.look }] },
+      { id: 'pass', label: 'NOT HOW WE DO THINGS', sub: 'YOU BUILD WITH YOUR OWN PLAYERS.', eff: [{ k: 'axis', a: 'build', v: -CALLS.axis }] },
+    ],
+  };
+}
+
+// ------------------------------------------------------------ the Heisman race (season/heisman.ts)
+
+/** The next opponent is a team he could pad his numbers against. */
+function softNext(c: Ctx): boolean {
+  const n = c.kit.next;
+  if (!n) return false;
+  const opp = n.home === c.kit.u ? n.away : n.home;
+  const r = records(c.state).get(opp);
+  const ap = latestPoll(c.state, 'ap');
+  const share = r && r.w + r.l ? r.w / (r.w + r.l) : 0.5;
+  return share <= HEISMAN_CALLS.soft && !rankIn(ap, opp);
+}
+
+/** A big lead in a soft game: keep him in for the numbers, or let the twos finish. */
+function heismanKeep(c: Ctx, a: Athlete): Call | undefined {
+  if (!softNext(c)) return undefined;
+  const opp = c.kit.next!.home === c.kit.u ? c.kit.next!.away : c.kit.next!.home;
+  return {
+    type: 'hzKeep', title: 'KEEP HIM IN?', star: a, staff: 'twos',
+    prompt: `${SCHOOL(opp)} IS NEXT AND SHOULD NOT BE CLOSE. VOTERS LOOK AT NUMBERS. DOES ${named(a)} PLAY THE WHOLE GAME?`,
+    options: [
+      { id: 'keep', label: 'KEEP HIM IN', sub: 'HE PLAYS TO THE END, EVEN WITH A BIG LEAD.', eff: [{ k: 'keep', id: a.id }] },
+      { id: 'twos', label: 'THE TWOS FINISH IT', sub: 'WITH A BIG LEAD HE SITS, AS ALWAYS.', eff: [] },
+    ],
+  };
+}
+
+/** The school's media staff want a Heisman campaign. */
+function heismanCampaign(c: Ctx, a: Athlete, spot: number): Call {
+  return {
+    type: 'hzCampaign', title: 'THE HEISMAN CAMPAIGN', star: a, staff: 'quiet',
+    prompt: `${named(a)} IS NO. ${spot} IN THE HEISMAN RACE. THE SCHOOL WANTS TO CAMPAIGN: VIDEOS, A WEBSITE, MAILERS TO VOTERS.`,
+    options: [
+      { id: 'go', label: 'CAMPAIGN FOR HIM', sub: 'HIS FACE ON EVERYTHING THE SCHOOL PUTS OUT.', eff: [{ k: 'hexposure', id: a.id, v: HEISMAN_CALLS.exposure }, { k: 'mood', id: a.id, v: CALLS.mood.little }, { k: 'team', v: -CALLS.team.little }] },
+      { id: 'quiet', label: 'LET HIS PLAY TALK', sub: 'NO CAMPAIGN. THE TEAM COMES FIRST.', eff: [{ k: 'team', v: CALLS.team.little / 2 }] },
+    ],
+  };
+}
+
+/** A teammate feels overlooked while the offense runs through the star. */
+function heismanTalk(c: Ctx, a: Athlete): Call | undefined {
+  const b = lineup(c.sq).map(([, x]) => x)
+    .filter((x) => x.id !== a.id && (x.pos === 'WR' || x.pos === 'TE' || x.pos === 'HB'))
+    .sort((x, y) => ovr(y) - ovr(x))[0];
+  if (!b) return undefined;
+  const ask = b.pos === 'HB' ? 'run' : 'throw';
+  const want = a.pos === 'QB' && ask === 'run' ? 'run' : a.pos === 'QB' ? 'throw' : ask;
+  return {
+    type: 'hzTalk', title: 'TEAMMATES TALKING', star: b, other: a, staff: 'ignore',
+    prompt: `${named(b)} FEELS LIKE AN AFTERTHOUGHT WHILE THE OFFENSE RUNS THROUGH ${short(a)}'S HEISMAN RUN.`,
+    options: [
+      { id: 'sit', label: `SIT DOWN WITH ${short(b)}`, sub: `HE ASKS FOR ${PROMISE_LABEL[want]}.`, eff: [{ k: 'promise', id: b.id, kind: want }, { k: 'mood', id: b.id, v: CALLS.mood.little }] },
+      { id: 'meet', label: 'A TEAM MEETING', sub: 'NOBODY IS BIGGER THAN THE TEAM, NOT EVEN HIM.', eff: [{ k: 'team', v: CALLS.team.little }, { k: 'mood', id: a.id, v: -CALLS.mood.little }] },
+      { id: 'ignore', label: 'LET IT GO', sub: 'WINNING FIXES IT.', eff: [{ k: 'mood', id: b.id, v: -CALLS.mood.more }] },
+    ],
+  };
+}
+
+/** After the ceremony: an underclassman finalist and the draft. */
+function heismanAfter(c: Ctx, a: Athlete): Call | undefined {
+  const { state } = c;
+  if (state.phase !== 'postseason' || a.year === 'SR' || !heismanPlace(state, a.id)) return undefined;
+  const won = heismanPlace(state, a.id) === 1;
+  return {
+    type: 'hzAfter', title: won ? 'THE HEISMAN WINNER' : 'BACK FROM NEW YORK', star: a, staff: 'quiet',
+    prompt: `${named(a)} ${won ? 'WON THE HEISMAN' : 'WAS A HEISMAN FINALIST'}. NFL TEAMS ARE ASKING ABOUT HIM. HE HAS ELIGIBILITY LEFT.`,
+    options: [
+      { id: 'back', label: 'ASK HIM FOR ONE MORE RUN', sub: 'TELL HIM WHAT ANOTHER SEASON HERE COULD BE.', eff: [{ k: 'pull', id: a.id, v: -CALLS.pull * 2 }, { k: 'mood', id: a.id, v: -CALLS.mood.little }] },
+      { id: 'bless', label: 'GIVE HIM YOUR BLESSING', sub: 'WHATEVER HE DECIDES, YOU ARE BEHIND HIM.', eff: [{ k: 'pull', id: a.id, v: CALLS.pull }, { k: 'word', v: POACH.word / 4 }, { k: 'team', v: CALLS.team.little }] },
+      { id: 'quiet', label: 'SAY NOTHING YET', sub: 'THE BOWL COMES FIRST. TALK AFTER.', eff: [] },
+    ],
+  };
+}
+
+const HEISMAN_POOL: { type: string; make: (c: Ctx, a: Athlete, spot: number) => Call | undefined }[] = [
+  { type: 'hzKeep', make: heismanKeep },
+  { type: 'hzCampaign', make: heismanCampaign },
+  { type: 'hzTalk', make: heismanTalk },
+  { type: 'hzAfter', make: heismanAfter },
+];
+
+/** This week's Heisman call for the user's player in the race, if one comes (`HEISMAN_CALLS`). */
+function heismanCall(c: Ctx): Call | undefined {
+  const { state, kit, sq } = c;
+  if (!HEISMAN.on) return undefined;
+  const post = state.phase === 'postseason';
+  if (!post && (state.phase !== 'regular' || kit.week < CALENDAR.heismanWatchWeek)) return undefined;
+  const mine = specialThisSeason(state, HEISMAN_POOL.map((x) => x.type));
+  if (mine.length >= HEISMAN_CALLS.max + (post ? 1 : 0) || mine.some((s) => kit.week - s.opened < HEISMAN_CALLS.gap)) return undefined;
+  if (c.rng() >= HEISMAN_CALLS.rate) return undefined;
+  // The race as the voters see it now (the moments' weekly race is display only, so it isn't read here).
+  const list = post ? (state.awards.find((x) => x.id === 'heisman')?.finalists ?? []).slice(0, HEISMAN.finalists) : heismanRace(state, HEISMAN.top).finalists;
+  const spot = list.findIndex((x) => x.team === kit.u) + 1;
+  const a = spot ? sq.athletes.find((x) => x.id === list[spot - 1].id) : undefined;
+  if (!a || !healthy(a)) return undefined;
+  const done = new Set(mine.map((s) => s.id.split(':')[1]));
+  const ready = HEISMAN_POOL.filter((x) => !done.has(x.type) && (x.type === 'hzAfter') === post).map((x) => x.make(c, a, spot)).filter((x): x is Call => !!x);
+  return ready.length ? ready[Math.floor(c.rng() * ready.length)] : undefined;
+}
+
+/** This season's calls of these types. */
+function specialThisSeason(state: SeasonState, types: string[]): Storyline[] {
+  return (state.stories ?? []).filter((s) => s.kind === 'call' && s.id.split(':')[2] === String(state.year) && types.includes(s.id.split(':')[1]));
+}
+
 const ATT_POOL: { type: string; make: (c: Ctx, a: Athlete) => Call | undefined }[] = [
   { type: 'attMedia', make: attMedia },
   { type: 'attCalls', make: attCalling },
@@ -418,7 +645,15 @@ const ATT_POOL: { type: string; make: (c: Ctx, a: Athlete) => Call | undefined }
 /** Every national-attention call type's id. */
 export const ATT_CALL_TYPES = ATT_POOL.map((p) => p.type);
 
-const isAttCall = (s: Storyline) => ATT_CALL_TYPES.includes(s.id.split(':')[1]);
+/** Every rivals-circling call type's id: the falling program's and the user's pursuit. */
+export const POACH_CALL_TYPES = [...POACH_POOL.map((p) => p.type), 'puStar'];
+
+/** Every Heisman call type's id. */
+export const HEISMAN_CALL_TYPES = HEISMAN_POOL.map((p) => p.type);
+
+/** Calls outside the weekly cap: national attention's and rivals circling's. */
+const SPECIAL_TYPES = [...ATT_CALL_TYPES, ...POACH_CALL_TYPES, ...HEISMAN_CALL_TYPES];
+const isSpecial = (s: Storyline) => SPECIAL_TYPES.includes(s.id.split(':')[1]);
 
 /** This week's national-attention call for the user's player, if one comes (`ATT_CALLS`). */
 function attentionCall(c: Ctx): Call | undefined {
@@ -428,7 +663,7 @@ function attentionCall(c: Ctx): Call | undefined {
   if (!id || !p?.att || p.att.y !== state.year || p.att.f) return undefined;
   const a = sq.athletes.find((x) => x.id === id);
   if (!a || !healthy(a)) return undefined;
-  const mine = (state.stories ?? []).filter((s) => s.kind === 'call' && s.id.split(':')[2] === String(state.year) && isAttCall(s));
+  const mine = specialThisSeason(state, ATT_CALL_TYPES);
   if (mine.length >= ATT_CALLS.max || mine.some((s) => kit.week - s.opened < ATT_CALLS.gap)) return undefined;
   const rng = seasonRng(state, 'attcall', kit.week);
   if (rng() >= ATT_CALLS.rate) return undefined;
@@ -489,6 +724,15 @@ export function fxLines(fx: CallFx[], who: (id: string) => string): CallLine[] {
       case 'exposure': out.push({ t: `${who(f.id)} NATIONAL ATTENTION: ${dir(f.v, CALLS.exposure)}. HELPS THE PROGRAM, BUT MORE SCHOOLS CALL`, tone: 'flat' }); break;
       case 'pull': out.push({ t: `${who(f.id)} ODDS OF LEAVING AFTER THE SEASON: ${dir(f.v, CALLS.pull)}`, tone: tone(-f.v) }); break;
       case 'promise': out.push({ t: `PROMISE ${who(f.id)} ${PROMISE_LABEL[f.kind]}: KEEP IT OR HE TAKES IT HARD`, tone: 'flat' }); break;
+      case 'firm': out.push({ t: `${who(f.id)} ODDS OF DECOMMITTING: ${dir(-f.v, POACH_CALLS.firm.visit / 2)}`, tone: 'up' }); break;
+      case 'eye': out.push(f.r
+        ? { t: `IF ${who(f.id)} ENTERS THE PORTAL HE MAY BE YOURS ALREADY. HE IS LIKELIER TO ENTER`, tone: 'up' }
+        : { t: `IF ${who(f.id)} ENTERS THE PORTAL: A HEAD START WITH HIM`, tone: 'up' });
+        break;
+      case 'word': out.push({ t: `YOUR WORD WITH PLAYERS: ${dir(f.v, POACH.word / 2)}`, tone: tone(f.v) }); break;
+      case 'tamper': out.push({ t: `${SCHOOL(f.from)} ACCUSES YOU OF TAMPERING`, tone: 'down' }); break;
+      case 'keep': out.push({ t: `SIMULATED GAME: ${who(f.id)} PLAYS THROUGH A BIG LEAD. MORE STATS, MORE HITS`, tone: 'flat' }); break;
+      case 'hexposure': out.push({ t: `${who(f.id)} HEISMAN VOTES: UP ABOUT ${Math.round(HEISMAN.exAward * f.v * 100)}%`, tone: 'up' }); break;
     }
   }
   return out;
@@ -546,6 +790,32 @@ export function applyFx(state: SeasonState, fx: CallFx[], week: number, salt: st
         break;
       }
       case 'promise': makePromise(state, f.id, f.kind); break;
+      case 'firm': {
+        const rs = state.recruiting;
+        if (rs) (rs.firmUp ??= {})[f.id] = r2((rs.firmUp[f.id] ?? 0) + f.v);
+        break;
+      }
+      case 'eye': {
+        ts.eye = { id: f.id, from: f.from, y: state.year, w: state.week, v: f.v, ...(f.r ? { r: 1 as const } : {}) };
+        if (f.r) {
+          const p = ((state.teamState[f.from] ??= {}).progress ??= {})[f.id] ??= { xp: 0, lvl: 0, d: {} };
+          p.ap = { y: state.year, v: r2((p.ap?.y === state.year ? p.ap.v : 0) + POACH.eyePull) };
+        }
+        break;
+      }
+      case 'word': moveCred(state, f.v); break;
+      case 'keep': entry(f.id).hk = state.year * 100 + week; break;
+      case 'hexposure': {
+        const p = entry(f.id);
+        p.hz = { y: state.year, ex: r2((p.hz?.y === state.year ? p.hz.ex : 0) + f.v) };
+        break;
+      }
+      case 'tamper': {
+        const a = squadFor(state, f.from).athletes.find((x) => x.id === f.id);
+        const name = a ? ` OVER ${a.pos} ${athleteName(a).toUpperCase()}` : '';
+        state.news.push({ week: state.week, kind: 'progress', teams: [f.from, u], text: `TAMPERING: ${SCHOOL(f.from)} SAYS ${SCHOOL(u)} WENT AFTER ITS PLAYER${name}` });
+        break;
+      }
     }
   }
 }
@@ -556,13 +826,13 @@ export function applyFx(state: SeasonState, fx: CallFx[], week: number, salt: st
 function toStory(state: SeasonState, kit: Week, sq: Squad, call: Call, nextWeek: number): Storyline {
   const { week, u } = kit;
   const who = (id: string) => {
-    const a = sq.athletes.find((x) => x.id === id);
+    const a = sq.athletes.find((x) => x.id === id) ?? prospect(id)?.a ?? (call.star?.id === id ? call.star : undefined);
     return a ? short(a) : 'HE';
   };
   const s: Storyline = {
     opened: week, status: 'open', beats: [],
     id: `call:${call.type}:${state.year}:${week}`, kind: 'call', team: u, title: call.title,
-    ...(call.star ? { star: momentPlayer(call.star, u) } : {}),
+    ...(call.star ? { star: momentPlayer(call.star, call.starTeam ?? u) } : {}),
     ...(call.other ? { other: momentPlayer(call.other, u) } : {}),
     stakes: 'YOUR CALL',
     k: { next: nextWeek },
@@ -589,6 +859,9 @@ export function takeCall(state: SeasonState, s: Storyline, id: string, staff = f
   s.stakes = '';
 }
 
+/** The special groups in order, with each one's salt. */
+const SPECIAL: [(c: Ctx) => Call | undefined, string][] = [[attentionCall, 'attcall'], [heismanCall, 'heismancall'], [poachCall, 'poachcall'], [pursuitCall, 'pursuitcall']];
+
 /**
  * The week's call, a week step after the Week Wrap's moments (season/season.ts): last week's unanswered
  * one goes to the staff, then maybe a new one, its card added to the week's moments. Delegated, the
@@ -607,19 +880,21 @@ export function callStep(state: SeasonState, week: number): void {
   const kit: Week = { u, week, g, won: g ? winner(g) === u : false, next: nextGame(state, week) };
   const nextWeek = kit.next?.week ?? 0;
   if (!nextWeek) return;
-  // National attention's decisions first, outside the weekly calls' cap (season/attention.ts).
+  // National attention's and rivals circling's decisions first, outside the weekly calls' cap
+  // (season/attention.ts, season/poach.ts). One a week at most among them all.
   {
     const sq = squadFor(state, u);
-    const att = attentionCall({ kit, state, sq, ts, rng: seasonRng(state, 'attcall', 'pick', week), nextWeek });
-    if (att) {
-      const s = toStory(state, kit, sq, att, nextWeek);
-      if (state.config.delegate.calls) takeCall(state, s, att.staff, true);
+    for (const [make, salt] of SPECIAL) {
+      const call = make({ kit, state, sq, ts, rng: seasonRng(state, salt, 'pick', week), nextWeek });
+      if (!call) continue;
+      const s = toStory(state, kit, sq, call, nextWeek);
+      if (state.config.delegate.calls) takeCall(state, s, call.staff, true);
       else (state.moments ??= []).push(decisionMoment(state, week, s));
       return;
     }
   }
   if (week < CALLS.fromWeek) return;
-  const mine = (state.stories ?? []).filter((s) => s.kind === 'call' && s.id.split(':')[2] === String(state.year) && !isAttCall(s));
+  const mine = (state.stories ?? []).filter((s) => s.kind === 'call' && s.id.split(':')[2] === String(state.year) && !isSpecial(s));
   if (mine.length >= CALLS.max || mine.some((s) => s.opened === week - 1)) return;
   const rng = seasonRng(state, 'call', week);
   if (rng() >= CALLS.rate) return;
@@ -637,6 +912,36 @@ export function callStep(state: SeasonState, week: number): void {
   const s = toStory(state, kit, sq, got.call, nextWeek);
   if (state.config.delegate.calls) takeCall(state, s, got.call.staff, true);
   else (state.moments ??= []).push(decisionMoment(state, week, s));
+}
+
+/**
+ * Dev: put one of the special groups' calls to the coach now, past its odds and spacing (`game.devCall`).
+ * Returns the call's title, or undefined when nothing fits (for the Heisman, his player must be in the race).
+ */
+export function devCall(state: SeasonState, group: 'poach' | 'pursuit' | 'heisman'): string | undefined {
+  const u = state.config.userTeamId;
+  const week = state.week > 1 ? state.week - 1 : state.week;
+  const g = userGame(state, week);
+  const kit: Week = { u, week, g, won: g ? winner(g) === u : false, next: nextGame(state, week) };
+  const nextWeek = kit.next?.week ?? 0;
+  if (!nextWeek) return undefined;
+  const sq = squadFor(state, u);
+  const ts = (state.teamState[u] ??= {});
+  const c: Ctx = { kit, state, sq, ts, rng: () => 0, nextWeek };
+  const call = group === 'heisman'
+    ? heismanCall(c)
+    : group === 'poach'
+      ? POACH_POOL.map((x) => x.make(c)).find((x) => !!x)
+      : (() => {
+        const fit = pursuitFit(state);
+        if (!fit) return undefined;
+        delete ts.eye;
+        return pursuitCall({ ...c, kit: { ...kit, week: Math.max(POACH.pursueFrom, Math.min(POACH.pursueTo, week)) } });
+      })();
+  if (!call) return undefined;
+  const s = toStory(state, kit, sq, call, nextWeek);
+  (state.moments ??= []).push(decisionMoment(state, week, s));
+  return call.title;
 }
 
 /** Clear a call's season marks at the new season (season/season.ts carries `cn` with a fade). */

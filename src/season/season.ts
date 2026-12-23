@@ -19,6 +19,8 @@ import { closeWhy, openWhy, spotlights } from './programStory';
 import { archiveCoaches, coachEdge, programXp, progressCoaches, unpricedEdge } from './coaching';
 import { carryConfidence, confidenceStep, type BreakoutEvent, type SparkReason } from './confidence';
 import { attentionNews, attentionStep, closeAttention, nationalNews } from './attention';
+import { poachNews, poachStep } from './poach';
+import { heismanRecord } from './heisman';
 import { emptyEvents, mergeWeek, weekMoments, type WeekEvents } from './moments';
 import { storyStep } from './storylines';
 import { carryMorale, moraleOf, moraleStep } from './morale';
@@ -185,7 +187,15 @@ export function engineTeam(state: SeasonState, id: string, squad: Squad, plan: G
   return {
     squad, oc: st.OC, dc: st.DC, passShare: plan.passShare,
     ...(user ? { film: state.teamState[id]?.film } : { iq: state.config.defIq ?? 'NORMAL', disguises: state.config.disguises !== false }),
+    ...(user ? stayIn(state, id) : {}),
   };
+}
+
+/** Players a coach's call keeps in with a big lead this week (season/calls.ts KEEP HIM IN?). */
+function stayIn(state: SeasonState, id: string): { stay?: string[] } {
+  const stamp = state.year * 100 + state.week;
+  const stay = Object.entries(state.teamState[id]?.progress ?? {}).filter(([, p]) => p.hk === stamp).map(([x]) => x);
+  return stay.length ? { stay } : {};
 }
 
 /** Play: the user's game takes its live result, or is played through the engine; every other game is simulated. */
@@ -366,6 +376,14 @@ const rankings: WeekStep = (state, ctx) => {
   if (state.phase !== 'postseason' && ctx.week >= CALENDAR.cfpStartWeek) state.polls.push(cfpRankings(state, ctx.week).poll);
 };
 
+/** Rivals circling (season/poach.ts): after the poll, programs falling this season and the players other staffs call. */
+const poach: WeekStep = (state, ctx) => {
+  const evs = poachStep(state, ctx.week);
+  if (!evs.length) return;
+  ctx.events.poach = evs;
+  for (const e of evs) state.news.push({ week: ctx.week, kind: 'progress', teams: [e.team, ...new Set(e.circled.flatMap((c) => c.by))], text: poachNews(e) });
+};
+
 const news: WeekStep = (state, ctx) => {
   state.news.push(...weekNews(state, ctx.week));
 };
@@ -413,7 +431,7 @@ const transition: WeekStep = (state, ctx) => {
       const att = closeAttention(state);
       for (const e of att.events) if (e.team === state.config.userTeamId || e.kept) state.news.push({ week, kind: 'progress', teams: [e.team], text: nationalNews(e) });
       state.history.push({
-        year: state.year, champion: champ, heisman: heisman?.name, heismanTeam: heisman?.team,
+        year: state.year, champion: champ, heisman: heisman?.name, heismanTeam: heisman?.team, ...(heismanRecord(state) ? { hf: heismanRecord(state) } : {}),
         ...yearRecord(state), teams: withWhy(state, seasonRows(state)), ...(att.records.length ? { att: att.records } : {}),
       });
       archiveSeason(state);
@@ -480,6 +498,7 @@ export const WEEK_STEPS: { name: string; run: WeekStep }[] = [
   { name: 'meetings', run: meetings },
   { name: 'story', run: story },
   { name: 'rankings', run: rankings },
+  { name: 'poach', run: poach },
   { name: 'recruit', run: recruit },
   { name: 'news', run: news },
   { name: 'transition', run: transition },

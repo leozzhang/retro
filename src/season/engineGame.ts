@@ -75,6 +75,8 @@ export function mopupLine(frac: number, qSecs: number): number {
 /** One team as the engine game needs it. */
 export interface EngineTeamIn {
   squad: Squad;
+  /** Players who stay in when the twos come in (`MOPUP`): a coach's call kept them in (season/calls.ts). */
+  stay?: string[];
   oc: Coach;
   dc: Coach;
   /** The OC's pass share this week (the game plan). */
@@ -169,7 +171,7 @@ function sideOf(t: EngineTeamIn): Omit<ESide, 'dcBrain' | 'ocBrain'> {
 function setTwos(s: ESide, on: boolean): void {
   if (s.mop === on) return;
   s.mop = on;
-  if (on && !s.twos) s.twos = lineupOf(s.input, twosSquad(s.squad), -MOPUP.pass);
+  if (on && !s.twos) s.twos = lineupOf(s.input, twosSquad(s.squad, undefined, s.input.stay), -MOPUP.pass);
   const l = on ? s.twos! : s.full;
   s.roster = l.roster;
   s.on = l.on;

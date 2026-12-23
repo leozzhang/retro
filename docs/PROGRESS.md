@@ -1,6 +1,37 @@
 # Progress
 
-_Last updated: 2026-12-22_
+_Last updated: 2026-12-23_
+
+## Rivals circling and the Heisman's weight (2026-12-23)
+Two more arcs built like national attention: a rule every team runs, a trigger the world can see, real effects, the user's decisions through the levers that already exist, and a season-report section.
+
+Built:
+- **Rivals circling** (`season/poach.ts`, docs/POACHING.md): a tier 1-2 program 2.5+ wins under its expected pace, or out of the poll with 4 losses, is FALLING. Up to 3 of its young players (high potential, not K/P) are circled by up to 3 peers who need them next year.
+  - Their portal entry gets +1.0. The suitors start the portal with interest, and 4-star+ commits to the program get +0.6 on decommitting.
+  - The user defending: OTHER STAFFS IN HIS EAR and HIS COMMITMENT IS SHAKING (calls), and a `circled` storyline closed at the portal.
+  - The user pursuing, only when it fits (a need at his position next year, a school at most 8 standing points above): A STAR AT <ABBR> IS UNHAPPY. Reaching out gives a head start and a 15% chance of a public tampering charge (the word down). With a clear lead and room, he opens the portal committed to the user (`signEarly`). A `pursuit` storyline, and the portal card says YOU REACHED OUT IN WEEK N.
+- **The Heisman's weight** (`season/heisman.ts`, docs/HEISMAN.md): the 4 finalists go into the history.
+  - The winner gets +2 draft points (a finalist +1), 1.5 standing points for his program, a pipeline halo at his position, and a declare pull for an underclassman finalist.
+  - The user's player in the top 5 brings calls: KEEP HIM IN? (in a simulated game he stays in through garbage time: `stay` on the engine team, `twosSquad`), THE HEISMAN CAMPAIGN (x1.12 on his Heisman score), TEAMMATES TALKING, and after the ceremony ONE MORE RUN / YOUR BLESSING. The ceremony card lists what the trophy is worth.
+- **Calls:** the special groups (attention, Heisman, rivals circling, the pursuit) share one slot a week, outside the weekly cap. New effects: `firm`, `eye`, `word`, `tamper`, `keep`, `hexposure`.
+- **Dev:** `game.devPoach(team?)`, `game.devCall('poach' | 'pursuit' | 'heisman')`.
+- **Reports:** POACH (part 8, `src/poachReport.ts`: a career on vs. a marks-only control, `POACH.fx`) and HEISMAN (part 2: three policies).
+
+Results:
+- POACH: 7 programs fall a season, all tier 1-2. Circled players enter 1.81x the control (25% vs 14%), and 16 of 16 movers went to a peer or up. Falling commits decommit 12% vs 11%. No flags.
+- HEISMAN (Miami, seed 102): 14-1 under every policy; the campaign took a borderline QB to No. 3 in the vote.
+- Season report: flags the same or better (the portal's gap drift and attention's underclassmen row cleared, both noise). CALLS policies now 7-9 calls a season with the pursuit. A season simulates in the same time alone (8.9-9.3 s on and off).
+- `npm run culture`: no flags.
+
+Checks:
+- typecheck clean; `npm test` 658 passed. New: `src/poach.test.ts` (6) and `src/heisman.test.ts` (4).
+- Seen in the app (headless Chrome over CDP): the pursuit card, the defending card, HOME and the STORYLINES panel. Fixed from that: a kicker could be circled; the pursuit title and REACH OUT label overflowed.
+
+Open:
+- Reaching out may be too strong: both pursued entrants opened the portal committed to the user, and the 15% risk never fired in 3 tries.
+- Falling programs won 6.5 the next season against 7.3 in the control (13 programs): check over long careers with `npm run movers`.
+- KEEP HIM IN? didn't come on the report's seed; only a unit test covers it.
+- STORY's decisions a season (8.1) and tier-3 weeks (59%) were over target before this and still are.
 
 ## Faster checks: the season report in parallel, shared test seasons (2026-12-22)
 Sessions had grown to about an hour of checks. `npm test` took 3 min; the time went to the reports, each on one core of ten. A simulated season costs about 9.5 s now (0.7 s in October): about 5.6 s is the user's 12 games through the engine (since 2026-11-14), the rest weekly bookkeeping.

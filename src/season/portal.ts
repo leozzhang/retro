@@ -2,6 +2,7 @@ import { credPortal, makePromise, portalPull, offseasonHonest, promiseBlock, ret
 import { CULTURE, fitScore, simCulture, transferLean, type Culture } from './culture';
 import { standingOf as programStanding } from './standing';
 import { attentionOf, attentionPull, haloPicks } from './attention';
+import { poachPull } from './poach';
 import type { Athlete } from '../data/athletes';
 import { headRecruit } from './coaching';
 import { REACT } from './carousel';
@@ -426,6 +427,8 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
     + (prog?.tr ? E.again : 0) + (prog?.pb === state.year && !prog.pbm ? E.broken : 0) + portalPull(prog, state.year) + E.cls[a.year] + (left ? REACT.entry * left.bond : 0)
     // National attention: the big programs' calls, and what the coach's calls did about them (season/attention.ts).
     + attentionPull(prog, state.year, 'portal')
+    // Rivals circling: other staffs called him during a falling season (season/poach.ts).
+    + poachPull(prog, state.year)
     // RELOAD loses its young and keeps its veterans; DEVELOP the reverse (season/culture.ts).
     + CULTURE.fx.entry * own.cu.build * (a.year === 'FR' || a.year === 'SO' ? 1 : -1);
   let best: Motive = 'PT';
@@ -1007,6 +1010,22 @@ function sign(state: SeasonState, board: Board, e: PortalEntrant, team: string):
     const verb = team === e.from ? `returns to ${teamById(team).school}` : `commits to ${teamById(team).school}`;
     state.news.push(portalNews(state, `PORTAL: ${athleteName(a)} (${teamById(e.from).abbr} ${e.pos}, ${e.ovr}) ${verb}`, [team, e.from]));
   }
+}
+
+/**
+ * He commits to `team` as the portal opens, before any round: a player the user reached out to during the
+ * season who already had his mind made up (season/poach.ts `poachPortal`).
+ */
+export function signEarly(state: SeasonState, id: string, team: string): void {
+  const portal = state.portal!;
+  const e = entrant(portal, id);
+  if (!e || e.out) return;
+  const board = buildBoard(state);
+  (portal.offers[team] ??= []).push(id);
+  if (team === state.config.userTeamId) track(portal, id);
+  sign(state, board, e, team);
+  (portal.log ??= []).push([0, id, team]);
+  dropBoard(state);
 }
 
 /** Each player with offers picks his best if it clears his bar; stars first, so a filled roster closes. */

@@ -16,6 +16,7 @@ import { tell } from './career';
 import { headRecruit, headRecruitZ } from './coaching';
 import { groupOf } from './emphasis';
 import { haloPicks } from './attention';
+import { commitPull } from './poach';
 import { temperament } from './morale';
 import { latestPoll, rankIn } from './polls';
 import type { NewsItem, RecruitingState, SeasonGame, SeasonState } from './types';
@@ -1101,9 +1102,11 @@ function decide(state: SeasonState, week: number, tag: string | number, final = 
       const s = schools.get(cur)!;
       const chart = s.chart.get(p.pos) ?? [];
       const crowd = chart.filter((x) => x > p.pub + 3).length >= STARTERS[p.pos] * 2 ? D.crowd : 0;
-      const logit = D.base + D.gap * gap + D.firm * (p.m.firm - 1) + (slumps.get(cur) ?? 0) + crowd;
+      // Rivals circling a falling program (season/poach.ts), less what a coach's call did to firm him up.
+      const circled = commitPull(state, cur, p.stars, p.rank);
+      const logit = D.base + D.gap * gap + D.firm * (p.m.firm - 1) + (slumps.get(cur) ?? 0) + crowd + circled - (rs.firmUp?.[p.id] ?? 0);
       if (rng() >= sigmoid(logit)) continue;
-      decommit(state, p, slumps.get(cur) ? ' after a rough stretch' : '');
+      decommit(state, p, slumps.get(cur) ? ' after a rough stretch' : circled ? ' as rivals circled' : '');
       flipFrom = cur;
     }
     if (!final && !due(p, week, summer)) continue;

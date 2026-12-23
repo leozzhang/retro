@@ -270,6 +270,12 @@ export interface Progress {
    * `ex`, `f` once the buzz faded at the season's end, his overall before it (`o`), and his drawn ceiling (`c`).
    */
   att?: { y: number; s: 1 | 2; w: number; n: number; z: number; ex?: number; f?: 1; o?: number; c?: number };
+  /** Rivals circling (season/poach.ts): the season `y` other staffs started calling him, the week, and who. */
+  po?: { y: number; w: number; by: string[] };
+  /** The Heisman campaign's exposure in season `y` (season/heisman.ts, the coach's calls). */
+  hz?: { y: number; ex: number };
+  /** A coach's call keeps him in with a big lead in the game of week stamp `w` (`year * 100 + week`; season/engineGame.ts `MOPUP`). */
+  hk?: number;
   /** A coach's call's pull on his portal entry and draft declaration logits after season `y` (season/attention.ts). */
   ap?: { y: number; v: number };
   /** The season he broke out (once a career), and what it changed: dev trait and potential. */
@@ -428,6 +434,13 @@ export interface TeamState {
   rsAsk?: RedshirtAsk[];
   /** This season's player gaining national attention (season/attention.ts): one a season at most. */
   att?: { y: number; id: string };
+  /** The season this program fell (season/poach.ts): rivals circled its young stars from week `w`. */
+  fall?: { y: number; w: number };
+  /**
+   * The user's eye on a circled player elsewhere (season/poach.ts), season `y`, from week `w`: his
+   * interest `v` when the portal opens, and `r` when the user reached out. User team only.
+   */
+  eye?: { id: string; from: string; y: number; w: number; v: number; r?: 1 };
 }
 
 /** A player's request to redshirt: who, the week he asked, and where he stood on the depth chart. */
@@ -626,7 +639,7 @@ export interface StoryEvent {
   /** The week it happened; missing means the offseason after `year`'s season. */
   week?: number;
   team: string;
-  kind: 'start' | 'spark' | 'bench' | 'breakout' | 'overachiever' | 'attention' | 'breakthrough' | 'injury' | 'award' | 'portal' | 'transfer' | 'left' | 'redshirt' | 'graduated' | 'declared' | 'drafted' | 'signed';
+  kind: 'start' | 'spark' | 'bench' | 'breakout' | 'overachiever' | 'attention' | 'poach' | 'breakthrough' | 'injury' | 'award' | 'portal' | 'transfer' | 'left' | 'redshirt' | 'graduated' | 'declared' | 'drafted' | 'signed';
   text: string;
   /** A transfer's old school (`team` is the new one). */
   from?: string;
@@ -697,6 +710,8 @@ export interface SeasonSummary {
   heisman?: string;
   /** The Heisman winner's team. */
   heismanTeam?: string;
+  /** The Heisman finalists, winner first (season/heisman.ts): standing, the pipeline halo. */
+  hf?: { team: string; id: string; pos: string }[];
   /** The final AP top 25, best first. */
   ap?: string[];
   /** Win share by team, postseason included. */
@@ -873,6 +888,8 @@ export interface RecruitEvent {
 export interface RecruitingState {
   /** The class (the season it enrolls) and the career's salt for its ids (data/recruits.ts). */
   cls: number;
+  /** A coach's call firming up a commit: off his decommit logit (season/calls.ts, HIS COMMITMENT IS SHAKING), by prospect. */
+  firmUp?: Record<string, number>;
   salt: string;
   /** Interest by prospect, then school. */
   interest: Record<string, Record<string, number>>;
@@ -1110,7 +1127,7 @@ export interface Moment {
 
 export type StoryKind = 'nextManUp' | 'breakoutWatch' | 'slump' | 'heisman' | 'unbeaten' | 'bowlChase' | 'rivalry' | 'reunion' | 'homecoming'
   | 'recruitment' | 'recruitClass' | 'confRace' | 'bubble' | 'award' | 'transferRisk' | 'phenom' | 'seniorDay' | 'draftStock' | 'newFace'
-  | 'promise' | 'call' | 'attention';
+  | 'promise' | 'call' | 'attention' | 'circled' | 'pursuit';
 
 export interface StoryBeat {
   week: number;
@@ -1231,4 +1248,13 @@ export type CallFx =
   // A player with national attention (season/attention.ts): his exposure, his pull toward leaving, a promise.
   | { k: 'exposure'; id: string; v: number }
   | { k: 'pull'; id: string; v: number }
-  | { k: 'promise'; id: string; kind: PromiseKind };
+  | { k: 'promise'; id: string; kind: PromiseKind }
+  // Rivals circling (season/poach.ts): a commit firmed up, the user's eye on a player elsewhere (`r` reached
+  // out), the coach's word, and a school going public about tampering.
+  | { k: 'firm'; id: string; v: number }
+  | { k: 'eye'; id: string; from: string; v: number; r?: 1 }
+  | { k: 'word'; v: number }
+  | { k: 'tamper'; id: string; from: string }
+  // The Heisman race (season/heisman.ts): he stays in with a big lead next game; the campaign's exposure.
+  | { k: 'keep'; id: string }
+  | { k: 'hexposure'; id: string; v: number };

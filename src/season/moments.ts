@@ -6,6 +6,8 @@ import { teamById } from '../data/teams';
 import { hashString } from '../engine/math';
 import { heismanRace } from './awards';
 import type { BreakoutEvent, SparkEvent } from './confidence';
+import type { PoachEvent } from './poach';
+import { HEISMAN } from './heisman';
 import type { AttentionEvent } from './attention';
 import { START_SLOTS } from './confidence';
 import { impact, statLine } from './gameStars';
@@ -58,6 +60,8 @@ export interface WeekEvents {
   breakouts: BreakoutEvent[];
   /** Players gaining national attention this week (season/attention.ts), every team's. */
   attention?: AttentionEvent[];
+  /** Programs falling this week and the players other staffs are calling (season/poach.ts), every team's. */
+  poach?: PoachEvent[];
   /** The playoff field was picked this week. */
   selection?: boolean;
 }
@@ -402,11 +406,15 @@ function heismanMoments(state: SeasonState, week: number, ev: WeekEvents, add: A
       add({
         key: `hw:${f.id}`, kind: 'heisman', tier: 3, w: 5 - at, title: at === 0 ? 'HEISMAN TROPHY' : 'HEISMAN FINALIST',
         sub: at === 0 ? `${withPos(f)} WINS THE HEISMAN` : `${withPos(f)} FINISHES ${['', '2ND', '3RD', '4TH'][at]}`,
-        lines: [p ? originLine(p) : ''].filter(Boolean), p, rows: ladder(h.finalists.slice(0, 5), undefined, u),
+        // What it's worth (season/heisman.ts), in plain words.
+        lines: [p ? originLine(p) : '', ...(HEISMAN.on ? (at === 0 ? HEISMAN_WON : HEISMAN_FINALIST) : [])].filter(Boolean), p, rows: ladder(h.finalists.slice(0, 5), undefined, u),
       });
     }
   }
 }
+
+const HEISMAN_WON = ['DRAFT STOCK UP. PROGRAM STANDING UP', 'RECRUITS AT HIS POSITION NOTICE'];
+const HEISMAN_FINALIST = ['DRAFT STOCK UP A LITTLE', 'RECRUITS AT HIS POSITION NOTICE'];
 
 function ladder(race: { id: string; team: string; name: string; pos: string }[], prev: SeasonState['buzz'] extends (infer T)[] | undefined ? T | undefined : never, u: string): MomentRow[] {
   return race.slice(0, 5).map((f, i) => {

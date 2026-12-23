@@ -1,5 +1,6 @@
 import { MEETINGS, spotlightOf } from './meetings';
 import { attentionAward } from './attention';
+import { heismanAward } from './heisman';
 import type { Position } from '../data/positions';
 import { latestPoll, rankIn } from './polls';
 import { seasonStats, type SeasonLine } from './stats';
@@ -160,6 +161,8 @@ export function awardRace(state: SeasonState, def: AwardDef, n = 5): Award {
       if (s.id === spot && s.team === state.config.userTeamId) score *= 1 + MEETINGS.campaign;
       // A player with national attention has the voters' eyes (season/attention.ts).
       score *= attentionAward(state.teamState[s.team]?.progress?.[s.id], state.year);
+      // The Heisman campaign (season/heisman.ts).
+      if (def.id === 'heisman') score *= heismanAward(state.teamState[s.team]?.progress?.[s.id], state.year);
       const t = def.team;
       if (t) {
         const r = recs.get(s.team)!;

@@ -39,6 +39,16 @@ Quick decisions that come up during the season, like a missed curfew, a practice
 | HIS DEMANDS | no promise held, and he wants a featured role or the campaign | agree (that promise: `throw`, `run` or `spotlight`) / **offer extra work instead** (`develop`) / say no (his mood down a lot, his pull to leave up) |
 | A NATIONAL CAMPAIGN | any week | campaign for him (exposure up a lot, team mood down) / **let his play talk** |
 
+**Rivals circling's calls** (docs/POACHING.md), outside `CALLS.max` like attention's; one special call a week at most across all the groups, in the order attention, Heisman, rivals circling, the pursuit.
+
+| Type | When | Options (staff's in bold) |
+| --- | --- | --- |
+| OTHER STAFFS IN HIS EAR | the user's program is falling, a circled player (`POACH_CALLS`: 60% a week, at most 2 a season, 2 weeks apart) | sit down with him (the promise he asks for, his pull down a lot) / **trust him** / call out the tampering (pull down, his mood down a lot, team mood up) |
+| HIS COMMITMENT IS SHAKING | the same, a 4-star+ or top-150 commit | get on a plane (firmer, interest up, team XP down next game) / show him his path (much firmer, the starter at his position upset) / **let him look** |
+| A STAR AT <SCHOOL> IS UNHAPPY | `pursuitFit`: weeks 6-12, at most 1 a season (`PURSUIT_CALLS`: 50% a week when one fits) | reach out (a big head start, maybe committed at the open; 15% chance it goes public: the word down) / **keep an eye on him** / not how we do things (a lean toward DEVELOP) |
+
+**The Heisman's calls** (docs/HEISMAN.md, `HEISMAN_CALLS`): KEEP HIM IN?, THE HEISMAN CAMPAIGN, TEAMMATES TALKING and, after selection, THE HEISMAN WINNER / BACK FROM NEW YORK.
+
 ## Effects (`CallFx`, `applyFx`)
 - **Team mood:** `TeamState.cm`, a part of `teamMood` (reason LIKED / UPSET BY YOUR DECISION), fading by game like the event bumps.
 - **A player's mood:** a coach decision (`Progress.me`, `mk: 'call'`), fading as a benching does.
@@ -49,6 +59,8 @@ Quick decisions that come up during the season, like a missed curfew, a practice
 - **Heal:** health back now for everyone banged up, not injured.
 - **Recruit interest:** `boostInterest` (a share of an in-home's gain).
 - **Exposure, pull, promise** (national attention): `Progress.att.ex` (standing, awards and his pull to leave read it), `Progress.ap` (a logit on his portal entry and draft declaration after this season), and `makePromise`.
+- **Rivals circling:** a commit firmed up (`RecruitingState.firmUp`, off his decommit logit), the user's eye on a player elsewhere (`TeamState.eye`, and his `Progress.ap` when the user reached out), the coach's word (`moveCred`), and a school going public (news).
+- **The Heisman:** he stays in with a big lead next game (`Progress.hk`, read by `engineTeam`), the campaign's exposure (`Progress.hz`).
 - **Culture:** `TeamState.cn`, a lean per axis added on top of the program's culture (`cultures`). It carries into the next season at ×`fade` (0.6). This gives **style** facts from the user's own choices.
 
 ## Balance (CALLS in `npm run season`)

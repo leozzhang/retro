@@ -125,7 +125,8 @@ export const credOf = (state: SeasonState): number => state.word?.cred ?? MEETIN
 /** How much his promises count: 1 at the start, more for a man of his word, less for one who isn't. */
 export const believe = (state: SeasonState): number => 0.5 + credOf(state);
 
-function moveCred(state: SeasonState, d: number): void {
+/** Move the coach's credibility by `d` (kept in 0..1). */
+export function moveCred(state: SeasonState, d: number): void {
   const w = wordOf(state);
   w.cred = Math.round(clamp(w.cred + d, 0, 1) * 1000) / 1000;
 }

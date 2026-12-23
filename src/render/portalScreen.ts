@@ -295,7 +295,11 @@ function drawBoardCard(g: CanvasRenderingContext2D, s: SeasonState, board: Board
     const focus = s.portal!.focus.includes(e.id) ? 'FOCUS' : s.portal!.drop.includes(e.id) ? 'DROPPED' : '';
     const cl = s.teamState[e.from]?.progress?.[e.id]?.cl;
     const left = cl?.year === s.year ? `HIS ${cl.role === 'HC' ? 'HEAD COACH' : `${cl.role} COACH`} LEFT${cl.to ? ` FOR ${teamById(cl.to).abbr}` : ''}  ` : '';
-    text(g, `${left}${pr ? `PROMISED ${pr === 'start' ? 'A START' : 'SNAPS'}  ` : ''}${focus}`, 10, CARD_Y + 52, { color: GOLD });
+    // Rivals circling (season/poach.ts): the user's eye on him during the season, or other staffs calling him then.
+    const eye = s.teamState[u]?.eye;
+    const po = s.teamState[e.from]?.progress?.[e.id]?.po;
+    const watched = eye?.id === e.id && eye.y === s.year ? `${eye.r ? 'YOU REACHED OUT' : 'YOU WATCHED HIM'} IN WEEK ${eye.w}  ` : po?.y === s.year ? 'CIRCLED IN SEASON  ' : '';
+    text(g, `${left}${watched}${pr ? `PROMISED ${pr === 'start' ? 'A START' : 'SNAPS'}  ` : ''}${focus}`, 10, CARD_Y + 52, { color: GOLD });
   } else {
     text(g, statusOf(s, e).t, 10, CARD_Y + 40, { color: SOFT });
   }

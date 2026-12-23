@@ -36,6 +36,7 @@ import { SCHEME_PASS } from './season/staff';
 import { START_SLOTS } from './season/confidence';
 import { attentionStanding } from './season/attention';
 import { decide, pendingDecisions } from './season/storylines';
+import { heismanReport, poachReport } from './poachReport';
 import { actOnLeaving, buildBoard, entryOdds, leavingList, MIN_COUNT, PORTAL } from './season/portal';
 import { advanceOffseason, startOffseason, startToPortal } from './season/offseason';
 import { baseRoster } from './season/world';
@@ -1921,12 +1922,17 @@ export function mainReport(): void {
 /** Part 2: the policy seasons (farming, meetings, calls), each its own season. */
 export function policyReport(): void {
   const level = (process.env.INJURIES ?? 'normal') as InjuryLevel;
-  writePart(2, [...farming(level), ...meetings(), ...callsReport()]);
+  writePart(2, [...farming(level), ...meetings(), ...callsReport(), ...heismanReport()]);
 }
 
 /** Part 4: the portal's career with its control (and the departures, recruiting, attention, careers, staff and office sections). */
 export function portalPart(): void {
   writePart(4, portalReport(Number(process.env.SEASONS ?? 5)));
+}
+
+/** Part 8: rivals circling's career and its control (src/poachReport.ts). */
+export function poachPart(): void {
+  writePart(8, poachReport(Number(process.env.POACH_SEASONS ?? 3)));
 }
 
 /** Part 6: the user's games through the engine against the drive sim. */

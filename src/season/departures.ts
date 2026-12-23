@@ -1,4 +1,5 @@
 import { attentionOf, attentionPull } from './attention';
+import { heismanDeclare, heismanPlace } from './heisman';
 import { declarePull, makePromise, offseasonHonest, promiseBlock, retentionAsk, retentionHold } from './meetings';
 import type { Athlete } from '../data/athletes';
 import { athleteName, generatedAthlete } from '../data/depth';
@@ -73,7 +74,7 @@ function draftClass(state: SeasonState): Prospect[] {
       if (!grad && c.seasons < 3) continue;
       const left = grad ? 0 : 3 - c.idx + (rs === state.year ? 1 : 0);
       const sz = prog[a.id]?.sz;
-      const tape = { z: sz?.y === state.year ? sz.z : 0, n: sz?.y === state.year ? sz.n : 0, seen: seen.has(t.id), att: attentionOf(prog[a.id], state.year) };
+      const tape = { z: sz?.y === state.year ? sz.z : 0, n: sz?.y === state.year ? sz.n : 0, seen: seen.has(t.id), att: attentionOf(prog[a.id], state.year), h: heismanPlace(state, a.id) };
       out.push({ a, team: t.id, grad, value: draftValue(a, left, tape) + draftNoise(state.seed, state.year, a.id) });
     }
   }
@@ -136,7 +137,8 @@ function declareOdds(state: SeasonState, pool: Prospect[]): Map<string, Odds> {
     // A kept promise keeps him; a broken one pushes him out (season/meetings.ts).
     // National attention has NFL eyes on him too (season/attention.ts).
     const p = state.teamState[x.team]?.progress?.[x.a.id];
-    const pull = declarePull(p, state.year) + attentionPull(p, state.year, 'declare');
+    // A Heisman finalist hears it from the NFL too (season/heisman.ts).
+    const pull = declarePull(p, state.year) + attentionPull(p, state.year, 'declare') + heismanDeclare(state, x.a.id);
     out.set(x.a.id, { p: sigmoid(declareLogit(x.a, pr, last) + (adj[x.a.id] ?? 0) + pull), proj: pr });
   }
   return out;

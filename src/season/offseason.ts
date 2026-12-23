@@ -7,6 +7,7 @@ import { carouselRound, openCarousel } from './carousel';
 import { openDepartures, runDepartures } from './departures';
 import { joinRosters, openSigning, recruitsReact, runSigningDay } from './recruiting';
 import { credOf, judgeMeetingPromises, wordLabel } from './meetings';
+import { poachPortal } from './poach';
 import { autoPortal, closePortal, coachesWork, decide, judgePromises, LAST_ROUND, leavingList, listCuts, newPortal, overCap, refillFreshmen, rollEntries } from './portal';
 import type { NewsItem, OffseasonStage, SeasonState } from './types';
 import { overachievers } from './confidence';
@@ -133,6 +134,8 @@ export function advanceOffseason(state: SeasonState): SeasonState {
   const user = state.config.userTeamId;
   if (os.round === 0) {
     rollEntries(state);
+    // Rivals circling: the suitors' head start, and a player the user reached out to (season/poach.ts).
+    poachPortal(state);
     coachesWork(state, 1);
     stageMoments(state, 'portal');
     os.round = 1;

@@ -567,7 +567,7 @@ const STORY_SHORT: Record<Storyline['kind'], string> = {
   bowlChase: 'BOWL CHASE', rivalry: 'RIVALRY', reunion: 'REUNION', homecoming: 'HOMECOMING',
   recruitment: 'RECRUIT', recruitClass: 'THE CLASS', confRace: 'CONF RACE', bubble: 'PLAYOFF', award: 'AWARD',
   transferRisk: 'UNHAPPY', phenom: 'PHENOM', seniorDay: 'SENIOR DAY', draftStock: 'DRAFT', newFace: 'NEW FACE',
-  promise: 'PROMISE', call: 'YOUR CALL', attention: 'ATTENTION',
+  promise: 'PROMISE', call: 'YOUR CALL', attention: 'ATTENTION', circled: 'CIRCLED', pursuit: 'PURSUIT',
 };
 
 /** "SLUMP QB SMITH": a storyline's short name and its player (position, last name, linked), in `n` characters. */
@@ -601,6 +601,8 @@ function storyTail(s: SeasonState, st: Storyline): string {
     case 'award': return st.k?.at !== undefined ? `NO. ${st.k.at + 1}` : '';
     case 'draftStock': return st.k?.round && st.k.round < 99 ? `RD ${st.k.round}` : '';
     case 'transferRisk': return 'RISK';
+    case 'circled': return /^[A-Z&, ]+ CALLING/.exec(st.stakes)?.[0].split(',')[0].replace(' CALLING', '') ?? '';
+    case 'pursuit': return st.star ? teamById(st.star.team).abbr : '';
     case 'newFace':
     case 'phenom': return st.k?.starts ? `${st.k.starts} GS` : '';
     case 'nextManUp': {
