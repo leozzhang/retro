@@ -11,6 +11,7 @@ import { records } from './season/standings';
 import { advanceWeek, defaultConfig, newSeason, simSeason } from './season/season';
 import type { SeasonState } from './season/types';
 import { squadFor } from './season/world';
+import { cached, playedOut } from './testSeasons';
 
 const USER = 'georgia';
 
@@ -18,16 +19,13 @@ function season(history?: 'real' | 'fresh'): SeasonState {
   return newSeason({ ...defaultConfig(USER), length: 'open', history }, 11);
 }
 
-const done = (() => {
-  let s: SeasonState | undefined;
-  return () => {
-    if (!s) {
-      s = season();
-      simSeason(s);
-    }
-    return s;
-  };
-})();
+/** Seed 11's season played out, and that season with its offseason run (`s` as the offseason left it). Copies, shared (src/testSeasons.ts). */
+const done = () => playedOut('real', () => season());
+const offseason = () => cached('offseason', () => {
+  const s = done();
+  const next = simOffseason(s);
+  return { s, next };
+});
 
 const LONG = 120_000;
 
@@ -60,17 +58,14 @@ describe('program history', () => {
     expect(t.nat.length).toBe((base?.natTitles.length ?? 0) + 1);
     expect(t.nat).toContain(s.year);
     expect(pastSeasons(s, champ).length).toBe((base?.recent.length ?? 0) + 1);
-    const f = season('fresh');
-    simSeason(f);
+    const f = playedOut('fresh', () => season('fresh'));
     const ft = trophies(f, f.history[0].champion);
     expect(ft.nat).toEqual([f.year]);
     expect(pastSeasons(f, USER).length).toBe(1);
   }, LONG);
 
   it('keeps the big news past the season', () => {
-    const s = season();
-    simSeason(s);
-    const next = simOffseason(s);
+    const { s, next } = offseason();
     expect(next.year).toBe(s.year + 1);
     const champ = s.history[0].champion;
     const kept = next.chronicle?.[champ] ?? [];
@@ -102,9 +97,7 @@ describe('program history', () => {
   }, LONG);
 
   it('counts a rivalry streak across seasons and the fans talk about it', () => {
-    const s = season();
-    simSeason(s);
-    const next = simOffseason(s);
+    const { next } = offseason();
     const row = (w: number) => ({ conf: 'SEC', w, l: 12 - w, cw: 4, cl: 4 });
     // Alabama lost the last two to Auburn.
     next.history[0].teams!.alabama.rv = { auburn: 0 };
@@ -131,9 +124,7 @@ describe('program history', () => {
 
 describe('offseason news carried forward', () => {
   it('keeps one draft a year: last offseason\'s copies are dated and dropped when the next opens', () => {
-    const s = season();
-    simSeason(s);
-    const next = simOffseason(s);
+    const { s, next } = offseason();
     const carried = next.news.filter((n) => n.kind === 'draft');
     expect(carried.length).toBeGreaterThan(0);
     expect(carried.every((n) => n.year === s.year)).toBe(true);

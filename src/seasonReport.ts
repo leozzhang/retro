@@ -2,7 +2,6 @@ import { writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { seasonGameStars } from './season/gameStars';
 import { packSeason } from './season/save';
-import { it } from 'vitest';
 import { buildSquad, healthOf, healthy, HEALTH, positionOrder, reorderPosition, starters, teamRatings } from './data/depth';
 import { overallRaw, POS_ROLE, POSITIONS } from './data/positions';
 import { CALENDAR } from './data/season/calendar';
@@ -1864,7 +1863,23 @@ function awardsReport(seasons: SeasonState[]): string[] {
   return rows;
 }
 
-it.runIf(process.env.npm_lifecycle_event === 'season')('season report', () => {
+/**
+ * The report runs as four vitest files in parallel (src/seasonReport*.test.ts), each writing numbered
+ * parts that `scripts/season-report.mjs` joins in order into season.txt. Each part is independent: the
+ * sections that read the main seasons stay with them.
+ */
+export const reportOn = process.env.npm_lifecycle_event === 'season';
+/** In SEASON_ONLY=polls, only the main part runs. */
+export const fullReport = !process.env.SEASON_ONLY;
+
+export function writePart(index: number, rows: string[]): void {
+  const dir = process.env.SEASON_PARTS;
+  if (!dir) throw new Error('season report: run it with `npm run season` (scripts/season-report.mjs)');
+  writeFileSync(`${dir}/${String(index).padStart(2, '0')}.txt`, rows.join('\n'));
+}
+
+/** Part 1, 3, 5 and 7: the main seasons and every section that reads them, with the cheap ones that don't. */
+export function mainReport(): void {
   const n = Number(process.env.SEASONS ?? 5);
   const level = (process.env.INJURIES ?? 'normal') as InjuryLevel;
   const seasons: SeasonState[] = [];
@@ -1891,13 +1906,30 @@ it.runIf(process.env.npm_lifecycle_event === 'season')('season report', () => {
   }
   conf.qbSlumps = slumped.size;
   if (process.env.SEASON_ONLY === 'polls') {
-    writeFileSync(process.env.SEASON_OUT ?? 'season.txt', [...aggregate(seasons), ...pollReport(seasons), ...detail(seasons[0])].join('\n'));
+    writePart(1, [...aggregate(seasons), ...pollReport(seasons), ...detail(seasons[0])]);
     return;
   }
-  const rows = [
+  writePart(1, [
     ...aggregate(seasons), ...pollReport(seasons), `time per season ${(simMs / n / 1000).toFixed(2)} s simulating (${((Date.now() - t0) / n / 1000).toFixed(2)} s with the report's sampling)`,
-    ...progression(seasons), ...injuries(seasons, level, banged), ...confidence(seasons, conf), ...farming(level), ...meetings(), ...callsReport(), ...morale(mor),
-    ...portalReport(n), ...coaches(), ...partialSim(), ...userGames(), ...gamePages(seasons), ...timeoutsReport(seasons), ...storyReport(seasons), ...awardsReport(seasons), ...detail(seasons[0]),
-  ];
-  writeFileSync(process.env.SEASON_OUT ?? 'season.txt', rows.join('\n'));
-}, 600_000);
+    ...progression(seasons), ...injuries(seasons, level, banged), ...confidence(seasons, conf),
+  ]);
+  writePart(3, morale(mor));
+  writePart(5, [...coaches(), ...partialSim()]);
+  writePart(7, [...gamePages(seasons), ...timeoutsReport(seasons), ...storyReport(seasons), ...awardsReport(seasons), ...detail(seasons[0])]);
+}
+
+/** Part 2: the policy seasons (farming, meetings, calls), each its own season. */
+export function policyReport(): void {
+  const level = (process.env.INJURIES ?? 'normal') as InjuryLevel;
+  writePart(2, [...farming(level), ...meetings(), ...callsReport()]);
+}
+
+/** Part 4: the portal's career with its control (and the departures, recruiting, attention, careers, staff and office sections). */
+export function portalPart(): void {
+  writePart(4, portalReport(Number(process.env.SEASONS ?? 5)));
+}
+
+/** Part 6: the user's games through the engine against the drive sim. */
+export function userGamesPart(): void {
+  writePart(6, userGames());
+}

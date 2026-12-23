@@ -13,7 +13,10 @@ import type { SeasonState } from './season/types';
 import { baseRoster, gasFor, headCoachFor, staffFor } from './season/world';
 import { buildBoard, entryOdds } from './season/portal';
 import { moraleOf } from './season/morale';
+import { playedOut } from './testSeasons';
 
+/** Seed 5's open season played out, shared by two tests (src/testSeasons.ts). */
+const seed5 = () => playedOut('seed5', () => newSeason({ ...defaultConfig('georgia'), length: 'open', delegate: { depthChart: true, gamePlan: true, portal: true } }, 5));
 const season = (): SeasonState => newSeason({ ...defaultConfig('georgia'), length: 'open' }, 7);
 
 describe('coaches over time', () => {
@@ -192,8 +195,7 @@ describe('coaches over time', () => {
   }, 30_000);
 
   it('the user hires: fog that interviews clear, a motive revealed, an offer, and a full staff at the close', () => {
-    const s = newSeason({ ...defaultConfig('georgia'), length: 'open', delegate: { depthChart: true, gamePlan: true, portal: true } }, 5);
-    simSeason(s);
+    const s = seed5();
     startOffseason(s);
     expect(s.offseason).toMatchObject({ stage: 'carousel', round: 1 });
     expect(fireAssistant(s, 'WR')).toBe(true);
@@ -267,8 +269,7 @@ describe('coaches over time', () => {
     const grown = progressCoaches(s0);
     for (const id of gas) expect(grown[id].under).toEqual([staffFor(s0, 'georgia')[parseCoachId(id)!.role as 'QB'].id, 'georgia-hc']);
 
-    const s = newSeason({ ...defaultConfig('georgia'), length: 'open', delegate: { depthChart: true, gamePlan: true, portal: true } }, 5);
-    simSeason(s);
+    const s = seed5();
     startOffseason(s);
     fireAssistant(s, 'WR');
     const ga = poolFor(s, 'georgia:WR').find((c) => c.from === 'ga')!;

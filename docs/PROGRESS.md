@@ -2,6 +2,21 @@
 
 _Last updated: 2026-12-22_
 
+## Faster checks: the season report in parallel, shared test seasons (2026-12-22)
+Sessions had grown to about an hour of checks. `npm test` took 3 min; the time went to the reports, each on one core of ten. A simulated season costs about 9.5 s now (0.7 s in October): about 5.6 s is the user's 12 games through the engine (since 2026-11-14), the rest weekly bookkeeping.
+
+Built:
+- **`npm run season` in parallel:** the report's code moved to `src/seasonReport.ts`. Four vitest files run its parts at once (main seasons and what reads them, the policy seasons, the portal career, the user games); `scripts/season-report.mjs` joins them in order. 7:40 to about 3:00. The portal career (~150 s) is the floor.
+- **Shared test seasons** (`src/testSeasons.ts`): `seasonAfter` continues from the furthest cached week, `playedOut` plays it out, `cached` memoizes anything. Each test gets a copy (checked: a copy continues byte for byte). Used in moments, program and coaching tests. `npm test` 3:09 to 2:13, and the coaching test that timed out at 30 s now passes.
+
+Found, not fixed:
+- **Process state leaks into engine and drive-sim games.** The old one-process season report's USER GAMES rows depended on the sections run before them. The parallel report gives the clean numbers (repeatable in a fresh process), so USER GAMES differs from earlier reports; every other line is the same. Bisected: it comes from the season's `play` step with season inputs (3+ weeks). Generated-roster games repeated in one process don't leak. Not from mutated static data (PLAYBOOK, DEF_CALLS, TEAMS, tuning tables frozen) or writes into the `buildSquad`, `buildStaff` and `defIdentity` caches. Likely a cache keyed too loosely. If the app has it too, a save could play differently after a restart.
+
+Next:
+- Find the leak above.
+- `npm run culture` and `npm run movers` run careers one after another: the same split would help (movers has MOVERS_DUMP/LOAD).
+- The two caches that cost more than they save: `tierZ` (`season/coaching.ts`, a key built from all 138 staffs each call) and `squadFor` (`season/world.ts`).
+
 ## National attention: small-school stars (2026-12-22)
 The goal was to give the early years at a small school more drama. A starter at a tier 3-5 program (on the ladder, by standing) who has a run of big games, with box-score numbers in the FBS top 5-15 at his position, is GAINING ATTENTION. There's at most one a team a season, about 15 a season league-wide (docs/ATTENTION.md, `src/season/attention.ts`).
 

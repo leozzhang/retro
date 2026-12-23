@@ -9,8 +9,11 @@ import { advanceOffseason, startOffseason } from './season/offseason';
 import { STAGE_MOMENTS } from './season/offseasonMoments';
 import { nextHomeGame, openRecruiting } from './season/recruiting';
 import { RSTORY } from './season/recruitStories';
+import { seasonAfter } from './testSeasons';
 
 const run = (team: string, seed: number, weeks: number, steps = WEEK_STEPS) => {
+  // The full week is shared across tests (src/testSeasons.ts); a trimmed one is played fresh.
+  if (steps === WEEK_STEPS) return seasonAfter(`run:${team}:${seed}`, () => newSeason(defaultConfig(team), seed), weeks);
   const s = newSeason(defaultConfig(team), seed);
   const saved = WEEK_STEPS.splice(0, WEEK_STEPS.length, ...steps);
   try {
@@ -149,13 +152,15 @@ describe('next man up', () => {
 
 // ---------------------------------------------------------------- part 2: recruiting, races, the offseason
 
-const openRun = (team: string, seed: number, delegate = false) => {
+const openSeason = (team: string, seed: number, delegate = false) => {
   const c = { ...defaultConfig(team), length: 'open' as const };
   c.delegate = { ...c.delegate, recruiting: delegate };
-  const s = newSeason(c, seed);
-  for (let i = 0; i < 30 && s.phase !== 'complete'; i++) advanceWeek(s);
-  return s;
+  return newSeason(c, seed);
 };
+/** An open-ended season, `weeks` in (30 plays it out: `advanceWeek` does nothing once it's over). */
+const openAfter = (team: string, seed: number, weeks: number, delegate = false) =>
+  seasonAfter(`open:${team}:${seed}:${delegate}`, () => openSeason(team, seed, delegate), weeks);
+const openRun = (team: string, seed: number, delegate = false) => openAfter(team, seed, 30, delegate);
 
 /** A season, its offseason and the next season's start, with the stage reveals and the opener on or off. */
 const throughOffseason = (on: boolean) => {
@@ -177,9 +182,9 @@ const stripAll = (s: SeasonState) => JSON.stringify({ ...s, moments: undefined, 
 
 describe('recruiting, races and the offseason as storylines', () => {
   it('change nothing in a season with user recruiting, and follow the user recruits', { timeout: 120000 }, () => {
-    const c = { ...defaultConfig('georgia'), length: 'open' as const };
     const go = (steps = WEEK_STEPS) => {
-      const s = newSeason(c, 3);
+      if (steps === WEEK_STEPS) return openAfter('georgia', 3, 9);
+      const s = openSeason('georgia', 3);
       const saved = WEEK_STEPS.splice(0, WEEK_STEPS.length, ...steps);
       try {
         for (let i = 0; i < 9; i++) advanceWeek(s);
