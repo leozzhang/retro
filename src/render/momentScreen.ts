@@ -43,6 +43,7 @@ export function sceneDur(m: Moment): number {
     case 'final': return 1.4 + per;
     case 'breakout': return 2.6 + per;
     case 'attention': return 2.6 + per;
+    case 'project': return 2.4 + per;
     case 'breakthrough': return 1.8 + per;
     case 'injury': return m.p ? 2.4 + per : 1.2 + per;
     case 'poll': return 1.2 + 0.12 * (m.rows?.length ?? 0);
@@ -91,6 +92,7 @@ export function drawWrap(g: CanvasRenderingContext2D, s: SeasonState, v: WrapVie
     case 'final': drawFinal(g, m, team, t); break;
     case 'breakout': drawBreakout(g, m, team, t); break;
     case 'attention': drawAttention(g, m, team, t); break;
+    case 'project': drawAttention(g, m, team, t, false); break;
     case 'breakthrough': drawBreakthrough(g, m, team, t); break;
     case 'injury': drawInjury(g, m, team, t); break;
     case 'firstStart': drawFirstStart(g, m, team, t); break;
@@ -228,13 +230,14 @@ function drawBreakout(g: CanvasRenderingContext2D, m: Moment, team: Team, t: num
 }
 
 /** National attention: the cameras find him, flashbulbs going off, his overall and the new ceiling rolling up. */
-function drawAttention(g: CanvasRenderingContext2D, m: Moment, team: Team, t: number): void {
+/** A player in the spotlight: national attention (with flashbulbs), or a project's upside coming through. */
+function drawAttention(g: CanvasRenderingContext2D, m: Moment, team: Team, t: number, flash = true): void {
   backdrop(g, team, t, 'dark');
   const p = m.p!;
   spotlight(g, 170, FLOOR, ease(seg(t, 0.1, 0.5)));
   hero(g, team, p.skin, 170, FLOOR, 6, t < 0.8 ? 'stand' : Math.floor(t * 2) % 2 ? 'cheer' : 'stand', 1);
   // Flashbulbs around him, a few at a time, from a hash of the moment and the frame.
-  if (t >= 0.4) {
+  if (flash && t >= 0.4) {
     const k = Math.floor(t * 12);
     for (let i = 0; i < 4; i++) {
       const h = hashString(`${m.id}:${k}:${i}`);

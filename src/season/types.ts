@@ -321,6 +321,9 @@ export interface Progress {
   ctc?: string;
   /** Potential his projects have unlocked of his hidden upside (also in `pot`), so it's never unlocked twice. */
   pu?: number;
+  /** Games as his coach's project in season `pjy` (a `develop` promise counts them, season/meetings.ts). */
+  pjn?: number;
+  pjy?: number;
   /** Games he took a snap in this season: 4 or fewer keeps a redshirt (season/departures.ts). */
   gp?: number;
   /** The season he redshirted: it doesn't count toward his class (season/classes.ts). */
@@ -1069,6 +1072,8 @@ export interface SeasonState {
   hof?: string[];
   /** Coaches' changes by coach id, kept across seasons and jobs (season/coaching.ts). */
   coaches?: Record<string, CoachProgress>;
+  /** Former players who stayed on as GAs (season/playerCoaches.ts): athlete id to coach id. */
+  pcoach?: Record<string, string>;
   /** Every coach's history by coach id. Kept across seasons; nothing in the sim reads it. */
   coachCareers?: Record<string, CoachCareer>;
   /** Terms the user's coaches hold (season/terms.ts). */
@@ -1119,7 +1124,7 @@ export interface MomentPlayer {
 }
 
 export type MomentKind =
-  | 'final' | 'breakout' | 'attention' | 'breakthrough' | 'injury' | 'firstStart' | 'poll' | 'heisman' | 'milestone'
+  | 'final' | 'breakout' | 'attention' | 'project' | 'breakthrough' | 'injury' | 'firstStart' | 'poll' | 'heisman' | 'milestone'
   | 'stakes' | 'progress' | 'around' | 'story' | 'decision' | 'preview'
   // Recruiting, awards, and the offseason's reveals and the season opener (season/offseasonMoments.ts).
   | 'commit' | 'award' | 'staff' | 'draft' | 'farewell' | 'signing' | 'portal' | 'opener' | 'arrivals';

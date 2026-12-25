@@ -65,6 +65,7 @@ export function newSeason(config: SeasonConfig, seed: number, year: number = CAL
     // The staffs grow through the offseason (season/coaching.ts).
     ...(prev ? { coaches: progressCoaches(prev) } : {}),
     ...(prev?.coachCareers ? { coachCareers: prev.coachCareers } : {}),
+    ...(prev?.pcoach ? { pcoach: prev.pcoach } : {}),
   };
   // Progression, morale, rosters and staffs carry over, without last season's week marks.
   for (const [id, ts] of Object.entries(prev?.teamState ?? {})) {
@@ -273,6 +274,7 @@ const progress: WeekStep = (state, ctx) => {
       const unlocks: ProjectUnlock[] = [];
       const events = progressTeam(ts, sq, grades, ctx.week, seasonRng(state, 'progress', t, ctx.week), focus, programXp(state, t), state.year, projectFocus(state, t), unlocks);
       // A project's hidden upside, coming through: the user's make the news.
+      ctx.events.unlocks = [...(ctx.events.unlocks ?? []), ...unlocks];
       if (t === user) {
         const staff = staffFor(state, t);
         for (const u of unlocks) {

@@ -1,3 +1,4 @@
+import { projectsOf, toggleProject } from './projects';
 import type { Athlete } from '../data/athletes';
 import { athleteName, healthy, starters, type Squad } from '../data/depth';
 import { overall, type Position } from '../data/positions';
@@ -93,7 +94,7 @@ export const MEETINGS = {
 export const PROMISE_LABEL: Record<PromiseKind, string> = {
   start: 'A STARTING JOB',
   snaps: 'MORE PLAYING TIME',
-  develop: 'EXTRA PRACTICE WORK',
+  develop: 'A SPOT AS A PROJECT',
   spotlight: 'AN AWARD CAMPAIGN',
   throw: 'A PASS-FIRST OFFENSE',
   run: 'A RUN-FIRST OFFENSE',
@@ -101,13 +102,13 @@ export const PROMISE_LABEL: Record<PromiseKind, string> = {
 
 /** A promise storyline's title. */
 const PROMISED: Record<PromiseKind, string> = {
-  start: 'PROMISED A START', snaps: 'PROMISED MORE SNAPS', develop: 'PROMISED EXTRA WORK', spotlight: 'PROMISED A CAMPAIGN',
+  start: 'PROMISED A START', snaps: 'PROMISED MORE SNAPS', develop: 'PROMISED A PROJECT', spotlight: 'PROMISED A CAMPAIGN',
   throw: 'PROMISED MORE PASSING', run: 'PROMISED MORE RUNNING',
 };
 
 /** The promise in a word, for buttons. */
 export const PROMISE_SHORT: Record<PromiseKind, string> = {
-  start: 'START', snaps: 'SNAPS', develop: 'DEVELOP', spotlight: 'SPOTLIGHT', throw: 'THROW MORE', run: 'RUN MORE',
+  start: 'START', snaps: 'SNAPS', develop: 'PROJECT', spotlight: 'SPOTLIGHT', throw: 'THROW MORE', run: 'RUN MORE',
 };
 
 export type Outcome = 'kept' | 'bent' | 'broken';
@@ -237,7 +238,7 @@ export function termsText(state: SeasonState, kind: PromiseKind, base?: number):
   switch (kind) {
     case 'start': return `START HIM IN AT LEAST ${t.need} OF ${when(state, t.games)}.`;
     case 'snaps': return `PLAY HIM IN AT LEAST ${t.need} OF ${when(state, t.games)}, OR START HIM ${MEETINGS.terms.snaps.starts} TIMES.`;
-    case 'develop': return `SET HIS GROUP'S PRACTICE EMPHASIS (GAME PREP) IN AT LEAST ${t.need} OF ${when(state, t.games)}.`;
+    case 'develop': return `MAKE HIM HIS POSITION COACH'S PROJECT (STAFF PAGE) FOR AT LEAST ${t.need} OF ${when(state, t.games)}.`;
     case 'spotlight': return 'NOTHING: THE SCHOOL RUNS HIS AWARD CAMPAIGN FOR YOU. ONE AT A TIME.';
     case 'throw': return `GET THE TEAM'S PASSING SHARE OF YARDS TO ${pct(b + MEETINGS.scheme)} OR MORE (NOW ${pct(b)}).`;
     case 'run': return `GET THE TEAM'S PASSING SHARE OF YARDS DOWN TO ${pct(b - MEETINGS.scheme)} OR LESS (NOW ${pct(b)}).`;
@@ -270,7 +271,7 @@ export function wantText(state: SeasonState, a: Athlete, kind: PromiseKind): str
   switch (kind) {
     case 'start': return rival && rival.id !== a.id ? `HE WANTS TO START AT ${a.pos} OVER ${rival.name} (${rival.ovr} OVR).` : `HE WANTS TO START AT ${a.pos}.`;
     case 'snaps': return 'HE WANTS TO PLAY IN MORE GAMES.';
-    case 'develop': return 'HE WANTS THE COACHES TO WORK ON HIS GAME IN PRACTICE.';
+    case 'develop': return 'HE WANTS HIS POSITION COACH TO MAKE HIM A PROJECT.';
     case 'spotlight': return 'HE WANTS THE SCHOOL TO PUSH HIM FOR NATIONAL AWARDS.';
     case 'throw': return 'HE WANTS THE OFFENSE TO THROW THE BALL MORE.';
     case 'run': return 'HE WANTS THE OFFENSE TO RUN THE BALL MORE.';
@@ -333,11 +334,17 @@ export function makePromise(state: SeasonState, id: string, kind: PromiseKind): 
     pr.gs0 = p.gs ?? 0;
     pr.pg0 = p.gp ?? 0;
     pr.tg0 = ts.gp ?? 0;
-    const a = squadFor(state, team).athletes.find((x) => x.id === id);
-    if (a) pr.eg0 = ts.eg?.[groupOf(a.pos)] ?? 0;
+    // `develop`: his games as a project so far this season (season/projects.ts).
+    pr.eg0 = p.pjy === state.year ? p.pjn ?? 0 : 0;
   }
   if (kind === 'throw' || kind === 'run') pr.base = Math.round(lastShare(state, team) * 1000) / 1000;
   p.pr = pr;
+  // A project promised in season starts now, if his group's projects can still change (season/projects.ts).
+  if (kind === 'develop' && inSeason) {
+    const a = squadFor(state, team).athletes.find((x) => x.id === id);
+    const g = a && groupOf(a.pos);
+    if (g && !(projectsOf(state, team)[g] ?? []).includes(id)) toggleProject(state, g, id);
+  }
   if (inSeason) syncPromiseStories(state, state.week);
 }
 
@@ -360,7 +367,7 @@ function countOf(ts: TeamState, p: Progress, pr: CoachPromise, a: Athlete | unde
     done = (p.gp ?? 0) - (pr.pg0 ?? 0);
     // Enough starts keep it too.
     if ((p.gs ?? 0) - (pr.gs0 ?? 0) >= MEETINGS.terms.snaps.starts) done = Math.max(done, t.need);
-  } else if (pr.kind === 'develop') done = (a ? ts.eg?.[groupOf(a.pos)] ?? 0 : 0) - (pr.eg0 ?? 0);
+  } else if (pr.kind === 'develop') done = (p.pjy === pr.year ? p.pjn ?? 0 : 0) - (pr.eg0 ?? 0);
   else return undefined;
   return { done: Math.max(0, done), played, ...t };
 }
@@ -431,7 +438,7 @@ export function promiseProgressText(state: SeasonState, id: string): string {
   const a = squadFor(state, team).athletes.find((x) => x.id === id);
   const c = countOf(ts, p, pr, a)!;
   const left = Math.max(0, c.games - c.played);
-  if (pr.kind === 'develop') return `EMPHASIS: ${c.done} OF ${c.need} WEEKS, ${left} LEFT`;
+  if (pr.kind === 'develop') return `GAMES AS A PROJECT: ${c.done} OF ${c.need}, ${left} GAMES LEFT`;
   return `${pr.kind === 'start' ? 'STARTS' : 'GAMES PLAYED'}: ${c.done} OF ${c.need}, ${left} GAMES LEFT`;
 }
 
@@ -618,7 +625,7 @@ export function syncPromiseStories(state: SeasonState, week: number): void {
     if (c) {
       s.meter = { at: Math.min(c.done, c.need), of: Math.max(1, c.need), label: `${c.done}/${c.need}` };
       if (c.done > (k.done ?? 0) && opp) {
-        const verb = pr.kind === 'start' ? `STARTED VS ${opp}` : pr.kind === 'snaps' ? `PLAYED VS ${opp}` : 'PRACTICE FOCUS ON HIS GROUP';
+        const verb = pr.kind === 'start' ? `STARTED VS ${opp}` : pr.kind === 'snaps' ? `PLAYED VS ${opp}` : `HIS COACH'S PROJECT VS ${opp}`;
         s.beats.push({ week, text: `${verb} (${c.done} OF ${c.need})`, tone: 'up' });
       }
       k.done = c.done;

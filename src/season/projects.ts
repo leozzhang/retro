@@ -6,6 +6,7 @@ import { overallRaw } from '../data/positions';
 import { clamp, hashString, mulberry32 } from '../engine/math';
 import type { Progress, SeasonState, TeamState } from './types';
 import { squadFor, staffFor } from './world';
+import { groupOf } from './emphasis';
 
 /**
  * PROJECTS (docs/COACHES.md, "Projects"): each position coach develops one player a season (two with
@@ -18,9 +19,11 @@ import { squadFor, staffFor } from './world';
  *   finds that are big (`bigPts`) rather than small (`smallPts`).
  * - `unlock`: per level-up of a project with upside left, the odds (times the coach's TEACH factor) and
  *   the points.
- * - `eye`: how a position coach sees upside: the odds he sees it when it's there (`find`, from `lo` at
- *   EYE 30 to `hi` at 95), and that he sees it when it isn't (`fooled`, `hi` at 30 to `lo` at 95).
- *   `sure` and `convinced` are the EYE his conviction words need.
+ * - `sight`: how a position coach sees upside, by his SCOUT (his eye for talent): the odds he sees it
+ *   when it's there (`find`, from `lo` at SCOUT 30 to `hi` at 95), and that he sees it when it isn't
+ *   (`fooled`, `hi` at 30 to `lo` at 95). `sure` and `convinced` are the SCOUT his conviction words need.
+ * - `conf`: a project who played gets this much confidence after the game's step (season/confidence.ts):
+ *   his coach believes in him. About a tenth of an ordinary game's move.
  * - `trust`: what grows a player's trust in his position coach: a week as his project, a level-up under
  *   him, a point of upside unlocked; and a project dropped mid-season (`drop`).
  * - `on`: false is the control: no projects anywhere, and the season plays exactly as before.
@@ -31,8 +34,9 @@ export const PROJECT = {
   take: 0.08,
   upside: { odds: [0.32, 0.07] as [number, number], potRange: [60, 88] as [number, number], young: 1.25, lowStars: 1.2, big: 0.28, smallPts: [3, 8] as [number, number], bigPts: [9, 15] as [number, number] },
   unlock: { odds: 0.35, pts: [1, 3] as [number, number] },
-  eye: { find: [0.15, 0.95] as [number, number], fooled: [0.3, 0.05] as [number, number], sure: 55, convinced: 75 },
+  sight: { find: [0.15, 0.95] as [number, number], fooled: [0.3, 0.05] as [number, number], sure: 55, convinced: 75 },
   trust: { week: 0.03, level: 0.015, unlock: 0.08, drop: 0.25 },
+  conf: 0.03,
 };
 
 const P = PROJECT;
@@ -56,19 +60,19 @@ export function upsideOf(a: Pick<Athlete, 'id'> & Partial<Athlete>): number {
 /** Upside not yet unlocked. */
 export const upsideLeft = (a: Pick<Athlete, 'id'> & Partial<Athlete>, p: Progress | undefined): number => Math.max(0, upsideOf(a) - (p?.pu ?? 0));
 
-/** Whether this coach sees upside in him: a fixed draw per coach and player, so a read only sharpens as his EYE grows. */
-export function seesUpside(coachId: string, eye: number | undefined, a: Pick<Athlete, 'id'> & Partial<Athlete>, p: Progress | undefined): boolean {
-  const t = ((eye ?? 50) - 30) / 65;
+/** Whether this coach sees upside in him: a fixed draw per coach and player, so a read only sharpens as his SCOUT grows. */
+export function seesUpside(coachId: string, scout: number | undefined, a: Pick<Athlete, 'id'> & Partial<Athlete>, p: Progress | undefined): boolean {
+  const t = ((scout ?? 50) - 30) / 65;
   const u = unit(`eye:${coachId}:${a.id}`);
-  return upsideLeft(a, p) > 0 ? u < lerp(P.eye.find[0], P.eye.find[1], t) : u < lerp(P.eye.fooled[0], P.eye.fooled[1], t);
+  return upsideLeft(a, p) > 0 ? u < lerp(P.sight.find[0], P.sight.find[1], t) : u < lerp(P.sight.fooled[0], P.sight.fooled[1], t);
 }
 
 export type Conviction = 'HUNCH' | 'FAIRLY SURE' | 'CONVINCED';
 
-/** How sure he sounds: from his EYE and whether he sees something, not from whether he's right. */
-export function conviction(eye: number | undefined, sees: boolean): Conviction {
+/** How sure he sounds: from his SCOUT and whether he sees something, not from whether he's right. */
+export function conviction(scout: number | undefined, sees: boolean): Conviction {
   if (!sees) return 'HUNCH';
-  return (eye ?? 50) >= P.eye.convinced ? 'CONVINCED' : (eye ?? 50) >= P.eye.sure ? 'FAIRLY SURE' : 'HUNCH';
+  return (scout ?? 50) >= P.sight.convinced ? 'CONVINCED' : (scout ?? 50) >= P.sight.sure ? 'FAIRLY SURE' : 'HUNCH';
 }
 
 /** How many projects a coach can carry. */
@@ -99,12 +103,12 @@ export function suggestProjects(state: SeasonState, team: string, g: Group, staf
   const prog = state.teamState[team]?.progress;
   const youth = (a: Athlete) => (a.year === 'FR' ? 2 : a.year === 'SO' ? 1.5 : 1);
   const scored = candidates(state, team, g).map((a) => {
-    const sees = seesUpside(c.id, c.r.eye, a, prog?.[a.id]);
+    const sees = seesUpside(c.id, c.r.scout, a, prog?.[a.id]);
     const room = a.potential - overallRaw(a.r, a.pos);
     return { a, sees, v: sees ? 10 + youth(a) + room / 20 : youth(a) + room / 5 };
   }).sort((x, y) => y.v - x.v || (x.a.id < y.a.id ? -1 : 1));
   const top = scored.slice(0, slotsOf(state, c));
-  return { ids: top.map((x) => x.a.id), sees: !!top[0]?.sees, sure: conviction(c.r.eye, !!top[0]?.sees) };
+  return { ids: top.map((x) => x.a.id), sees: !!top[0]?.sees, sure: conviction(c.r.scout, !!top[0]?.sees) };
 }
 
 /** This season's projects: the ones set, else every coach's suggestion. */
@@ -120,8 +124,26 @@ export function projectsOf(state: SeasonState, team: string): Partial<Record<Gro
 export function ensureProjects(state: SeasonState, team: string): TeamState['proj'] {
   if (!P.on) return undefined;
   const ts = (state.teamState[team] ??= {});
-  if (ts.proj?.y !== state.year) ts.proj = { y: state.year, g: projectsOf(state, team) };
+  if (ts.proj?.y !== state.year) ts.proj = { y: state.year, g: withPromised(state, team, projectsOf(state, team)) };
   return ts.proj;
+}
+
+/**
+ * The user's players promised a project this season (a `develop` meeting promise, season/meetings.ts)
+ * go first in their group's projects, ahead of the coach's picks.
+ */
+function withPromised(state: SeasonState, team: string, g: Partial<Record<Group, string[]>>): Partial<Record<Group, string[]>> {
+  if (team !== state.config.userTeamId) return g;
+  const staff = staffFor(state, team);
+  const out = { ...g };
+  for (const a of squadFor(state, team).athletes) {
+    const pr = state.teamState[team]?.progress?.[a.id]?.pr;
+    if (pr?.kind !== 'develop' || !pr.m || pr.year !== state.year || pr.to !== team) continue;
+    const grp = groupOf(a.pos);
+    const now = (out[grp] ?? []).filter((id) => id !== a.id);
+    out[grp] = [a.id, ...now].slice(0, slotsOf(state, staff[grp]));
+  }
+  return out;
 }
 
 /** Whether the user can change a group's projects now: freely before the first game, then once a season. */

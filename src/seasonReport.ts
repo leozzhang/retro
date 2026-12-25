@@ -1131,7 +1131,7 @@ function carouselStats(s: SeasonState, before: Map<string, string>, after: Map<s
 }
 
 function staffReport(s: SeasonState, n: number, m: Market): string[] {
-  const keys = ['scout', 'teach', 'game', 'recruit'] as const;
+  const keys = ['scout', 'teach', 'recruit'] as const;
   type K = (typeof keys)[number];
   const seated = TEAMS.flatMap((t) => Object.values(staffFor(s, t.id)).map((c) => ({ c, t })));
   const delta = (id: string, k: K) => s.coaches?.[id]?.d?.[k] ?? 0;

@@ -98,7 +98,7 @@ Leveled:
 | THE DOORMAT | floor | 3, 5, 8, 10 straight over a rival | one per mark | stripes, their name, gold fringe |
 | THE LONG HAUL | wall-lg | 5, 10, 15, 20, 25 seasons in a row at the school | one per mark | grayer hair, a better frame |
 | THE AWARDS WALL | wall-sm | each national award but the Heisman | 1, 3, 6, 10, 20 | a brass plate each, then a ribbon |
-| THE COACHING TREE | desk | a former assistant becomes a head coach or coordinator elsewhere | 1, 3, 6, 10 | a bonsai: a leaf each, blossoms for head coaches |
+| THE COACHING TREE | desk | a former assistant becomes a head coach or coordinator elsewhere, or a former player of yours stays on as a GA (season/playerCoaches.ts) | 1, 3, 6, 10 | a bonsai: a leaf each, blossoms for head coaches |
 | TO THE LEAGUE | wall-lg | each draft pick | 1, 5, 10, 25, 50, 100 | photos on a corkboard |
 | DRAFT NIGHT | wall-sm | 3+ first-rounders in one draft | 1, 2, 3 | the frame |
 | FROM NOWHERE | wall-sm | a walk-on drafted, or a 3-star or lower in rounds 1-2 | 1, 2, 4 | letters stacked |

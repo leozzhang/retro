@@ -125,9 +125,6 @@ describe('weekly emphases', () => {
     expect(snapEdge(air, 3, 8, 30)).toBeLessThan(snapEdge(option, 3, 8, 30));
     expect(passOdds(0.5, 3, 8)).toBeGreaterThan(passOdds(0.5, 1, 10));
     expect(passOdds(0.5, 3, 1)).toBeLessThan(passOdds(0.5, 1, 10));
-    // A better game-day coach makes it count more.
-    const better = driveMods(undefined, emphasisMods(staffAt('georgia', 90), { DL: 'dl-rush' }), 0.62)!;
-    expect(snapEdge(better, 3, 8, 30)).toBeLessThan(snapEdge(air, 3, 8, 30));
   });
 
   it('a group counts by its share of the unit: the DL moves more than the TE', () => {

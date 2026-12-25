@@ -55,7 +55,7 @@ const CARD_Y = LIST_Y + CAROUSEL_ROWS * LINE + 4;
 export const CAROUSEL_ADVANCE = { x: VIEW_W - 108, y: 5, w: 100, h: 13 };
 export const HIRING_ACTIONS = ['OFFER', 'INTERVIEW'] as const;
 
-const SHORT: Record<RatingName, string> = { scout: 'SCT', teach: 'TCH', game: 'GAM', recruit: 'REC', develop: 'DEV', eval: 'EVL', eye: 'EYE' };
+const SHORT: Record<RatingName, string> = { scout: 'SCT', teach: 'TCH', game: 'GAM', recruit: 'REC', develop: 'DEV', eval: 'EVL' };
 
 export function carouselTabAt(x: number, y: number): number {
   if (y < TAB_Y || y >= TAB_Y + TAB_H) return -1;

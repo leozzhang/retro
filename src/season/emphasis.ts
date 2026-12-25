@@ -87,7 +87,7 @@ export function emphasisMods(staff: Staff, picks: Picks | undefined): TeamMods |
   for (const g of GROUPS) {
     const fx = emphasisById(picks[g])?.effect;
     if (!fx) continue;
-    const size = KIND_BASE[fx.kind]() * EMPHASIS.when[fx.when] * GROUP_WEIGHT[g] * coachFactor(staff[g].r.game);
+    const size = KIND_BASE[fx.kind]() * EMPHASIS.when[fx.when] * GROUP_WEIGHT[g] * coachFactor(undefined);
     (GROUP_SLOTS[g].unit === 'def' ? out.def : out.off).push({ ...fx, size });
   }
   return out.off.length || out.def.length ? out : undefined;

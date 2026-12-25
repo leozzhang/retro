@@ -1,3 +1,4 @@
+import { generatedAthlete } from './depth';
 import { clamp, gauss, hashString, mulberry32, pick } from '../engine/math';
 import { defStyle, type DefStyle } from './identity';
 import { FIRST_NAMES, LAST_NAMES } from './names';
@@ -26,16 +27,14 @@ export const COACH_TITLE: Record<CoachRole, string> = {
 };
 
 export interface CoachRatings {
+  /**
+   * The weekly scouting report he finds; for a position coach also his eye for talent, how well he sees
+   * a player's hidden upside (season/projects.ts: his projects, a recruit's evaluation note).
+   */
   scout: number;
   teach?: number;
-  game?: number;
   /** Position coaches: how much interest he builds with a portal target each round (season/portal.ts). */
   recruit?: number;
-  /**
-   * Position coaches: his eye for talent, how well he sees a player's hidden upside (season/projects.ts):
-   * the projects he suggests, and the upside note on a recruit's evaluation (season/recruiting.ts).
-   */
-  eye?: number;
 }
 
 export interface Coach {
@@ -122,7 +121,8 @@ export function buildStaff(team: Team): Staff {
     const r: CoachRatings = { scout: rating() };
     if (isGroup(role)) {
       r.teach = rating();
-      r.game = rating();
+      // A GAME rating used to be drawn here (it did nothing); the draw stays so every rating after it is as before.
+      rating();
     }
     const c: Coach = { id: `${team.id}-${role.toLowerCase()}`, role, first, last, age, r };
     if (role === 'DC') c.style = defStyle(team.id);
@@ -131,9 +131,6 @@ export function buildStaff(team: Team): Staff {
   // Recruiting is drawn on its own stream, so the ratings above are the same as before it existed.
   const rr = mulberry32(hashString(`staff-recruit:${team.id}`));
   for (const g of GROUPS) staff[g].r.recruit = Math.round(clamp(level + gauss(rr) * STAFF.ratingSd, STAFF.min, STAFF.max));
-  // The eye for talent too.
-  const re = mulberry32(hashString(`staff-eye:${team.id}`));
-  for (const g of GROUPS) staff[g].r.eye = Math.round(clamp(level + gauss(re) * STAFF.ratingSd, STAFF.min, STAFF.max));
   cache.set(team.id, staff);
   return staff;
 }
@@ -167,18 +164,26 @@ function headCoachFrom(id: string, level: number, [a0, a1]: [number, number], rn
 /**
  * A coach id, read back: `<team>-<role>` for the staff he was generated on, `<team>-<role>.<year>.<n>`
  * for candidate `n` from outside FBS for that chair in the offseason after `year`, or
- * `<team>-<group>.<year>.ga<n>` for a graduate assistant who joined that offseason, leaning to `group`.
- * Ids are his for life, wherever he coaches later, like an athlete's.
+ * `<team>-<group>.<year>.ga<n>` for a graduate assistant who joined that offseason, leaning to `group`,
+ * and `<team>-<group>.<year>.ga<n>.<player>` for one of the program's own players who stayed on as a GA
+ * (season/playerCoaches.ts), his athlete id with `-` written `~`. Ids are his for life, wherever he
+ * coaches later, like an athlete's.
  */
-export function parseCoachId(id: string): { team: Team; role: AnyRole; year?: number; n?: number; ga?: boolean } | undefined {
+export function parseCoachId(id: string): { team: Team; role: AnyRole; year?: number; n?: number; ga?: boolean; player?: string } | undefined {
   const cut = id.lastIndexOf('-');
-  const [r, year, n] = id.slice(cut + 1).split('.');
+  const [r, year, n, ...rest] = id.slice(cut + 1).split('.');
   const role = ([...COACH_ROLES, 'HC'] as AnyRole[]).find((x) => x.toLowerCase() === r);
   const team = TEAMS.find((t) => t.id === id.slice(0, cut));
   if (!role || !team) return undefined;
   if (year === undefined) return { team, role };
   const ga = n?.startsWith('ga');
-  return { team, role, year: Number(year), n: Number(ga ? n.slice(2) : n), ...(ga ? { ga } : {}) };
+  const player = ga && rest.length ? rest.join('.').replace(/~/g, '-') : undefined;
+  return { team, role, year: Number(year), n: Number(ga ? n.slice(2) : n), ...(ga ? { ga } : {}), ...(player ? { player } : {}) };
+}
+
+/** The GA id of a former player who stays on at his program (see `parseCoachId`). */
+export function playerCoachId(team: string, group: Group, year: number, n: number, player: string): string {
+  return `${team}-${group.toLowerCase()}.${year}.ga${n}.${player.replace(/-/g, '~')}`;
 }
 
 const hireCache = new Map<string, Coach | HeadCoach>();
@@ -193,17 +198,19 @@ function hireFrom(id: string, team: Team, role: AnyRole, year: number, ga = fals
   if (role === 'HC') c = headCoachFrom(id, level, HEAD.hireHcAge, rng, year + 1);
   else {
     const rating = () => Math.round(clamp(level + gauss(rng) * STAFF.ratingSd, STAFF.min, STAFF.max));
-    const first = pick(rng, FIRST_NAMES);
-    const last = pick(rng, LAST_NAMES);
+    let first = pick(rng, FIRST_NAMES);
+    let last = pick(rng, LAST_NAMES);
     const [a0, a1] = ga ? GA.age : HEAD.hireAge;
-    const age = a0 + Math.floor(rng() * (a1 - a0 + 1));
+    let age = a0 + Math.floor(rng() * (a1 - a0 + 1));
+    // A former player keeps his own name, a year or two out of school.
+    const pl = parseCoachId(id)?.player;
+    const a = pl ? generatedAthlete(pl) : undefined;
+    if (a) [first, last, age] = [a.first, a.last, GA.age[0] - 1 + (age % 2)];
     const r: CoachRatings = { scout: rating() };
     if (isGroup(role)) {
       r.teach = rating();
-      r.game = rating();
+      rating(); // the old GAME draw, kept so RECRUIT is as before
       r.recruit = rating();
-      // Drawn last, so everything above is as it was before the eye existed.
-      r.eye = rating();
     }
     // A new DC runs the program's defense for now, so identities stay the program's (docs/COACHES.md).
     c = { id, role, first, last, age, from: year + 1, r, ...(role === 'DC' ? { style: defStyle(team.id) } : {}) };
@@ -251,7 +258,7 @@ const ADJUST_SPREAD = 0.8;
 export const ROLE_KEYS: Record<AnyRole, RatingName[]> = {
   HC: ['develop', 'recruit', 'eval', 'game'],
   OC: ['scout'], DC: ['scout'], TRAINER: ['scout'],
-  ...(Object.fromEntries(GROUPS.map((g) => [g, ['scout', 'teach', 'game', 'recruit', 'eye']])) as Record<Group, RatingName[]>),
+  ...(Object.fromEntries(GROUPS.map((g) => [g, ['scout', 'teach', 'recruit']])) as Record<Group, RatingName[]>),
 };
 
 /** How far a coach's ratings for another chair stray from his own level (SD). */

@@ -281,8 +281,14 @@ export function progressTeam(
         pool += x;
       }
       for (const id of here) {
-        prog[id].xp += Math.round(pool / here.length);
-        addTrust(prog[id], proj.coach[grp].id, PROJECT.trust.week);
+        const p = prog[id];
+        p.xp += Math.round(pool / here.length);
+        addTrust(p, proj.coach[grp].id, PROJECT.trust.week);
+        // Games as a project this season: a "make me a project" promise counts them (season/meetings.ts).
+        if (year !== undefined) {
+          if (p.pjy !== year) Object.assign(p, { pjy: year, pjn: 0 });
+          p.pjn = (p.pjn ?? 0) + 1;
+        }
       }
     }
   }

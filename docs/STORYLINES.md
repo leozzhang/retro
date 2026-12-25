@@ -33,6 +33,7 @@ Tier 3 is the biggest; `w` orders moments within a tier.
 | --- | --- | --- |
 | `final` | first, always | your game. Its style is win, loss, `upset` (beat a team ranked 6+ spots higher or while unranked: STORM THE FIELD, confetti), `stunned` (the reverse: rain), `rivalry` (the series under you), `title` (conference champions), `champion`. It shows the score slam, the AP rank rolling, and the game ball (your best line by `impact`). |
 | `breakout` | 3 | a breakout on your team: the leap, the dev trait flipping, the bars filling, and the spark's backstory ("4 WEEKS AGO HE STEPPED IN FOR...") |
+| `project` | 2 | THE PROJECT: a project's hidden upside comes through (COACHES.md, PROJECTS): the spotlight without the flashbulbs, his potential rolling up, his coach and the potential before and after. One card a player for the week; none if he broke out that week |
 | `attention` | 3 | your player gains national attention (docs/ATTENTION.md): flashbulbs, overall and potential rolling up, his FBS rank at his position and season line |
 | `breakthrough` | 2 | a big level-up: overall rolling up, the bars |
 | `injury` | 3 for a playmaker out 2+ weeks (`MOMENTS.keyW`), else 2 | a starter hurt: him down in red, then the next man up runs in with his card, career starts and "HIS TIME: AT #12 LSU" (from `newStarters`, so it's the man who'll actually start) |

@@ -1,3 +1,4 @@
+import { projectsOf } from './season/projects';
 import { describe, expect, it } from 'vitest';
 import { starters } from './data/depth';
 import { overall } from './data/positions';
@@ -96,7 +97,9 @@ describe('promises', () => {
     makePromise(s, a, 'develop');
     const st = promiseStory(s, a)!;
     expect(st.status).toBe('open');
-    expect(st.stakes).toContain('EMPHASIS: 0 OF');
+    expect(st.stakes).toContain('GAMES AS A PROJECT: 0 OF');
+    // Promised in season: he goes on his position coach's projects now.
+    expect(Object.values(projectsOf(s, user)).flat()).toContain(a);
     judgeMeetingPromises(s);
     expect(st.status).toBe('resolved');
     expect(st.outcome).toMatch(/^BROKEN/);
@@ -111,7 +114,7 @@ describe('promises', () => {
     const pa = ts.progress![a];
     played(s, a, pa.pr!.games!, pa.pr!.need!);
     const pot0 = squadFor(s, user).athletes.find((x) => x.id === b)!.potential;
-    // His group's emphasis weeks, enough to keep it.
+    // His games as a project, enough to keep it.
     ts.progress![b].pr!.eg0 = -100;
     judgeMeetingPromises(s);
     expect(pa.c).toBeCloseTo(MEETINGS.payoff.conf, 5);

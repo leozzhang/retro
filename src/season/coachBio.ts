@@ -1,3 +1,4 @@
+import { generatedAthlete } from '../data/depth';
 import { anyCoach, COACH_ROLES, parseCoachId, type AnyRole } from '../data/coaches';
 import { REGION, TEAM_STATE } from '../data/fbs/geo';
 import { TEAM_HISTORY } from '../data/fbs/history';
@@ -45,6 +46,8 @@ export interface PlayingCareer {
   /** WALK-ON, 4-YR STARTER, ALL-CONFERENCE, STARTER or RESERVE. */
   line: string;
   nfl?: { city: string; years: number };
+  /** A former player of the program who stayed on to coach (season/playerCoaches.ts): his athlete id. */
+  player?: string;
 }
 
 /** One coaching stop: an FBS program (`team`) or a place outside FBS (`label`). */
@@ -128,8 +131,11 @@ export function coachBio(id: string): CoachBio {
   // coach `tenure` seasons before the first season.
   const hiredAt = at.year !== undefined ? at.year + 1 : CALENDAR.year - coachTraits(id).tenure;
 
-  // Playing career.
-  if (rng() < (role === 'TRAINER' ? BIO.playedTrainer : BIO.played)) {
+  // Playing career: a former player's is his own, at the program that kept him.
+  const a = at.player ? generatedAthlete(at.player) : undefined;
+  if (at.player && a) {
+    out.played = { team: team.id, pos: a.pos, from: at.year! - 3, to: at.year!, line: 'STAYED ON TO COACH', player: at.player };
+  } else if (rng() < (role === 'TRAINER' ? BIO.playedTrainer : BIO.played)) {
     const school = schoolNear(rng, team.profile.prestige, region, BIO.playDrop);
     const pos = pickOf(rng, PLAYED[role]);
     const from = born + 18;

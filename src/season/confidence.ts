@@ -1,3 +1,4 @@
+import { PROJECT } from './projects';
 import { CULTURE, simCulture } from './culture';
 import type { Athlete, DevTrait } from '../data/athletes';
 import { healthOf, healthy, HEALTH, starters, type Squad } from '../data/depth';
@@ -335,9 +336,14 @@ export function confidenceStep(
   const slotOf = new Map(START_SLOTS.filter((sl) => lineup[sl]).map((sl) => [lineup[sl].id, sl]));
   const look = (id: string) => seen && { line: seen.lines.get(id), edge: seen.edge };
   const rate = 1 + CULTURE.fx.confRate * simCulture(state, team).style;
+  // A project who played gets a little more: his coach believes in him (season/projects.ts).
+  const projects = ts.proj?.y === state.year ? new Set(Object.values(ts.proj.g).flat()) : undefined;
   for (const a of squad.athletes) {
     const g = gradeOf(a.id);
-    if (g) updateConfidence(entry(a.id), g, a.pos, look(a.id), slotOf.get(a.id), rate);
+    if (!g) continue;
+    const p = entry(a.id);
+    updateConfidence(p, g, a.pos, look(a.id), slotOf.get(a.id), rate);
+    if (projects?.has(a.id)) p.c = round3(clamp((p.c ?? 0) + PROJECT.conf, -1, 1));
   }
   for (const p of Object.values(prog)) {
     if (!p.bh) continue;

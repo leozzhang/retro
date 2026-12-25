@@ -2,7 +2,7 @@
 
 Every program has a staff: an OC, a DC, nine position coaches and a head trainer. Their ratings:
 - **Scouting:** how much of the weekly scouting report each coach finds, and how precisely.
-- **Projects:** a position coach's projects, and his EYE for upside (below).
+- **Projects:** a position coach's projects; his SCOUT is also his eye for hidden upside (below).
 - **The DC's style:** the DC carries the defense's style (aggressive, balanced or soft).
 - **The DC's in-game adjustments (ADJUST):** how fast and how well the CPU defense learns your offense during a live game ([DEFENSE.md](DEFENSE.md)).
 
@@ -18,7 +18,7 @@ Recruiting effects, coaches over time and the carousel are below and in [CAROUSE
 | Staff page | sidebar STAFF and the program page's STAFF tab (`src/render/staffScreen.ts`, `Game.updateStaffPage`) |
 | Room credit | `src/season/roomCredit.ts` (`ROOM`, `roomCredits`, `coachPicks`, `blendPicks`) |
 | Bios | `src/season/coachBio.ts` (`BIO`, `coachBio`, `coachStops`) |
-| Projects, upside, EYE, trust | `src/season/projects.ts` (`PROJECT`) |
+| Projects, upside, trust | `src/season/projects.ts` (`PROJECT`) |
 | Terms, loyalty, staff calls | `src/season/terms.ts` (`TERMS`), `src/season/carousel.ts` (`willParts`, `interestOf`, `readOf`, calls) |
 
 ## Staffs
@@ -53,7 +53,7 @@ Head coaches, offseason growth, and the coaching carousel (plan: [CAROUSEL_PLAN.
     - teach: his group's level-ups per player, against the same group league-wide (×0.8)
     - scout: wins over the pregame odds (`winOdds`) a game (×0.4), a stand-in for reads that came true
     - recruit: portal signings less half the misses (targets he built interest with who signed elsewhere) (×0.8)
-    - game: the share of games his group practiced on an emphasis (×1.5). Only the user picks emphases, so CPU staffs grow GAME from arc and age alone
+    - (position coaches no longer carry GAME; the head coach's GAME grows from arc and age alone)
     - a head coach's develop: the program's level-ups per player (×0.8); his recruit: the program's signings less misses; his eval: no work
     - a coach hired this offseason did none of the season's work
   - **Comfort:** after 5 seasons in one chair growth halves. Starting tenure is seeded (0–8), so some coaches start comfortable. A move restarts it, with +1.
@@ -110,7 +110,7 @@ Head coaches, offseason growth, and the coaching carousel (plan: [CAROUSEL_PLAN.
   - They grow each offseason under that group's coach, with no work of their own.
   - In the carousel, they're candidates for any position chair at their program, and they always accept. On the HIRING tab they show as YOUR GA.
   - They move on after 3 seasons, and new ones fill the slots at the close.
-  - Former players as GAs wait on graduation.
+  - Some are former players (below).
 - **Coaching trees** (step 7):
   - `treeOf(root)` lists the coaches who have worked under him and now sit at another program. `treeScore` counts 3 for a head coach on it and 1 for a coordinator.
   - The user's tree shows on MY STAFF.
@@ -121,9 +121,8 @@ Head coaches, offseason growth, and the coaching carousel (plan: [CAROUSEL_PLAN.
 
 | Rating | Who has it | What it does |
 | --- | --- | --- |
-| SCOUT | everyone | Which report items his section finds (`SCOUT_TIERS`), and how precise his tendencies are (`pctAt`). Position coaches also need it for their emphasis suggestion |
-| TEACH | position coaches | How hard his emphasis steers his players' level-ups (`coachFactor`: 0.8 at 30, 1 at 50, 1.45 at 95) |
-| GAME | position coaches | How much his emphasis shows up in simulated play (same factor) |
+| SCOUT | everyone | Which report items his section finds (`SCOUT_TIERS`), and how precise his tendencies are (`pctAt`). A position coach's eye for talent: whether he sees a player's hidden upside (PROJECTS, below) and recruiting's MORE IN HIM evaluations |
+| TEACH | position coaches | His group's XP ×(1 + 0.05·z) against his tier (`groupXp`), how hard a project's level-ups are steered, and a second project slot at 75+ |
 | RECRUIT | position coaches | How much interest he builds with a transfer-portal target each round ([PORTAL.md](PORTAL.md)). Drawn on its own stream (`staff-recruit:<team>`), so every other rating is unchanged |
 
 **ADJUST** (`dcAdjust`, `data/coaches.ts`) is the DC's in-game rating:
@@ -161,7 +160,7 @@ Head coaches, offseason growth, and the coaching carousel (plan: [CAROUSEL_PLAN.
 ## Weekly emphases (retired from the UI)
 Picking an emphasis every week was a chore: the user clicked whichever one was suggested. Its game-day effect hasn't reached any game since the engine took over every snap (ENGINEDRIVES.md, phase 4). **PROJECTS replaced it** (below). The code stays (`season/emphasis.ts`, `DriveMods` in the drive sim) and `TeamState.emph` is never set, so every team practices on STANDARD. Its calibration notes are in git history.
 
-**Flag: the position coaches' GAME rating no longer does anything.** It only fed the emphasis's game-day effect. Either give it a job on the field (a group edge in engine games), or fold it out of the position coaches' ratings. Not decided.
+**Position coaches no longer carry GAME** (it only fed the emphasis's game-day effect). Its draw in `buildStaff` and `hireFrom` stays and is discarded, so every rating after it is as before. Their overall is now the mean of SCOUT, TEACH and RECRUIT.
 
 ## Room credit belongs to the coach (`season/roomCredit.ts`)
 The NFL pull recruits and transfers read (`nfl[g]` in `buildBoard` and `recruitSchools`) used to be the program's alone: its draft picks by group over the last three drafts, plus `haloPicks`. Now it's a blend: `(1 - ROOM.coach) × program + ROOM.coach × scale × coach`, where `coach` is the credit of the group's position coach today, wherever he earned it.
@@ -192,8 +191,11 @@ The NFL pull recruits and transfers read (`nfl[g]` in `buildBoard` and `recruitS
 Each position coach names **projects** for the season: one, two with TEACH `twoAt` 75+ or the TWO PROJECTS term. The user's are set at camp from his pick (`suggestProjects`), changed freely before the first game and once a group after it. CPU staffs keep their coaches' picks, so the league plays the same rules.
 - **XP:** a project takes `take` 8% of his roommates' game XP (`progressTeam`), so the room's total is unchanged. It's a real cost to the others.
 - **Hidden upside** (`upsideOf`, seeded by id, never shown): most players have none. The odds run from 32% at potential 60 down to 7% at 88, ×1.25 for freshmen and sophomores, ×1.2 for 2-stars. Of those, 28% have 9–15 points and the rest 3–8.
-- **Unlocks:** each level-up while a project, with upside left, has a 35% chance to raise his potential 1–3 points (`Progress.pot`, `Progress.pu`), up to his upside. The user's unlocks make news (`PROJECT: NAME POTENTIAL 71 TO 74. COACH SAW IT IN HIM`), and the coach's page counts them.
-- **EYE, a new position-coach rating** (drawn on its own stream, so no other rating moved): whether he sees a player's upside (`seesUpside`: 15% at EYE 30 to 95% at 95; fooled by none 30% down to 5%). His pick goes to a player he sees upside in, else to the young player with the most room. How sure he is: HUNCH, FAIRLY SURE (55+), CONVINCED (75+). It also adds MORE IN HIM THAN HIS RANKING to recruiting's position-coach evaluations.
+- **Unlocks:** each level-up while a project, with upside left, has a 35% chance to raise his potential 1–3 points (`Progress.pot`, `Progress.pu`), up to his upside. The user's unlocks make news (`PROJECT: NAME POTENTIAL 71 TO 74. COACH SAW IT IN HIM`) and a Week Wrap moment, THE PROJECT (kind `project`, tier 2, one card a player for the week's whole rise, none if he broke out that week: [STORYLINES.md](STORYLINES.md)). The coach's page counts them.
+- **Confidence:** a project who played gets `PROJECT.conf` +0.03 confidence a week ([CONFIDENCE.md](CONFIDENCE.md)).
+- **A player can ask to be one:** the meeting promise PROJECT (kind `develop`, [MEETINGS.md](MEETINGS.md)) is kept by his games as a project (`Progress.pjn`, counted in `progressTeam`). Promised in season, he goes on his group's projects at once; promised in the offseason, he goes first in next season's picks (`withPromised`).
+- **The leaving list** shows a gold P by a project's name, and his card says `PROJECT OF J. HILL: 12% TO LEAVE, 31% IF HE WEREN'T` (`EntryOdds.held`, [PORTAL.md](PORTAL.md)).
+- **SCOUT is his eye for talent** (`PROJECT.sight`): whether he sees a player's upside (`seesUpside`: 15% at SCOUT 30 to 95% at 95; fooled by none 30% down to 5%). It was a separate EYE rating at first; folded into SCOUT so position coaches carry three ratings that all do something (SCOUT, TEACH, RECRUIT; GAME, which did nothing for them, is gone too). His pick goes to a player he sees upside in, else to the young player with the most room. How sure he is: HUNCH, FAIRLY SURE (55+), CONVINCED (75+). It also adds MORE IN HIM THAN HIS RANKING to recruiting's position-coach evaluations.
 - **Trust** (`Progress.ct`, toward the coach `ctc`): +0.03 a week as his project, +0.015 a level-up under him, +0.08 an unlock; a project dropped mid-season loses 0.25. The carousel's bond is the larger of the time bond and trust, so a coach's projects react most when he leaves (`REACT`, below).
 - **The portal** (`projectTerm` in `entryOdds`): a project whose coach is still here is held by `REACT.project` 1.2 × trust, weighed by his temperament (team-first players more, proud ones less), less if he's buried on the depth chart and proud, less if he wants to win and is losing. A buried player who wasn't close to the coach who left gets a fresh start under the new one (`REACT.fresh` 0.4 × (1 − PT) × (1 − bond)), never more than the leaving pushes him.
 - **`PROJECT.on` false is the control** (no projects; plays the same as before, tested).
@@ -225,7 +227,7 @@ The carousel's rules are in [CAROUSEL_PLAN.md](CAROUSEL_PLAN.md). What the user 
 - **In his score** (`willParts`): a term he asked for is worth `TERMS.asked` 0.5, one he didn't 0.1. A CPU school gives him one thing he asked for, implicitly (`TERMS.cpu` 0.25), so an offer of yours with no terms starts 0.25 behind for a coach with asks. Planning wins him, not a free bonus.
 - **Also for your chairs only:** your word (0.6 per point of credibility over 0.5) and, for climbers, your tree (0.05 a point, at most 0.3: COACHES GET JOBS HERE). CPU chairs score exactly as before, so the league's calibration holds; a delegated carousel scores your chairs like a CPU staff's.
 - **A term is given when he signs** (`grantTerms`) and held in `SeasonState.staffTerms`. Taking one back (`revokeTerm`; a new ASST HC or SUCCESSOR takes it from the last) breaks it: his loyalty −25 and your word −0.08. Terms leave with the coach.
-- Left for later: PLAY-CALLER (needs the GAME rating to matter on the field) and HIS GUY (a coordinator names a position coach you must hire).
+- Left for later: PLAY-CALLER (needs a coordinator rating that matters on the field) and HIS GUY (a coordinator names a position coach you must hire).
 
 **Loyalty** (`CoachProgress.loy`, your assistants, 0–100, 50 to start): +15 for a term he asked for, +5 for one he didn't, +5 for staying after a call, −20 for a block, −25 for a broken term. It holds him when a CPU school offers: `TERMS.loyal` 0.6 per 50 points over 50, plus the terms he holds.
 
@@ -236,8 +238,15 @@ The carousel's rules are in [CAROUSEL_PLAN.md](CAROUSEL_PLAN.md). What the user 
 
 Kansas after one season (seed 5) drew three calls in round one and one later, which is about what a program losing assistants sees. Georgia, Boise State, Toledo and Utah drew none: nobody wanted to leave.
 
+## Former players become coaches (`season/playerCoaches.ts`)
+- **Who:** at graduation (`runDepartures`), an undrafted senior out of eligibility with a coach's mind (`mindOf`: temperament `lead`, team-first, starts to 36, trust in his position coach, ±`sd` noise) at least `PLAYER_COACH.min` 1. Each program keeps its best one with odds `odds` 0.35 a year.
+- **Where:** only into a GA slot that opened this offseason: the generated GA the carousel's `refreshGAs` put there never arrives. So the number of GAs, their level (staff level −10) and the carousel are as before; he just has a name and a past. He works in his own position group's room.
+- **His id** keeps his athlete id: `<team>-<group>.<year>.ga<n>.<player>`, the player's `-` written `~` (`playerCoachId`, `parseCoachId(...).player`). So he's rebuilt from his id like any coach, with his own name, aged 22–23. `SeasonState.pcoach` maps the player to his coach id, carried across seasons.
+- **What shows:** his STAFF card's CAREER tab has his real playing career (STAYED ON TO COACH, a link to HIS PLAYER CARD); his LETTERMEN plaque says where he coaches now (`NOW: GA, KU`, then wherever the carousel takes him); the user's get a news line; the office's COACHING TREE counts them as branches ([OFFICE.md](OFFICE.md)).
+- **From there** he's a GA like any other: he grows (young, so he leans riser), joins the carousel's pools, can be promoted and can climb.
+- **`PLAYER_COACH.on` false is the control.** At the start every generated GA joined the same year, so few slots open in the first two offseasons; it settles once they move on.
+
 ## Later
-- **Former players become coaches:** graduates with a coach's mind go to GA chairs with real bios (their school, their stats, their plaque), and the LETTERMEN plaque says where they coach now.
-- **PLAY-CALLER and HIS GUY terms** (above), and a job for the GAME rating.
+- **PLAY-CALLER and HIS GUY terms** (above).
 - **On hold from the brainstorm:** staff opinions, area recruiters, halftime adjustments, assistant awards, staff chemistry.
 - **Specializations:** recruiter, motivator (morale), developer.

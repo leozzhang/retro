@@ -415,7 +415,7 @@ function attDemand(c: Ctx, a: Athlete): Call | undefined {
     prompt: `${named(a)} AND HIS FAMILY WANT MORE NOW THAT THE NATION IS WATCHING: ${PROMISE_LABEL[want]}.`,
     options: [
       { id: 'agree', label: 'AGREE', sub: 'GIVE HIM WHAT HE ASKS FOR THE REST OF THE SEASON.', eff: [{ k: 'promise', id: a.id, kind: want }, { k: 'mood', id: a.id, v: CALLS.mood.more }, { k: 'pull', id: a.id, v: -CALLS.pull * 2 }] },
-      { id: 'counter', label: 'OFFER EXTRA WORK INSTEAD', sub: 'THE POSITION COACH BUILDS PRACTICE AROUND HIS GAME.', eff: [{ k: 'promise', id: a.id, kind: 'develop' }, { k: 'mood', id: a.id, v: -CALLS.mood.little }] },
+      { id: 'counter', label: 'MAKE HIM A PROJECT INSTEAD', sub: 'HIS POSITION COACH TAKES HIM ON AS A PROJECT.', eff: [{ k: 'promise', id: a.id, kind: 'develop' }, { k: 'mood', id: a.id, v: -CALLS.mood.little }] },
       { id: 'refuse', label: 'SAY NO', sub: 'NOBODY IS BIGGER THAN THE TEAM.', eff: [{ k: 'mood', id: a.id, v: -CALLS.mood.lot }, { k: 'pull', id: a.id, v: CALLS.pull * 2 }, { k: 'team', v: CALLS.team.little }] },
     ],
   };

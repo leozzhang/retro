@@ -43,6 +43,7 @@ After each game he played:
 - **Why the mix:** on grades alone, confidence barely tracked anything visible. Starting QBs' confidence correlated 0.04 with their last 3 results and 0.10 with their box scores. A quarter of them were "slumping" at any time, and half of those had won 2 of their last 3 with big numbers. A good QB on a good team is expected to succeed on most snaps, so he could win and put up a milestone while grading a little under it.
   - Now (2 seasons, every regular week from week 5) the correlations are 0.64 with results and 0.63 with box score for QBs, 0.55-0.66 for backs and receivers, and 0.47 with results for corners.
   - Slumping QBs who won 2 of their last 3 fell from 48% to 8%; hot ones who lost 2 of 3, from 44% to 11%.
+- **A project** (COACHES.md, PROJECTS) who played gets `PROJECT.conf` +0.03 on top: his coach's attention shows. In the report it adds about 4 breakouts a season (56.8 to 60.6) and leaves the starters' spread where it was (SD 0.298).
 - **Weeks he doesn't play:** no change.
 - **New season** (`carryConfidence`): half carries over; starts, sparks, windows and penalties clear.
 - **XP:** the progression multiplier's confidence part is `1 + 0.1 × conf` (0.9–1.1), as before but from the stored value instead of the last 3 grades.

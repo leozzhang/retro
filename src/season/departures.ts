@@ -11,6 +11,7 @@ import { classIn, outOfEligibility } from './classes';
 import { latestPoll } from './polls';
 import { DRAFT_PICKS, draftNoise, draftOrder, draftSchedule, draftValue } from './draft';
 import { temperament } from './morale';
+import { placePlayerCoaches } from './playerCoaches';
 import { dropPlayer } from './portal';
 import type { DeclareEntry, Departure, DeparturesState, DraftPick, NewsItem, PromiseKind, SeasonState } from './types';
 import { seasonRng, squadFor } from './world';
@@ -253,6 +254,8 @@ export function runDepartures(state: SeasonState): void {
   }
   d.gone = gone;
   d.left = left;
+  // Some undrafted seniors stay on as GAs (season/playerCoaches.ts).
+  placePlayerCoaches(state, pool.filter((x) => x.grad), new Set(taken.keys()));
   const h = state.history.find((s) => s.year === state.year);
   if (h) h.draft = picks;
   state.news.push(...draftNews(state, picks, gone));

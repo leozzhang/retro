@@ -632,7 +632,7 @@ export function evaluation(state: SeasonState, id: string): Evaluation | undefin
   if (worst && worst.d < -1 && NOTES[worst.k]) notes.push(NOTES[worst.k]![1]);
   // His position coach's eye (season/projects.ts): hidden upside he sees, or thinks he does. A project later.
   const coach = staffFor(state, user)[groupOf(p.pos)];
-  if (effort >= 2 && seesUpside(coach.id, coach.r.eye, p.a, undefined)) notes.unshift('MORE IN HIM THAN HIS RANKING');
+  if (effort >= 2 && seesUpside(coach.id, coach.r.scout, p.a, undefined)) notes.unshift('MORE IN HIM THAN HIS RANKING');
   return { ready, ceiling, sure, notes };
 }
 

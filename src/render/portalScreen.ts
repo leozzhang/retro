@@ -9,7 +9,7 @@ import { VIEW_W } from '../engine/constants';
 import { hashString } from '../engine/math';
 import { groupOf } from '../season/emphasis';
 import {
-  buildBoard, entrant, LAST_ROUND, leaning, MIN_COUNT, MOTIVE_LABEL, offerBlock, offerCap, openSpots, PORTAL, race, type Race, REASON_LABEL, rosterRoom,
+  buildBoard, entrant, entryOdds, LAST_ROUND, leaning, MIN_COUNT, MOTIVE_LABEL, offerBlock, offerCap, openSpots, PORTAL, race, type Race, REASON_LABEL, rosterRoom,
   STANDING_LABEL, standing, suitors, topMotives, type Board, type Standing,
 } from '../season/portal';
 import { SCOUT_TIERS } from '../season/scouting';
@@ -22,6 +22,7 @@ import { drawHint } from './hud';
 import { ovrColor, shortName } from './rosterScreen';
 import { inBox } from './teamScreen';
 import { text } from './text';
+import { staffFor } from '../season/world';
 
 /**
  * The transfer portal (docs/PORTAL.md): the BOARD of entrants with your standing with each and his
@@ -441,6 +442,12 @@ function drawRoom(g: CanvasRenderingContext2D, s: SeasonState, board: Board): vo
   if (!gone.length) text(g, round ? 'NO ONE ENTERED' : 'NOT OPEN YET', x2, y0 + 40, { color: DIM, shadow: false });
 }
 
+/** One of the user's projects this season (season/projects.ts). */
+function isProject(s: SeasonState, id: string): boolean {
+  const pj = s.teamState[s.config.userTeamId]?.proj;
+  return pj?.y === s.year && Object.values(pj.g).some((ids) => ids?.includes(id));
+}
+
 function drawLeaving(g: CanvasRenderingContext2D, s: SeasonState, board: Board, v: PortalView): void {
   const p = s.portal!;
   const round = s.offseason?.round ?? 0;
@@ -476,6 +483,8 @@ function drawLeaving(g: CanvasRenderingContext2D, s: SeasonState, board: Board, 
     text(g, String(pl.ovr), cols.ovr, y, { color: ovrColor(pl.ovr), shadow: false });
     text(g, classLabel(a), cols.cls, y, { color: SOFT, shadow: false });
     text(g, REASON_LABEL[e.reason], cols.reason, y, { color: SOFT, shadow: false });
+    // A project of his coach (season/projects.ts): a gold tag before the reason.
+    if (isProject(s, id)) text(g, 'P', cols.reason - 10, y, { color: GOLD, shadow: false });
     const lean = leaning(e);
     text(g, lean, cols.lean, y, { color: lean === 'TORN' ? ORANGE : RED, shadow: false });
     const act = round ? (ent ? 'ENTERED' : 'STAYED') : e.act === 'meet' ? (e.ok ? 'MET: OK' : 'MET: NO') : e.act === 'promise' ? `PR: ${PROMISE_SHORT[e.kind ?? 'start']}` : e.act === 'go' ? 'LET GO' : e.act === 'encourage' ? 'SENT' : '';
@@ -489,9 +498,13 @@ function drawLeaving(g: CanvasRenderingContext2D, s: SeasonState, board: Board, 
     g.fillRect(4, CARD_Y, VIEW_W - 8, 340 - CARD_Y);
     text(g, `${athleteName(a).toUpperCase()}  ${a.pos}  ${classLabel(a)}`, 10, CARD_Y + 4);
     text(g, `${REASON_LABEL[e.reason]}  ${leaning(e)}`, 10, CARD_Y + 16, { color: SOFT });
+    // His coach's project (season/projects.ts): it holds him, and by how much.
+    const odds = !round ? entryOdds(s, board, id) : undefined;
+    const coach = staffFor(s, s.config.userTeamId)[groupOf(a.pos)];
     const want = retentionAsk(s, id, e.reason);
     const pa = board.players.get(id)?.a;
     const lines = want && pa ? retentionLines(s, pa, want.ask, want.alt, 60) : [];
+    if (odds?.held !== undefined) lines.unshift({ t: `PROJECT OF ${coachName(coach)}: ${Math.round(odds.p * 100)}% TO LEAVE, ${Math.round(odds.held * 100)}% IF HE WEREN'T`, c: GOLD });
     lines.push({ t: 'MEET: AN HONEST TALK, NO PROMISE. IT MAY KEEP HIM.', c: DIM }, { t: 'ENCOURAGE: HE ENTERS THE PORTAL, NO HARD FEELINGS.', c: DIM });
     lines.slice(0, 11).forEach((l, i) => text(g, l.t, 10, CARD_Y + 28 + i * 10, { color: l.c, shadow: false }));
     if (!round && !s.config.delegate.portal && (!e.act || e.act === 'go')) {

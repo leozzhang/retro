@@ -206,7 +206,7 @@ const TIPS = {
   bond: { title: 'BOND', body: 'How hard this coach leaving would hit him: seasons together (full at 3), or trust from being his project and growing under him. A high bond means a bigger morale hit, and a likelier move to the portal or to follow him.' },
   together: { title: 'YEARS TOGETHER', body: 'Seasons this player has had this coach.' },
   pot: { title: 'POTENTIAL', body: 'The overall he\'s expected to grow to. A project can raise it.' },
-  sure: { title: 'HOW SURE HE IS', body: 'HUNCH: the most room to grow, nothing more.\nFAIRLY SURE, CONVINCED: he sees more in him than his potential shows. A coach with a better EYE is right more often.' },
+  sure: { title: 'HOW SURE HE IS', body: 'HUNCH: the most room to grow, nothing more.\nFAIRLY SURE, CONVINCED: he sees more in him than his potential shows. A coach with a better SCOUT is right more often.' },
   style: { title: 'OFFENSIVE STYLE', body: 'His offense. Your playbook is his book.' },
   dstyle: { title: 'DEFENSIVE STYLE', body: 'How often his defense pressures and how much it gives up deep.' },
   tree: { title: 'COACHING TREE', body: 'Coaches who worked under him and moved on to other programs.' },
@@ -216,13 +216,12 @@ const TIPS = {
 
 const RATING_TIP = (role: AnyRole, k: RatingName): Tip => {
   const body: Record<RatingName, string> = {
-    scout: 'How much of the weekly scouting report he finds, and how exactly.',
+    scout: isGroup(role) ? 'How much of the weekly scouting report he finds, and his eye for talent: whether he spots hidden upside, a player with more in him than his potential shows. He picks his projects with it.' : 'How much of the weekly scouting report he finds, and how exactly.',
     teach: 'How fast his players grow: his group\'s XP multiplier. At 75+ he takes two projects.',
-    game: role === 'HC' ? 'His edge on game day, in played and simulated games.' : 'Not used in this job yet.',
+    game: 'His edge on game day, in played and simulated games.',
     recruit: role === 'HC' ? 'Every recruit\'s interest in the program.' : 'The interest his recruiting contacts build at his position.',
     develop: 'How fast the whole roster grows: team XP.',
     eval: 'How well he judges coaches: sharper reads on candidates when hiring.',
-    eye: 'Whether he spots hidden upside: a player with more in him than his potential shows. He picks his projects with it.',
   };
   return { title: RATING_LABEL[k], body: body[k] };
 };
@@ -355,7 +354,7 @@ type Line = {
 const head = (t: string, tip?: Tip): Line => ({ t, c: ACCENT, tips: tip ? [{ at: 0, len: t.length, tip }] : undefined });
 const gap: Line = { t: '' };
 
-const RATING_LABEL: Record<RatingName, string> = { scout: 'SCOUT', teach: 'TEACH', game: 'GAME', recruit: 'RECRUIT', develop: 'DEVELOP', eval: 'EVAL', eye: 'EYE' };
+const RATING_LABEL: Record<RatingName, string> = { scout: 'SCOUT', teach: 'TEACH', game: 'GAME', recruit: 'RECRUIT', develop: 'DEVELOP', eval: 'EVAL' };
 
 /** His ratings now, against the season before's row: the offseason's growth. Hover a rating for what it does. */
 function ratingLines(s: SeasonState, row: StaffRow, jobs: Partial<Record<RatingName, string>>): Line[] {
@@ -396,7 +395,7 @@ function overviewLines(s: SeasonState, team: string, row: StaffRow): Line[] {
     }));
   } else if (isGroup(row.role) && !row.ga) {
     const g = row.role;
-    out.push(...ratingLines(s, row, { scout: scoutReach(r.scout), teach: `${g} XP X${groupXp(s, team, g).toFixed(2)}`, eye: 'SPOTS UPSIDE' }));
+    out.push(...ratingLines(s, row, { scout: scoutReach(r.scout), teach: `${g} XP X${groupXp(s, team, g).toFixed(2)}` }));
   } else {
     out.push(...ratingLines(s, row, { scout: scoutReach(r.scout) }));
   }
@@ -438,7 +437,8 @@ function careerLines(s: SeasonState, row: StaffRow): Line[] {
   if (p) {
     const t = teamById(p.team);
     out.push({ t: `${t.school.toUpperCase()}`.slice(0, 22), link: { kind: 'team', id: p.team }, parts: [{ at: 24, t: p.pos, c: SOFT }], r: `${p.from}-${String(p.to).slice(2)}` });
-    out.push({ t: p.line, c: p.line === 'ALL-CONFERENCE' ? GOLD : SOFT });
+    out.push({ t: p.line, c: p.line === 'ALL-CONFERENCE' || p.player ? GOLD : SOFT });
+    if (p.player) out.push({ t: 'HIS PLAYER CARD', link: playerLink(p.team, p.player) });
     if (p.nfl) out.push({ t: `NFL: ${p.nfl.years} SEASON${p.nfl.years > 1 ? 'S' : ''}, ${p.nfl.city.toUpperCase()}`, c: GOLD });
   } else {
     out.push({ t: 'DID NOT PLAY IN COLLEGE', c: SOFT });
@@ -532,7 +532,7 @@ function treeLines(s: SeasonState, row: StaffRow, you: boolean): Line[] {
 }
 
 /** His role on a staff he's on now. */
-function roleOn(s: SeasonState, team: string, id: string): string {
+export function roleOn(s: SeasonState, team: string, id: string): string {
   if (headCoachFor(s, team).id === id) return 'HC';
   if (gasFor(s, team).includes(id)) return 'GA';
   const staff = staffFor(s, team);

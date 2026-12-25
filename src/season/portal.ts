@@ -399,6 +399,8 @@ export interface EntryOdds {
   stay: number;
   market: number;
   reason: PortalReason;
+  /** A project whose coach is still here (`projectTerm`): his odds without the hold. Missing when nothing holds him. */
+  held?: number;
 }
 
 /**
@@ -433,6 +435,7 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
   const t = temperament(a);
   const mo = moraleOf(ts, a);
   const E = PORTAL.entry;
+  const hold = projectTerm(state, team, a, prog, t, m, fs, pick.f);
   const logit = E.base + E.k * (market - stay) + E.morale * mo + E.loyal * (t.team - 1)
     + (prog?.tr ? E.again : 0) + (prog?.pb === state.year && !prog.pbm ? E.broken : 0) + portalPull(prog, state.year) + E.cls[a.year] + (left ? REACT.entry * left.bond : 0)
     // National attention: the big programs' calls, and what the coach's calls did about them (season/attention.ts).
@@ -443,7 +446,7 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
     + CULTURE.fx.entry * own.cu.build * (a.year === 'FR' || a.year === 'SO' ? 1 : -1)
     // His position coach (season/projects.ts): a project is held by his trust; a buried player who wasn't
     // close to the coach who left gets a fresh start under the new one (never more than the leaving pushes).
-    - projectTerm(state, team, a, prog, t, m, fs, pick.f) - (left && left.role === groupOf(a.pos) ? REACT.fresh * (1 - fs.PT) * (1 - left.bond) : 0);
+    - hold - (left && left.role === groupOf(a.pos) ? REACT.fresh * (1 - fs.PT) * (1 - left.bond) : 0);
   let best: Motive = 'PT';
   let gap = -Infinity;
   for (const k of MOTIVES) {
@@ -451,7 +454,8 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
     if (d > gap) [best, gap] = [k, d];
   }
   const reason = mo < -0.3 && E.morale * mo > E.k * gap ? 'morale' : left && REACT.entry * left.bond > E.k * gap ? 'coach' : MOTIVE_REASON[best];
-  return { p: walkOn(id) || joinYear(id) === state.year + 1 ? 0 : sigmoid(logit), logit, stay, market, reason };
+  const out = walkOn(id) || joinYear(id) === state.year + 1;
+  return { p: out ? 0 : sigmoid(logit), logit, stay, market, reason, ...(hold > 0 && !out ? { held: sigmoid(logit + hold) } : {}) };
 }
 
 const walkOn = (id: string) => !!parseWalkOn(id);

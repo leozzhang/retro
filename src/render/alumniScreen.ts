@@ -1,3 +1,5 @@
+import { coachOfPlayer } from '../season/playerCoaches';
+import { coachHome, roleOn } from './staffScreen';
 import { teamById } from '../data/teams';
 import { VIEW_W } from '../engine/constants';
 import { noteHit } from '../engine/clicks';
@@ -664,7 +666,13 @@ function drawPlaque(g: CanvasRenderingContext2D, s: SeasonState, v: AlumniView, 
   text(g, `IN:  ${arrived(p)}`.slice(0, 42), ix, ly, { color: SOFT, shadow: false });
   ly += LINE;
   const out = left(p, live);
-  text(g, `OUT: ${out.t}`.slice(0, 42), ix, ly, { color: out.c, shadow: false });
+  // A former player who stayed on to coach: where he coaches now (season/playerCoaches.ts).
+  const cid = coachOfPlayer(s, p.id);
+  const at = cid ? coachHome(s, cid) : undefined;
+  const role = at ? roleOn(s, at, cid!) : '';
+  const now = at ? `NOW: ${role === 'GA' || role === 'HC' || role === 'OC' || role === 'DC' || role === 'TRAINER' ? role : `${role} COACH`}, ${teamById(at).abbr}` : '';
+  text(g, `OUT: ${out.t}`.slice(0, now ? 41 - now.length : 42), ix, ly, { color: out.c, shadow: false });
+  if (now) text(g, now, right, ly, { align: 'right', color: GREEN, shadow: false });
   ly += LINE + 5;
 
   // The arc: his overall season by season, the peak in gold.

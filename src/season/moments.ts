@@ -14,7 +14,10 @@ import { impact, statLine } from './gameStars';
 import { outText } from './injuries';
 import { latestPoll, rankIn } from './polls';
 import { rivalrySeries } from './program';
-import { applyDelta, deltaText, type LevelUpEvent } from './progression';
+import { applyDelta, deltaText, type LevelUpEvent, type ProjectUnlock } from './progression';
+import { coachName } from '../data/coaches';
+import { groupOf } from './emphasis';
+import { staffFor } from './world';
 import { loser, records, recordText, winner } from './standings';
 import { seasonStats, type StatKey } from './stats';
 import type { InjuryEvent, Moment, MomentPlayer, MomentRow, PlayerLine, Poll, SeasonGame, SeasonState } from './types';
@@ -58,6 +61,8 @@ export interface WeekEvents {
   levelUps: LevelUpEvent[];
   sparks: SparkEvent[];
   breakouts: BreakoutEvent[];
+  /** Projects whose hidden upside came through this week (season/projects.ts), every team's. */
+  unlocks?: ProjectUnlock[];
   /** Players gaining national attention this week (season/attention.ts), every team's. */
   attention?: AttentionEvent[];
   /** Programs falling this week and the players other staffs are calling (season/poach.ts), every team's. */
@@ -207,6 +212,27 @@ export function weekMoments(state: SeasonState, week: number, ev: WeekEvents): M
     add({
       key: `att:${e.athlete.id}`, kind: 'attention', tier: 3, w: 3.5 + (MOMENTS.posW[p.pos] ?? 0.5), title: 'GAINING ATTENTION',
       sub: `${withPos(p)} HAS THE NATION'S EYES`, lines, p, n: e.ovr, pot: e.pot,
+    });
+  }
+  // A project's upside coming through (season/projects.ts): his coach saw it. One card a player, the week's whole rise.
+  const found = new Map<string, ProjectUnlock>();
+  for (const e of (ev.unlocks ?? []).filter((x) => x.team === u)) {
+    const was = found.get(e.athlete.id);
+    found.set(e.athlete.id, was ? { ...was, to: e.to } : e);
+  }
+  for (const e of found.values()) {
+    if (broke.has(e.athlete.id)) continue;
+    broke.add(e.athlete.id);
+    const now = current(state, u, e.athlete.id) ?? e.athlete;
+    const p = momentPlayer(now, u);
+    const coach = staffFor(state, u)[groupOf(now.pos)];
+    const before = state.coaches?.[coach.id]?.pj?.filter((x) => x.u > 0).length ?? 0;
+    add({
+      key: `pj:${e.athlete.id}`, kind: 'project', tier: 2, w: 2.5 + (MOMENTS.posW[p.pos] ?? 0.5), title: 'THE PROJECT',
+      sub: `${coachName(coach)} SAW IT IN ${withPos(p)}`,
+      lines: [originLine(p), `HIS ${groupOf(now.pos)} COACH ${coachName(coach)} MADE HIM A PROJECT.`, `POTENTIAL ${e.from} TO ${e.to} (+${e.to - e.from}).`,
+        ...(before ? [`${coachName(coach)}'S ${before + 1}${before + 1 === 2 ? 'ND' : before + 1 === 3 ? 'RD' : 'TH'} PROJECT TO FIND UPSIDE.`] : [])],
+      p, pot: [e.from, e.to],
     });
   }
   for (const e of ev.levelUps.filter((x) => x.team === u && x.big && !broke.has(x.athlete.id))) {

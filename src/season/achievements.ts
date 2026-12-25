@@ -1,4 +1,4 @@
-import { coachName } from '../data/coaches';
+import { coachName, parseCoachId } from '../data/coaches';
 import { athleteName, generatedAthlete, starters } from '../data/depth';
 import { jerseyOf } from './career';
 import { TEAM_STATE } from '../data/fbs/geo';
@@ -497,20 +497,28 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'bonsai',
     name: 'THE COACHING TREE',
-    hint: 'Your assistants go on to run their own shows.',
+    hint: 'Your assistants go on to run their own shows, and your players stay on to coach.',
     slot: 'desk',
     on: 'carousel',
     levels: [1, 3, 6, 10],
     desc: (it) => [`${plural(n(it), 'branch', )} on your tree.`, `Last: ${d(it, 'name')}, ${d(it, 'role')} at ${school(String(d(it, 'at')))}.`],
     find: (s, _w, me) => {
       const root = headCoachFor(s, me).id;
-      return treeOf(s, root)
+      const branches = treeOf(s, root)
         .filter((x) => x.role === 'HC' || x.role === 'OC' || x.role === 'DC')
         .map((x) => {
           const name = coachName(coachNow(s, x.id, x.role));
           const role = x.role === 'HC' ? 'head coach' : x.role;
           return seasonFound(s, me, `tree:${x.id}:${x.role}`, `${name}, ${role} at ${school(x.team)}`, { name, role, at: x.team }, x.role);
         });
+      // Former players of yours who stayed on to coach (season/playerCoaches.ts), as GAs at your program.
+      const players = Object.entries(s.pcoach ?? {})
+        .filter(([, id]) => parseCoachId(id)?.team.id === me)
+        .map(([pid, id]) => {
+          const name = coachName(coachNow(s, id, parseCoachId(id)!.role));
+          return seasonFound(s, me, `pc:${pid}`, `${name}, your former player, GA at ${school(me)}`, { name, role: 'GA', at: me }, 'GA');
+        });
+      return [...branches, ...players];
     },
   },
   {

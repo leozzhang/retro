@@ -44,7 +44,7 @@ A promise's target is fixed in numbers when it's made (`termsFor`, stored on the
 | --- | --- | --- |
 | START | start him in at least 60% of the games left | 60% / 40% |
 | SNAPS | play him in at least 60% of the games left, or start him in 2 | 60% / 35% |
-| DEVELOP | set his group's practice emphasis for at least half the weeks left | 50% / 25% |
+| PROJECT (kind `develop`) | keep him his position coach's project for at least half the games left (`Progress.pjn`). Promised in season he goes on the projects at once; in the offseason, first in next season's ([COACHES.md](COACHES.md), PROJECTS) | 50% / 25% |
 | SPOTLIGHT | nothing: the SID runs his award campaign (×(1 + `campaign`) on his award scores) | always kept |
 | THROW MORE / RUN MORE | the season's pass share up (or down) `scheme` (3%) from where it stood | +3% / −1% |
 
@@ -55,7 +55,7 @@ A promise's target is fixed in numbers when it's made (`termsFor`, stored on the
 | --- | --- | --- |
 | START | XP ×1.10 | confidence +0.3; loyal: portal entry −3 logit next offseason |
 | SNAPS | XP ×1.10 | bonus XP (half a level); portal entry −1.5 next offseason |
-| DEVELOP | XP ×1.10 | potential +3 (capped at 99) |
+| PROJECT | XP ×1.10 | potential +3 (capped at 99) |
 | SPOTLIGHT | — | morale +0.3; recruits at his position see a showcase next cycle (+0.25 on the NFL want) |
 | THROW / RUN | — | morale and confidence +0.15 for the matching group |
 

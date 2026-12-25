@@ -2,6 +2,36 @@
 
 _Last updated: 2026-12-25_
 
+## Coaches overhaul, step 5 and the leftovers; GAME and EYE folded out (2026-12-25)
+Built:
+- **Position coaches carry three ratings, all live:** SCOUT, TEACH, RECRUIT. GAME (it did nothing since the emphasis left the UI) is gone, and the separate EYE is folded into SCOUT: SCOUT now decides whether a coach sees a player's hidden upside (`PROJECT.sight`), his pick's conviction, and recruiting's MORE IN HIM note. The old GAME draw is kept as a bare draw so RECRUIT is unchanged. The head coach keeps his GAME (game day in CPU games).
+- **THE PROJECT** Week Wrap moment (kind `project`, tier 2) when a project's upside comes through: his coach, potential before and after.
+- **The PROJECT meeting promise** (kind `develop`, was "extra practice work" on the retired emphasis): kept by games as his coach's project (`Progress.pjn`). In season he goes on the projects at once; in the offseason, first in next season's. The calls' counter-offer reads MAKE HIM A PROJECT INSTEAD.
+- **Confidence:** a project who played gets +0.03 a week (`PROJECT.conf`).
+- **Leaving list:** a gold P by a project; his card says `PROJECT OF J. HILL: 12% TO LEAVE, 31% IF HE WEREN'T` (`EntryOdds.held`).
+- **Former players as coaches** (`season/playerCoaches.ts`): at graduation an undrafted senior with a coach's mind may stay on as a GA in a slot that opened this offseason (35% a program a year for its best candidate). His coach id keeps his athlete id (`playerCoachId`), so he has his own name and playing career (STAFF card: STAYED ON TO COACH, HIS PLAYER CARD). His LETTERMEN plaque shows `NOW: GA, KU`, the user gets a news line, and the office's COACHING TREE counts him. `PLAYER_COACH.on` false is the control.
+
+Fixed:
+- `SeasonState.pcoach` wasn't carried into the next season (found in the app); `newSeason` carries it now, tested.
+
+Results (`npm run season` against step 4's report):
+- STAFF: league change +2.30 (flag 2.5), T1-T5 gap change +0.11 (flag 1.5), turnover 18.4% (already flagged), DEVELOP and TEACH rows the same.
+- CONFIDENCE: starters SD 0.298, 3.6% beyond 0.6 (same); breakouts 56.8 to 60.6 a season (the project nudge).
+- PORTAL: entrants 10.5 to 11.2 a team, starters 34.2% of entrants, follows 11.8 to 7.8 a year (one career; that run predates the `pcoach` fix, which the portal doesn't read).
+- POACH flagged seed 1 at 1.01x circled entry vs control (step 4: 1.65x). Seeds 2 and 3 read 1.64x and 1.78x with no flags: noise in about 50 circled players.
+- MEETINGS policy rows: promise 12-2, straight and later 13-1 (step 4: all 12-4). A PROJECT promise now changes who develops, so the records are no longer identical by construction; one game in one season.
+- Office: HOMEGROWN 3 finds to 0 (it was 1 in 230 team-seasons); the bonsai 38% to 55% of teams.
+
+Checks:
+- typecheck clean. Tests: the touched files pass (coaches, coaching, meetings, moments, progression, projects, portal, office, alumni, departures, new `src/playerCoaches.test.ts`). The full run had 8 timeouts while `npm run season` ran alongside; all 8 pass alone. coaches.test lost its "a better game-day coach" assertion (GAME is gone).
+- Seen in the app: THE PROJECT moment, a former player's plaque (NOW: GA, KU) and his STAFF card's CAREER tab.
+
+Open:
+- Few player GAs in the first two offseasons: every generated GA starts the same year, so slots open together in year 3. Watch the rate over 5+ seasons, then tune `PLAYER_COACH.odds` (no report line yet).
+- The user doesn't get to say no to a player GA (the plan had it as a notice with a choice); it's news only.
+- Player GAs only stay at their own program (the plan allowed elsewhere).
+- PLAY-CALLER and HIS GUY terms; trust from playing time and kept promises; assistant turnover 18-19% against 30-40%.
+
 ## Coaches overhaul, steps 1-4: room credit, bios, the STAFF page, projects, a hire's work, hiring and keeping (2026-12-24 to 25)
 Coaches were something the user never looked at, and the weekly emphasis was a chore (click the suggestion). The plan: room credit that belongs to the coach, coaches with a past, PROJECTS in place of emphases, a new hire bringing his work, a deeper carousel, keeping your staff, and former players as coaches (step 5, not built). Details in docs/COACHES.md.
 
@@ -31,9 +61,7 @@ Checks:
 - Seen in the app (headless Chrome): the STAFF page's tabs; the carousel's MY STAFF with calls, a counter, the hiring card after one and two interviews, an offer with a term. Fixed from that: chip labels and hint lines overflowing.
 
 Open:
-- **The position coaches' GAME rating does nothing now** (it fed only the emphasis's game-day effect). Give it a job or fold it out.
-- Step 5, former players as coaches (GAs with real bios, LETTERMEN's NOW line, an office item): not built.
-- Step 2 leftovers: a Week Wrap moment or storyline for an unlock (only news now), a meeting's "work on my game" kept by a project, the confidence nudge, the leaving list's PROJECT reason text, trust from playing time and kept promises.
+- (Done 2026-12-25, above: GAME folded out, step 5, the Week Wrap moment, the PROJECT promise, the confidence nudge, the leaving list's PROJECT line.)
 - PLAY-CALLER and HIS GUY terms.
 - Assistant turnover still 18.8% a year against 30-40% (unchanged, flagged before).
 
