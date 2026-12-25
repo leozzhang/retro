@@ -86,8 +86,11 @@ Age, reputation, motive and job security (`expectedWins` from `season/coach.ts`)
 - **Former players as GAs:** a graduating player can be offered a GA spot, and his career page continues as a coach. This waits on graduation; it's a stub until class years move.
 - **Tree news and a tree score** for the user's legacy.
 
+## 8. Hiring and keeping (built)
+What the user sees of a candidate, what interviews reveal, terms instead of money, loyalty, and CALLS FOR YOUR STAFF. The details are in [COACHES.md](COACHES.md), "The carousel: hiring and keeping". What decides a move is `willParts`: the motive's base, step, prestige, winning, home and the hot seat as before, plus, for the user's chairs only, the offer's terms against what a CPU school would give, the user's word and, for climbers, his tree; and for the user's own assistants taking a CPU job, what keeps them (loyalty, terms held, a counter). CPU chairs score exactly as before.
+
 ## Later
-- Retention tools: raises, title bumps, promises.
+- Retention tools: PLAY-CALLER and HIS GUY terms.
 - Specializations.
 - Staff chemistry.
 - Bowl-week interims.

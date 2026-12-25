@@ -312,6 +312,15 @@ export interface Progress {
    * chair, their bond (0-1, from seasons together), and the school he went to if he's still in FBS.
    */
   cl?: { year: number; role: AnyRole; bond: number; to?: string };
+  /**
+   * Trust in his position coach `ctc` (season/projects.ts), 0-1: grown by being his project, level-ups
+   * under him and upside he unlocked. A new position coach starts it over. The bond his leaving reads is
+   * the larger of this and seasons together.
+   */
+  ct?: number;
+  ctc?: string;
+  /** Potential his projects have unlocked of his hidden upside (also in `pot`), so it's never unlocked twice. */
+  pu?: number;
   /** Games he took a snap in this season: 4 or fewer keeps a redshirt (season/departures.ts). */
   gp?: number;
   /** The season he redshirted: it doesn't count toward his class (season/classes.ts). */
@@ -407,6 +416,12 @@ export interface TeamState {
   mo?: Record<string, number>;
   /** The user's weekly emphases by position group (season/emphasis.ts); cleared after each week, so missing is `standard`. */
   emph?: Picks;
+  /**
+   * The position coaches' projects this season (season/projects.ts): the players each is developing, by
+   * group. `y` the season; `sw` the groups whose project changed after the first game (one change each);
+   * `u` the potential each one's upside gave this season.
+   */
+  proj?: { y: number; g: Partial<Record<Group, string[]>>; sw?: Group[]; u?: Record<string, number> };
   /** Level-ups this season, for the program's development record. */
   lu?: number;
   /** This season's work for the staff's offseason growth (season/coaching.ts): level-ups by group, */
@@ -477,6 +492,36 @@ export interface CoachProgress {
   rep?: number;
   /** His recruiting pipelines grown from signings, by state (season/recruiting.ts `coachPipe` adds his seeded ones). */
   pipe?: Record<string, number>;
+  /** His projects (season/projects.ts), oldest first: the player, the season, the team, and the potential his upside gave. */
+  pj?: { id: string; y: number; t: string; u: number }[];
+  /** The user's assistants: loyalty to the user, 0-100 (season/terms.ts); missing is 50. */
+  loy?: number;
+}
+
+/**
+ * A term the user gave a coach to hire or keep him (season/terms.ts), held like a promise against the
+ * coach's word: ASSISTANT HEAD COACH (`ahc`), RECRUITING LEAD in a state (`lead`, `st`), TWO PROJECTS
+ * (`two`), SUCCESSOR (`heir`).
+ */
+export type TermKind = 'ahc' | 'lead' | 'two' | 'heir';
+export interface StaffTerm {
+  id: string;
+  k: TermKind;
+  st?: string;
+  /** The offseason (season year) it was given. */
+  y: number;
+}
+
+/** A CPU school asking to talk to one of the user's assistants (CALLS FOR YOUR STAFF, season/terms.ts). */
+export interface StaffCall {
+  chair: string;
+  id: string;
+  round: number;
+  /** The user's answer: let him talk, counter with terms, or block it. */
+  ans?: 'go' | 'counter' | 'block';
+  terms?: TermKind[];
+  /** How it ended: he left, he stayed. */
+  out?: 'left' | 'stayed';
 }
 
 /** The coaching carousel (season/carousel.ts). Chairs are `team:role`. */
@@ -496,6 +541,10 @@ export interface CarouselState {
   log: { chair: string; id: string; from: string }[];
   /** Who sat in every chair when the carousel opened, for the players' reactions at the close. */
   was?: Record<string, string>;
+  /** The terms on the user's offer for each open chair (season/terms.ts). */
+  terms?: Record<string, TermKind[]>;
+  /** CPU schools asking to talk to the user's assistants, and the user's answers. */
+  calls?: StaffCall[];
 }
 
 /** A coach's history (season/coaching.ts): a row per finished season. Nothing in the sim reads it. */
@@ -1022,6 +1071,8 @@ export interface SeasonState {
   coaches?: Record<string, CoachProgress>;
   /** Every coach's history by coach id. Kept across seasons; nothing in the sim reads it. */
   coachCareers?: Record<string, CoachCareer>;
+  /** Terms the user's coaches hold (season/terms.ts). */
+  staffTerms?: StaffTerm[];
   /** The offseason after this season (open-ended seasons only), and its transfer portal. */
   offseason?: OffseasonState;
   portal?: PortalState;

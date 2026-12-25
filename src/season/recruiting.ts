@@ -16,6 +16,9 @@ import { tell } from './career';
 import { headRecruit, headRecruitZ } from './coaching';
 import { groupOf } from './emphasis';
 import { haloPicks } from './attention';
+import { blendPicks, coachPicks, ROOM } from './roomCredit';
+import { leadBoost } from './terms';
+import { seesUpside } from './projects';
 import { commitPull } from './poach';
 import { temperament } from './morale';
 import { latestPoll, rankIn } from './polls';
@@ -84,8 +87,12 @@ import { baseRoster, headCoachFor, seasonRng, squadFor, staffFor } from './world
  * - `pipe`: pipelines' effect on contacts and evaluations, and how they grow and fade.
  * - `eval`: a staff's read of a prospect: `bias` (a weak scout's lasting error), `noise` shrinking with
  *   `effort` (contacts, visits), the CPU staffs' assumed effort.
+ * - `carry`: a coach who changes schools brings the prospects he was working: an uncommitted prospect in
+ *   his group gains `group` times his interest at the old school for the new one (a head coach `head`, any
+ *   group). 0 is the control.
  */
 export const RECRUITING = {
+  carry: { group: 0.35, head: 0.15 },
   attrition: 1,
   portalHold: 5,
   holdMax: 15,
@@ -295,6 +302,8 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
   for (const h of drafts) for (const p of h.draft!) picks.set(`${p.team}:${groupOf(p.pos)}`, (picks.get(`${p.team}:${groupOf(p.pos)}`) ?? 0) + 1);
   // National attention at a position counts like a pick there (season/attention.ts), over the same seasons.
   for (const [k, v] of haloPicks(drafts)) picks.set(k, (picks.get(k) ?? 0) + v);
+  // Room credit: the position coach's picks, wherever he earned them (season/roomCredit.ts).
+  const cpicks = ROOM.coach ? coachPicks(state, drafts, () => 1) : undefined;
   const rec = TEAMS.map((t) => {
     const now = (state.teamState[t.id]?.lu ?? 0) / 85;
     const hist = past.map((h) => h.dev?.[t.id] ?? now);
@@ -328,7 +337,7 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
     const cpipe = {} as Record<Group, Record<string, number>>;
     for (const g of GROUPS) {
       dev[g] = 0.6 * norm(staff[g].r.teach) + 0.4 * (devPct.get(t.id) ?? 0.5);
-      const n = picks.get(`${t.id}:${g}`) ?? 0;
+      const n = cpicks ? blendPicks(picks.get(`${t.id}:${g}`) ?? 0, cpicks.get(`${staff[g].id}:${g}`) ?? 0) : picks.get(`${t.id}:${g}`) ?? 0;
       nfl[g] = drafts.length ? 0.5 * brand + 0.5 * clamp((n * R.nfl.perPick * 3) / drafts.length, 0, 1) : brand;
       coach[g] = (1 - R.head.coach) * norm(staff[g].r.recruit) + R.head.coach * norm(hc.r.recruit);
       scout[g] = norm(staff[g].r.scout);
@@ -621,6 +630,9 @@ export function evaluation(state: SeasonState, id: string): Evaluation | undefin
   const worst = devs[devs.length - 1];
   if (best && NOTES[best.k]) notes.push(NOTES[best.k]![0]);
   if (worst && worst.d < -1 && NOTES[worst.k]) notes.push(NOTES[worst.k]![1]);
+  // His position coach's eye (season/projects.ts): hidden upside he sees, or thinks he does. A project later.
+  const coach = staffFor(state, user)[groupOf(p.pos)];
+  if (effort >= 2 && seesUpside(coach.id, coach.r.eye, p.a, undefined)) notes.unshift('MORE IN HIM THAN HIS RANKING');
   return { ready, ceiling, sure, notes };
 }
 
@@ -774,6 +786,9 @@ function contacts(state: SeasonState, tag: string | number): void {
   const schools = recruitSchools(state);
   const user = userTeam(state);
   const touched = new Set<string>();
+  // The user's recruiting leads (season/terms.ts): a state's contacts by its lead build more interest.
+  const ustaff = staffFor(state, user);
+  const lead = (g: Group, st: string) => leadBoost(state, ustaff[g].id, st);
   for (const t of TEAMS) {
     const s = schools.get(t.id)!;
     const board = rs.boards[t.id] ?? [];
@@ -789,7 +804,7 @@ function contacts(state: SeasonState, tag: string | number): void {
       const rng = seasonRng(state, 'recruit', 'contact', tag, t.id, g);
       for (const { p } of list) {
         const st = p.a.hometown.state;
-        const pipe = 1 + R.pipe.coach * (s.cpipe[g][st] ?? 0) + R.pipe.program * (s.pipe[st] ?? 0);
+        const pipe = (1 + R.pipe.coach * (s.cpipe[g][st] ?? 0) + R.pipe.program * (s.pipe[st] ?? 0)) * (t.id === user ? lead(g, st) : 1);
         const ap = recruitAppeal(s, p);
         const elsewhere = rs.commits[p.id] && rs.commits[p.id] !== t.id ? 0.5 : 1;
         addInterest(rs, p.id, t.id, R.contact * (0.5 + s.coach[g]) * (0.5 + ap) * (0.75 + 0.5 * rng()) * pipe * elsewhere);
@@ -1235,6 +1250,49 @@ export function recruitsReact(state: SeasonState): void {
       }
     }
   }
+  // The prospects a coach who moved was working: uncommitted ones he built interest with like his new school.
+  for (const [id, by] of Object.entries(carriedInterest(state))) for (const [to, x] of Object.entries(by)) addInterest(rs, id, to, x);
+}
+
+/**
+ * What the coaches who changed schools this offseason bring (`RECRUITING.carry`): for each uncommitted,
+ * unsigned prospect, interest at each new school, from what his old school had built (his position
+ * coach's work in his group; a head coach's in every group, less).
+ */
+export function carriedInterest(state: SeasonState): Record<string, Record<string, number>> {
+  const rs = state.recruiting;
+  const was = state.carousel?.was;
+  const out: Record<string, Record<string, number>> = {};
+  if (!rs || !was || (!R.carry.group && !R.carry.head)) return out;
+  // Who moved: the old chair to his new school.
+  const now = new Map<string, string>();
+  for (const t of TEAMS) {
+    const staff = staffFor(state, t.id);
+    for (const g of GROUPS) now.set(staff[g].id, t.id);
+    now.set(headCoachFor(state, t.id).id, t.id);
+  }
+  const moved = new Map<string, string>();
+  for (const [chair, id] of Object.entries(was)) {
+    const from = chair.slice(0, chair.indexOf(':'));
+    const to = now.get(id);
+    if (to && to !== from) moved.set(chair, to);
+  }
+  if (!moved.size) return out;
+  for (const [id, m] of Object.entries(rs.interest)) {
+    if (rs.commits[id] || rs.signed[id]) continue;
+    const p = prospect(id);
+    if (!p) continue;
+    const g = groupOf(p.pos);
+    for (const [team, x] of Object.entries(m)) {
+      if (x <= 0) continue;
+      for (const [role, k] of [[g, R.carry.group], ['HC', R.carry.head]] as const) {
+        const to = moved.get(`${team}:${role}`);
+        if (!to || !k) continue;
+        (out[id] ??= {})[to] = Math.round(((out[id][to] ?? 0) + k * x) * 100) / 100;
+      }
+    }
+  }
+  return out;
 }
 
 /** The signing stage opens: the CPU staffs make their last in-homes. */

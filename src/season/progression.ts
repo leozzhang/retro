@@ -5,10 +5,11 @@ import { templateValue, TEMPLATES, type Athlete, type ClassYear, type DevTrait }
 import { buildSquad, generatedAthlete, type Squad } from '../data/depth';
 import { OVR_WEIGHTS, overallRaw, POSITIONS, type Position } from '../data/positions';
 import { RATING_KEYS, type RatingKey, type Ratings } from '../data/ratings';
-import { clamp, pickWeighted, type Rng } from '../engine/math';
+import { clamp, hashString, mulberry32, pickWeighted, type Rng } from '../engine/math';
 import type { GameGrade } from './grades';
-import type { Staff } from '../data/coaches';
-import { practiceTags, type Picks } from './emphasis';
+import type { Group, Staff } from '../data/coaches';
+import { coachFactor, groupOf, practiceTags, type Picks } from './emphasis';
+import { addTrust, PROJECT, upsideLeft, type ProjectFocus } from './projects';
 import { moraleOf } from './morale';
 import type { Progress, RatingDelta, SeasonState, TeamState } from './types';
 
@@ -233,31 +234,67 @@ export function progressTeam(
   program: (pos: Position) => number = () => 1,
   /** The season, for a player with national attention's XP (season/attention.ts `attentionXp`). */
   year?: number,
+  /** The position coaches' projects (season/projects.ts); none, and the game plays as before projects existed. */
+  proj?: ProjectFocus,
+  /** Upside a project unlocked this game, for the news. */
+  unlocks?: ProjectUnlock[],
 ): LevelUpEvent[] {
   const base = new Map(buildSquad(squad.team).athletes.map((a) => [a.id, a]));
   const prog = (ts.progress ??= {});
   const events: LevelUpEvent[] = [];
+  const projects = new Set(Object.values(proj?.g ?? {}).flat());
+  // XP first, for everyone in order; then the projects' share of their rooms'; then level-ups, in the same
+  // order, so the level-ups draw exactly as they did when each player's XP and level-ups came together.
+  const active: Athlete[] = [];
+  const gains = new Map<string, number>();
   for (const a of squad.athletes) {
     const g = grades.get(a.id);
     const played = !!g && g.team === squad.team.id && g.snaps > 0;
-    // A redshirt he elected: a week of scout team and the weight room, no game and no tags.
-    if (!played && a.sitting !== true) continue;
+    // A redshirt he elected: a week of scout team and the weight room, no game and no tags. A project
+    // who didn't play still gets his coach's work.
+    if (!played && a.sitting !== true && !projects.has(a.id)) continue;
     const p = (prog[a.id] ??= { xp: 0, lvl: 0, d: {} });
+    active.push(a);
     const mult = xpMultiplier(a, p, moraleOf(ts, a)).total;
     if (played) {
       p.gp = (p.gp ?? 0) + 1;
-      p.xp += Math.round(gameXp(g) * mult * program(a.pos) * callXp(ts, p, week) * attentionXp(p, year));
+      const gain = Math.round(gameXp(g) * mult * program(a.pos) * callXp(ts, p, week) * attentionXp(p, year));
+      p.xp += gain;
+      gains.set(a.id, gain);
       const tags = (p.tags ??= {});
       for (const [k, v] of Object.entries(g.tags) as [RatingKey, number][]) tags[k] = round1((tags[k] ?? 0) + v);
       if (focus) for (const [k, v] of practiceTags(a.pos, g.share, focus.staff, focus.picks)) tags[k] = round1((tags[k] ?? 0) + v);
-    } else {
+    } else if (a.sitting === true) {
       p.xp += Math.round(PROGRESSION.redshirtXp * mult * program(a.pos));
     }
+  }
+  if (proj) {
+    // Each room's projects take `take` of their roommates' game XP: the room's total is the same.
+    for (const [grp, ids] of Object.entries(proj.g) as [Group, string[]][]) {
+      const here = ids.filter((id) => prog[id] && active.some((a) => a.id === id));
+      if (!here.length) continue;
+      let pool = 0;
+      for (const a of active) {
+        if (projects.has(a.id) || groupOf(a.pos) !== grp) continue;
+        const x = Math.round((gains.get(a.id) ?? 0) * PROJECT.take);
+        prog[a.id].xp -= x;
+        pool += x;
+      }
+      for (const id of here) {
+        prog[id].xp += Math.round(pool / here.length);
+        addTrust(prog[id], proj.coach[grp].id, PROJECT.trust.week);
+      }
+    }
+  }
+  for (const a of active) {
+    const p = prog[a.id];
     const r = { ...a.r };
     // A breakout raised his potential, and his ceilings with it.
     // A transfer's ceilings come from the roster he was generated on.
     const b = base.get(a.id) ?? generatedAthlete(a.id) ?? a;
-    const ceil = p.pot ? { ...b, potential: b.potential + p.pot } : b;
+    let ceil = p.pot ? { ...b, potential: b.potential + p.pot } : b;
+    const grp = proj ? groupOf(a.pos) : undefined;
+    const coach = grp ? proj!.coach[grp] : undefined;
     while (p.xp >= LEVEL_XP[a.pos]) {
       p.xp -= LEVEL_XP[a.pos];
       const up = levelUp(r, ceil, p.tags ?? {}, rng);
@@ -272,9 +309,38 @@ export function progressTeam(
       }
       if (up.big) p.up.big = true;
       events.push({ athlete: a, team: squad.team.id, d: up.d, big: up.big });
+      if (!coach) continue;
+      // Trust from a level-up (season/projects.ts) counts for projects, now or before under him: anyone
+      // else's bond is his seasons together, which grows faster (carousel.ts `bondOf`), so storing it
+      // for every player would only grow the save.
+      if (projects.has(a.id) || p.ctc === coach.id) addTrust(p, coach.id, PROJECT.trust.level);
+      // A project's level-up may unlock some of his hidden upside, on a draw of its own.
+      const left = projects.has(a.id) ? upsideLeft(a, p) : 0;
+      if (left > 0) {
+        const ur = mulberry32(hashString(`unlock:${a.id}:${year ?? 0}:${week}:${p.lvl}`));
+        if (ur() < PROJECT.unlock.odds * coachFactor(coach.teach)) {
+          const [lo, hi] = PROJECT.unlock.pts;
+          const pts = Math.min(left, lo + Math.floor(ur() * (hi - lo + 1)));
+          const from = b.potential + (p.pot ?? 0);
+          p.pot = (p.pot ?? 0) + pts;
+          p.pu = (p.pu ?? 0) + pts;
+          proj!.u[a.id] = (proj!.u[a.id] ?? 0) + pts;
+          ceil = { ...b, potential: b.potential + p.pot };
+          addTrust(p, coach.id, PROJECT.trust.unlock * pts);
+          unlocks?.push({ team: squad.team.id, athlete: a, from, to: from + pts });
+        }
+      }
     }
   }
   return events;
+}
+
+export interface ProjectUnlock {
+  team: string;
+  athlete: Athlete;
+  /** His potential before and after. */
+  from: number;
+  to: number;
 }
 
 /**

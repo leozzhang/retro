@@ -12,7 +12,10 @@ import { clamp, gauss, hashString, mulberry32 } from '../engine/math';
 import { expectedWins, HOT_SEAT, SECURITY_PER_WIN, START_SECURITY } from './coach';
 import { coachTraits } from './coaching';
 import { records } from './standings';
-import type { CarouselState, SeasonState } from './types';
+import type { CarouselState, Progress, SeasonState, TermKind } from './types';
+import { credOf } from './meetings';
+import { cpuTerms, dropTermsNotOn, grantTerms, moveLoy, stayScore, TERM_LABEL, termOptions, TERMS, termValue } from './terms';
+import type { Athlete } from '../data/athletes';
 import { moraleOf } from './morale';
 import { baseRoster, gasFor, headCoachFor, seasonRng, staffFor } from './world';
 
@@ -118,6 +121,13 @@ export const WILL = {
   /** Out of a job: he takes nearly anything, less `down` per 20 prestige down from his last job. */
   free: 1,
   down: 0.5,
+  /** The user's chairs: his word (per point of credibility over 0.5), and for climbers the tree, per point, at most `treeCap`. */
+  word: 0.6,
+  tree: 0.05,
+  treeCap: 0.3,
+  /** The hiring card's INTEREST read: its error at eval 0 (`readSd`), and EAGER's bar. */
+  readSd: 0.8,
+  eager: 0.9,
 };
 
 export function motiveOf(id: string): Motive {
@@ -273,25 +283,96 @@ function winShares(state: SeasonState): Map<string, number> {
   return out;
 }
 
-/** How a move scores for a candidate (over `WILL.accept` he'd take it). */
-export function willing(state: SeasonState, c: Candidate, chair: string, salt: string | number = 0, wins = winShares(state)): number {
-  if (c.from === 'outside' || c.from === 'ga') return 2;
-  const noise = gauss(seasonRng(state, 'will', salt, c.id, chair)) * WILL.noise;
+/**
+ * The parts of a move's score, by name, without the noise: his motive's base, the step up the ladder,
+ * prestige, winning, home, the hot seat; for the user's chairs his terms against what a CPU school would
+ * give (`terms`), the user's word (`word`) and, for climbers, the user's tree (`tree`); and for one of
+ * the user's own assistants taking a CPU job, what keeps him (`stay`: loyalty, terms held, a counter).
+ * `terms` overrides the user's offer's terms (the hiring card's what-if).
+ */
+export function willParts(state: SeasonState, c: Candidate, chair: string, wins = winShares(state), terms?: TermKind[]): Record<string, number> {
+  if (c.from === 'outside' || c.from === 'ga') return { base: 2 };
+  const to = splitChair(chair);
+  const user = state.config.userTeamId;
   if (c.from === 'free') {
     // Out of a job he takes nearly anything, but not a big step down from where he was.
     const was = state.coaches?.[c.id]?.at;
-    const dp = was ? (standingOf(state, splitChair(chair).team) - standingOf(state, splitChair(was).team)) / 20 : 0;
-    return WILL.free + WILL.down * Math.min(0, dp) + noise;
+    const dp = was ? (standingOf(state, to.team) - standingOf(state, splitChair(was).team)) / 20 : 0;
+    return { base: WILL.free, prestige: WILL.down * Math.min(0, dp) };
   }
-  const to = splitChair(chair);
   const at = splitChair(c.from);
-  const w = WILL.motive[motiveOf(c.id)];
-  const step = LEVEL[to.role] - LEVEL[at.role];
-  const dp = (standingOf(state, to.team) - standingOf(state, at.team)) / 20;
-  const win = (wins.get(to.team) ?? 0.5) - (wins.get(at.team) ?? 0.5);
-  const home = regionOf(homeTeam(c.id)) === regionOf(to.team) ? w.home : -w.home;
-  const hot = to.role !== 'HC' && securityOf(state, to.team) < HOT_SEAT ? WILL.hot : 0;
-  return w.base + w.step * step + w.prestige * dp + w.win * win + home - hot + noise;
+  const m = motiveOf(c.id);
+  const w = WILL.motive[m];
+  const out: Record<string, number> = {
+    base: w.base,
+    step: w.step * (LEVEL[to.role] - LEVEL[at.role]),
+    prestige: w.prestige * (standingOf(state, to.team) - standingOf(state, at.team)) / 20,
+    win: w.win * ((wins.get(to.team) ?? 0.5) - (wins.get(at.team) ?? 0.5)),
+    home: regionOf(homeTeam(c.id)) === regionOf(to.team) ? w.home : -w.home,
+    hot: to.role !== 'HC' && securityOf(state, to.team) < HOT_SEAT ? -WILL.hot : 0,
+  };
+  if (to.team === user && !state.config.delegate.carousel) {
+    // A CPU school would give him one thing he asked for; the user gives what's on the offer. (The
+    // user's staff hiring for him scores like any CPU staff.)
+    out.terms = termValue(c.id, to.role, terms ?? state.carousel?.terms?.[chair]) - cpuTerms(c.id, to.role);
+    out.word = WILL.word * (credOf(state) - 0.5);
+    if (m === 'climber') out.tree = Math.min(WILL.treeCap, WILL.tree * treeScore(treeOf(state, headCoachFor(state, user).id)));
+  } else if (at.team === user) {
+    const call = state.carousel?.calls?.find((x) => x.id === c.id);
+    out.stay = -stayScore(state, c.id, at.role, call?.ans === 'counter' ? call.terms : undefined);
+  }
+  return out;
+}
+
+/** How a move scores for a candidate (over `WILL.accept` he'd take it). */
+export function willing(state: SeasonState, c: Candidate, chair: string, salt: string | number = 0, wins = winShares(state)): number {
+  const noise = c.from === 'outside' || c.from === 'ga' ? 0 : gauss(seasonRng(state, 'will', salt, c.id, chair)) * WILL.noise;
+  return Object.values(willParts(state, c, chair, wins)).reduce((a, b) => a + b, 0) + noise;
+}
+
+/**
+ * The INTEREST word on the hiring card: his score for the user's chair with the offer's terms, read
+ * through the head coach's eval (an error of up to `(100 - eval) / 100 * readSd`, fixed for the
+ * offseason), and plain after the second interview.
+ */
+export function interestOf(state: SeasonState, c: Candidate, chair: string, terms?: TermKind[]): { word: string; v: number } {
+  const v = Object.values(willParts(state, c, chair, undefined, terms)).reduce((a, b) => a + b, 0);
+  const talks = state.carousel?.talks[c.id] ?? 0;
+  const ev = headCoachFor(state, state.config.userTeamId).r.eval;
+  const err = talks >= 2 ? 0 : gauss(seasonRng(state, 'interest', c.id)) * WILL.readSd * (100 - ev) / 100 / (talks + 1);
+  const x = v + err;
+  return { v: x, word: x >= WILL.eager ? 'EAGER' : x >= WILL.accept + 0.2 ? 'OPEN' : x >= WILL.accept - 0.2 ? 'ON THE FENCE' : x >= -0.6 ? 'LUKEWARM' : 'COLD' };
+}
+
+const PART_TEXT: Record<string, [string, string]> = {
+  step: ['A STEP UP', 'A STEP DOWN'],
+  prestige: ['YOUR PROGRAM\'S STANDING', 'A SMALLER PROGRAM THAN HIS'],
+  win: ['YOUR RECORD', 'YOUR RECORD'],
+  home: ['CLOSE TO HOME', 'FAR FROM HOME'],
+  hot: ['', 'YOUR HOT SEAT'],
+  terms: ['YOUR TERMS', 'NO TERMS (OTHERS WILL GIVE HIM ONE)'],
+  word: ['YOU KEEP YOUR WORD', 'YOUR WORD'],
+  tree: ['YOUR ASSISTANTS GET JOBS', ''],
+};
+
+/** The second interview's read: what pulls him to the user's job and what worries him, biggest first. */
+export function readOf(state: SeasonState, c: Candidate, chair: string): { likes: string[]; worried: string[] } {
+  const parts = Object.entries(willParts(state, c, chair)).filter(([k, v]) => PART_TEXT[k] && Math.abs(v) >= 0.1).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+  return {
+    likes: parts.filter(([, v]) => v > 0).map(([k]) => PART_TEXT[k][0]).filter(Boolean).slice(0, 2),
+    worried: parts.filter(([, v]) => v < 0).map(([k]) => PART_TEXT[k][1]).filter(Boolean).slice(0, 2),
+  };
+}
+
+/** The open CPU chairs he's a candidate for (the hiring card's ALSO TALKING TO). */
+export function suitorsOf(state: SeasonState, id: string, role: AnyRole): string[] {
+  const cs = state.carousel;
+  if (!cs) return [];
+  const seated = seatedMap(state);
+  const user = state.config.userTeamId;
+  return cs.open.filter((ch) => splitChair(ch).team !== user && LEVEL[splitChair(ch).role] >= LEVEL[role] - 1)
+    .filter((ch) => poolFor(state, ch, seated).some((x) => x.id === id))
+    .sort((a, b) => standingOf(state, splitChair(b).team) - standingOf(state, splitChair(a).team));
 }
 
 // ------------------------------------------------------------ the user's view: fog and interviews
@@ -343,7 +424,98 @@ export function fireAssistant(state: SeasonState, role: CoachRole): boolean {
 }
 
 export function withdrawOffer(state: SeasonState, chair: string): void {
-  if (state.carousel) delete state.carousel.offers[chair];
+  if (state.carousel) {
+    delete state.carousel.offers[chair];
+    delete state.carousel.terms?.[chair];
+  }
+}
+
+/** Put a term on the user's offer for a chair, or take it off. Returns why not, or undefined. */
+export function toggleTerm(state: SeasonState, chair: string, k: TermKind): string | undefined {
+  const cs = state.carousel;
+  const id = cs?.offers[chair];
+  if (!cs || !id) return 'MAKE AN OFFER FIRST';
+  const now = cs.terms?.[chair] ?? [];
+  if (now.includes(k)) {
+    (cs.terms ??= {})[chair] = now.filter((x) => x !== k);
+    return undefined;
+  }
+  if (!termOptions(state, chair, id, splitChair(chair).role).includes(k)) return `${TERM_LABEL[k]} ISN'T YOURS TO GIVE: SOMEONE HOLDS IT`;
+  (cs.terms ??= {})[chair] = [...now, k];
+  return undefined;
+}
+
+// ------------------------------------------------------------ calls for the user's staff
+
+/**
+ * CALLS FOR YOUR STAFF: before each round, the CPU staffs that would offer one of the user's assistants
+ * ask first (only when the user runs his carousel). He answers each: let him talk (`go`, the default),
+ * counter with terms (given now, kept if he stays), or block (he can't take a job this offseason; his
+ * loyalty drops by `TERMS.loy.block`).
+ */
+function makeCalls(state: SeasonState): void {
+  const cs = state.carousel!;
+  const user = state.config.userTeamId;
+  if (state.config.delegate.carousel) return;
+  const round = state.offseason?.round ?? 1;
+  const wins = winShares(state);
+  const seated = seatedMap(state);
+  const claimed = new Set<string>();
+  const prestige = (chair: string) => standingOf(state, splitChair(chair).team);
+  const calls = (cs.calls ??= []);
+  for (const chair of [...cs.open].sort((a, b) => prestige(b) - prestige(a) || (a < b ? -1 : 1))) {
+    if (splitChair(chair).team === user) continue;
+    const pool = poolFor(state, chair, seated).filter((c) => !claimed.has(c.id) && !blocked(cs, c.id) && willing(state, c, chair, `call${round}`, wins) > WILL.accept);
+    const pick = hire(pool, headCoachFor(state, splitChair(chair).team).r.eval);
+    if (!pick) continue;
+    claimed.add(pick.id);
+    if (!pick.from.includes(':') || splitChair(pick.from).team !== user || calls.some((x) => x.id === pick.id)) continue;
+    calls.push({ chair, id: pick.id, round });
+  }
+}
+
+const blocked = (cs: CarouselState, id: string) => !!cs.calls?.some((x) => x.id === id && x.ans === 'block');
+
+/** The user's calls still to answer, and answered, this round. */
+export const callsNow = (state: SeasonState) => (state.carousel?.calls ?? []).filter((x) => x.round === state.offseason?.round && !x.out);
+
+/** Answer a call. A counter gives its terms now; a block costs his loyalty. Answers are final but `go`. */
+export function answerCall(state: SeasonState, id: string, ans: 'go' | 'counter' | 'block', terms: TermKind[] = []): string | undefined {
+  const call = state.carousel?.calls?.find((x) => x.id === id && !x.out);
+  if (!call) return 'NO CALL';
+  if (call.ans && call.ans !== 'go') return 'ALREADY ANSWERED';
+  const at = chairOfCoach(state, id);
+  if (!at) return 'HE\'S GONE';
+  const role = splitChair(at).role;
+  if (ans === 'counter') {
+    if (!terms.length) return 'PICK A TERM TO COUNTER WITH';
+    grantTerms(state, id, role, terms);
+    call.terms = terms;
+  }
+  if (ans === 'block') moveLoy(state, id, TERMS.loy.block);
+  call.ans = ans;
+  return undefined;
+}
+
+/** The user's chair a coach sits in. */
+function chairOfCoach(state: SeasonState, id: string): string | undefined {
+  const staff = staffFor(state, state.config.userTeamId);
+  const open = state.carousel?.open ?? [];
+  const role = COACH_ROLES.find((r) => staff[r].id === id && !open.includes(chairOf(state.config.userTeamId, r)));
+  return role ? chairOf(state.config.userTeamId, role) : undefined;
+}
+
+/** After a round: how the calls ended. One who stayed after talking gains a little loyalty. */
+function settleCalls(state: SeasonState, round: number): void {
+  const cs = state.carousel!;
+  const user = state.config.userTeamId;
+  for (const call of cs.calls ?? []) {
+    if (call.round !== round || call.out) continue;
+    const left = !chairOfCoach(state, call.id);
+    call.out = left ? 'left' : 'stayed';
+    if (!left && call.ans !== 'block') moveLoy(state, call.id, TERMS.loy.stayed);
+    if (!left && call.ans !== 'block') news(state, [user], `STAFF: ${coachName(coachNow(state, call.id, splitChair(chairOfCoach(state, call.id)!).role))} stays${call.ans === 'counter' ? ' on your counter' : ''}`);
+  }
 }
 
 // ------------------------------------------------------------ the carousel
@@ -532,6 +704,7 @@ export function openCarousel(state: SeasonState): void {
   headChain(state);
   cs.talksLeft = C.talks * userChairs(state).length;
   state.offseason = { ...state.offseason!, stage: 'carousel', round: 1 };
+  makeCalls(state);
 }
 
 /**
@@ -608,7 +781,7 @@ export function carouselRound(state: SeasonState): void {
       pick = id ? poolFor(state, chair, seated).find((c) => c.id === id) : undefined;
     } else {
       // A CPU staff calls around first: it offers the best candidate who'd listen.
-      const pool = poolFor(state, chair, seated).filter((c) => !claimed.has(c.id) && willing(state, c, chair, `call${round}`, wins) > WILL.accept);
+      const pool = poolFor(state, chair, seated).filter((c) => !claimed.has(c.id) && !blocked(cs, c.id) && willing(state, c, chair, `call${round}`, wins) > WILL.accept);
       pick = hire(pool, headCoachFor(state, team).r.eval);
       if (pick) claimed.add(pick.id);
     }
@@ -631,14 +804,19 @@ export function carouselRound(state: SeasonState): void {
     if (cs.moved.includes(id) || (from.includes(':') && cs.open.includes(from))) continue;
     seat(state, best.chair, best.c);
     const { team, role } = splitChair(best.chair);
+    if (team === user) grantTerms(state, id, role, cs.terms?.[best.chair]);
     const c = coachNow(state, id, role);
     const fromTeam = from.includes(':') ? splitChair(from).team : undefined;
     if (team === user) news(state, [user], `STAFF: you ${from === 'ga' ? 'promote graduate assistant' : 'hire'} ${from === 'outside' || from === 'ga' ? '' : from === 'free' ? 'former coach ' : `${where(from)} `}${coachName(c)} ${from === 'ga' ? 'to' : 'as'} ${titleOf(role).toLowerCase()}`);
     else if (fromTeam === user) news(state, [user, team], `STAFF: ${teamById(team).school} hires away your ${titleOf(splitChair(from).role).toLowerCase()} ${coachName(c)}`);
   }
   cs.offers = {};
-  if (round < C.rounds) state.offseason!.round++;
-  else closeCarousel(state);
+  cs.terms = {};
+  settleCalls(state, round);
+  if (round < C.rounds) {
+    state.offseason!.round++;
+    makeCalls(state);
+  } else closeCarousel(state);
 }
 
 /** The carousel closes: chairs still open go to outside candidates (the user's staff picks his). */
@@ -652,8 +830,13 @@ export function closeCarousel(state: SeasonState): void {
     if (team === user) news(state, [user], `STAFF: the staff fills your ${titleOf(role).toLowerCase()} job with ${coachName(coachNow(state, pick.id, role))}`);
   }
   refreshGAs(state);
+  // Terms go with the coaches who left the user's staff.
+  if (state.staffTerms) {
+    const staff = staffFor(state, user);
+    dropTermsNotOn(state, new Set(COACH_ROLES.map((r) => staff[r].id)));
+  }
   reactToDepartures(state);
-  delete cs.was;
+  // `was` stays until recruiting has reacted too (season/offseason.ts clears it after `recruitsReact`).
   state.offseason!.stage = 'departures';
   state.offseason!.round = 0;
 }
@@ -666,13 +849,31 @@ export function closeCarousel(state: SeasonState): void {
  *   a head coach, times their bond (the biggest one counts)
  * - bond is seasons together over `bondYears`, at least one season's worth: a coach who recruited him
  *   and coached him for years hurts most. Together is the shorter of his seasons on the team (since
- *   he transferred in, else his class) and the coach's seasons in the chair
+ *   he transferred in, else his class) and the coach's seasons in the chair. Or his trust in his position
+ *   coach (season/projects.ts: his project, the upside he found), when that's more
  * - in the portal (season/portal.ts): `entry` per bond on his odds of entering, and `follow` per bond
  *   on the appeal of the school his coach went to
+ * - `project`: a project whose coach is still here is held, per trust, weighed by his temperament and
+ *   how buried he is (`projectTerm`); `fresh`: a buried player whose position coach left gets a fresh
+ *   start under the new one, `fresh × (1 - PT) × (1 - bond)`, always less than `entry × bond` (bond is at
+ *   least 1/3), so a coach leaving never makes anyone likelier to stay
  */
-export const REACT = { group: 0.3, coord: 0.12, head: 0.2, bondYears: 3, entry: 0.9, follow: 0.15 };
+export const REACT = { group: 0.3, coord: 0.12, head: 0.2, bondYears: 3, entry: 0.9, follow: 0.15, project: 1.2, fresh: 0.4 };
 
 const CLASS_SEASONS: Record<string, number> = { FR: 1, SO: 2, JR: 3, SR: 4 };
+
+/**
+ * Seasons a player and a coach have been together on this staff: the shorter of his seasons on the team
+ * (since he transferred in, else his class) and the coach's seasons in his chair, this one included.
+ */
+export function yearsTogether(state: SeasonState, a: Athlete, p: Progress | undefined, coachId: string): number {
+  const mine = p?.tr ? state.year - p.tr.year : CLASS_SEASONS[a.year] ?? 1;
+  const theirs = (state.coaches?.[coachId]?.t ?? coachTraits(coachId).tenure) + 1;
+  return Math.min(mine, theirs);
+}
+
+/** The bond from seasons together, 1/`bondYears` to 1: how hard his leaving lands. */
+export const bondOf = (years: number): number => clamp(years / REACT.bondYears, 1 / REACT.bondYears, 1);
 
 /** The chair over a player: his position coach, and his side's coordinator. */
 function chairsOver(pos: Position): AnyRole[] {
@@ -705,10 +906,9 @@ export function reactToDepartures(state: SeasonState): void {
       for (const role of chairsOver(a.pos)) {
         const l = left.get(role);
         if (!l) continue;
-        const p = prog[a.id];
-        const mine = p?.tr ? state.year - p.tr.year : CLASS_SEASONS[a.year] ?? 1;
-        const theirs = (state.coaches?.[l.id]?.t ?? coachTraits(l.id).tenure) + 1;
-        const bond = clamp(Math.min(mine, theirs) / REACT.bondYears, 1 / REACT.bondYears, 1);
+        // Seasons together, or the trust a coach built (his project, the upside he found), whichever is more.
+        const pr = prog[a.id];
+        const bond = Math.max(bondOf(yearsTogether(state, a, pr, l.id)), pr?.ctc === l.id ? pr.ct ?? 0 : 0);
         const hit = bond * (role === 'HC' ? REACT.head : LEVEL[role] === 2 ? REACT.coord : REACT.group);
         if (!best || hit > best.hit) best = { role, bond: Math.round(bond * 100) / 100, hit, to: l.to };
       }

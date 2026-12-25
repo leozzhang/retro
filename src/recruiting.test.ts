@@ -6,12 +6,13 @@ import { TEAMS, teamById } from './data/teams';
 import { advanceOffseason, startOffseason } from './season/offseason';
 import { buildBoard, MIN_COUNT, openSpots, overCap, PORTAL, releaseForPortal, rosterRoom } from './season/portal';
 import {
-  classRanks, commitsOf, evaluation, heldSpots, nextHomeGame, offerCap, portalHold, RECRUITING, recruitSchools, recruitsReact, recruitWeek,
+  carriedInterest, classRanks, commitsOf, evaluation, heldSpots, nextHomeGame, offerCap, portalHold, RECRUITING, recruitSchools, recruitsReact, recruitWeek,
   releasable, setHold, toggleOffer, toggleVisit,
 } from './season/recruiting';
 import { advanceWeek, defaultConfig, newSeason, nextSeason, seasonOver, simSeason } from './season/season';
 import type { SeasonState } from './season/types';
-import { baseRoster, headCoachFor, squadFor } from './season/world';
+import { baseRoster, headCoachFor, squadFor, staffFor } from './season/world';
+import { groupOf } from './season/emphasis';
 
 /** One played-out open season, shared; each test takes a copy. */
 let done: string;
@@ -163,6 +164,31 @@ describe('signing day and arrival', () => {
     const gone = open.filter((id) => rs.commits[id] !== u).length;
     expect(gone).toBeGreaterThan(0);
     open.forEach((id, i) => expect(rs.interest[id]?.texas ?? 0).toBeGreaterThan(before[i]));
+  });
+
+  it('a coach who moves brings the uncommitted prospects he was working; carry 0 brings none', () => {
+    const s = copy();
+    startOffseason(s);
+    const rs = s.recruiting!;
+    const u = s.config.userTeamId;
+    // A group with an uncommitted prospect we built interest with; pretend Texas's coach there was ours
+    // when the carousel opened: he has moved from us to Texas.
+    const open = (id: string, m: Record<string, number>) => !rs.commits[id] && !rs.signed[id] && (m[u] ?? 0) > 0;
+    const first = Object.entries(rs.interest).find(([id, m]) => open(id, m))!;
+    const g = groupOf(prospect(first[0])!.pos);
+    s.carousel = { ...(s.carousel ?? { open: [], offers: {}, declined: {}, talks: {}, talksLeft: 0, moved: [], log: [] }), was: { [`${u}:${g}`]: staffFor(s, 'texas')[g].id } };
+    const worked = Object.entries(rs.interest).filter(([id, m]) => open(id, m) && groupOf(prospect(id)!.pos) === g).map(([id]) => id);
+    expect(worked.length).toBeGreaterThan(0);
+    const carried = carriedInterest(s);
+    for (const id of worked) expect(carried[id]?.texas).toBeCloseTo(RECRUITING.carry.group * rs.interest[id][u], 1);
+    const was = { ...RECRUITING.carry };
+    RECRUITING.carry.group = 0;
+    RECRUITING.carry.head = 0;
+    try {
+      expect(Object.keys(carriedInterest(s)).length).toBe(0);
+    } finally {
+      Object.assign(RECRUITING.carry, was);
+    }
   });
 
   it('signing day settles the class: signees join their rosters as freshmen next season, rosters fit', () => {

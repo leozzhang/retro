@@ -10,7 +10,7 @@ import { bowlGames, bracketGames, bracketRoundDone, confChampGames, newBracket, 
 import { SAVE_VERSION } from './save';
 import { generateSchedule } from './schedule';
 import { DEV_LABEL } from '../data/athletes';
-import type { Group } from '../data/coaches';
+import { coachName, type Group } from '../data/coaches';
 import { athleteName, generatedAthlete, type Squad } from '../data/depth';
 import { checkOffice } from './achievements';
 import { archiveSeason, storyWeek } from './career';
@@ -26,7 +26,8 @@ import { storyStep } from './storylines';
 import { carryMorale, moraleOf, moraleStep } from './morale';
 import { gradeGame, type GameGrade } from './grades';
 import { healWeek, injureGame, outText } from './injuries';
-import { deltaText, offseasonGrowth, progressTeam, type LevelUpEvent } from './progression';
+import { deltaText, offseasonGrowth, progressTeam, type LevelUpEvent, type ProjectUnlock } from './progression';
+import { projectFocus } from './projects';
 import { joinYear } from '../data/rosterGen';
 import { GAME_SIM, settleTie, simGame, winOdds } from './simGame';
 import { emphasisMods, groupOf, type TeamMods } from './emphasis';
@@ -269,7 +270,19 @@ const progress: WeekStep = (state, ctx) => {
       const t = sq.team.id;
       const ts = (state.teamState[t] ??= {});
       const focus = t === user && ts.emph ? { staff: staffFor(state, t), picks: ts.emph } : undefined;
-      const events = progressTeam(ts, sq, grades, ctx.week, seasonRng(state, 'progress', t, ctx.week), focus, programXp(state, t), state.year);
+      const unlocks: ProjectUnlock[] = [];
+      const events = progressTeam(ts, sq, grades, ctx.week, seasonRng(state, 'progress', t, ctx.week), focus, programXp(state, t), state.year, projectFocus(state, t), unlocks);
+      // A project's hidden upside, coming through: the user's make the news.
+      if (t === user) {
+        const staff = staffFor(state, t);
+        for (const u of unlocks) {
+          const c = staff[groupOf(u.athlete.pos)];
+          state.news.push({
+            week: ctx.week, kind: 'progress', teams: [t],
+            text: `PROJECT: ${athleteName(u.athlete)} (${u.athlete.pos}) POTENTIAL ${u.from} TO ${u.to}. ${coachName(c)} SAW IT IN HIM`,
+          });
+        }
+      }
       if (events.length) ts.lu = (ts.lu ?? 0) + events.length;
       // The staff's work this season (season/coaching.ts): level-ups by group, games on an emphasis.
       for (const e of events) {

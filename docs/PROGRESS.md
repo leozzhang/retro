@@ -1,6 +1,41 @@
 # Progress
 
-_Last updated: 2026-12-23_
+_Last updated: 2026-12-25_
+
+## Coaches overhaul, steps 1-4: room credit, bios, the STAFF page, projects, a hire's work, hiring and keeping (2026-12-24 to 25)
+Coaches were something the user never looked at, and the weekly emphasis was a chore (click the suggestion). The plan: room credit that belongs to the coach, coaches with a past, PROJECTS in place of emphases, a new hire bringing his work, a deeper carousel, keeping your staff, and former players as coaches (step 5, not built). Details in docs/COACHES.md.
+
+Built:
+- **Room credit moves with the coach** (`season/roomCredit.ts`): the NFL pull recruits and transfers read is half the program's picks and half the position coach's own credit (drafted players, national names, Heisman finalists he coached, by share of seasons). `ROOM.coach: 0` is the control.
+- **Bios** (`season/coachBio.ts`): where he played (school, position, a line, NFL years), and stops before the save filled back to his playing days, with real records from `data/fbs/history.ts`.
+- **STAFF page** (sidebar STAFF, K; and every program page's STAFF tab; `render/staffScreen.ts`): list and card with OVERVIEW (ratings and what they do, deltas, effects, room credit, pipelines, projects), CAREER, ROOM (projects, his room with bond, NFL players he coached) and TREE. The prep page lost its STAFF tab.
+- **PROJECTS** (`season/projects.ts`): each position coach's 1-2 projects take 8% of roommates' XP; hidden upside (seeded, never shown) unlocks on a project's level-ups; a new rating, EYE, decides whether a coach sees it (his pick and HUNCH / FAIRLY SURE / CONVINCED) and adds a recruiting evaluation note; trust toward the coach holds a project in the portal (by temperament, less when buried and proud) and makes him react most when the coach leaves. CPU staffs run projects too. `PROJECT.on` false is the control.
+- **A hire brings his work:** recruits he was working carry 35% of their interest to his new school (`RECRUITING.carry`), and portal players he coached anywhere lean toward his school (`PORTAL.coached`).
+- **Hiring and keeping** (`season/terms.ts`, `season/carousel.ts`): the hiring card's INTEREST word (with the offer's terms, through your eval), ALSO A CANDIDATE AT, résumé, BRINGS; the first interview reveals his asks, the second LIKES / WORRIED. Terms instead of money: ASST HEAD COACH, SUCCESSOR, TWO PROJECTS, RECRUITING LEAD, each scarce and a promise (revoking costs loyalty and the word). Loyalty for your assistants. CALLS FOR YOUR STAFF before each round: LET HIM TALK, COUNTER, BLOCK. CPU chairs score exactly as before; CPU offers carry one implicit term, so terms reward planning, not a free bonus.
+- **Dev:** `game.devCarousel(team, seed, n)` opens the carousel after n simmed seasons (Kansas seed 5 has three calls).
+
+Fixed:
+- `closeCarousel` deleted `carousel.was` before recruiting reacted, so recruiter-left decommits and the interest carry never ran in real offseasons. Cleared after `recruitsReact` now. Decommits 13.3% to 14.6% (target 10-20%).
+- The fresh start (a buried player whose coach left) could outweigh the leaving's push; now `fresh × (1 − PT) × (1 − bond)`, always smaller.
+- Trust from a level-up is stored only for projects (it never mattered for others, and it pushed the gzipped save past 1.5 MB).
+- The portal's coached pull cached per player (an offseason had grown ~20% slower; now the same as before).
+
+Results (`npm run season`, against the projects-off control and HEAD):
+- No new flags. Mean starter gain 1.41 to 1.34 a season (XP shifts to young projects); long-run starter overall by tier held or rose. K newly over the 15% growth-table flag (it was borderline; P already flagged).
+- Portal: entrants 11.0 to 10.5 a team, starters 34.4% of entrants (34.7%), 11.8 a year follow a coach (7.6). The T1-T5 gap vs control -0.81 (one career's year-5 noise; years 1-4 within 0.4).
+- Staff: head coach changes 18.6 a year; staff gap change -0.11.
+
+Checks:
+- typecheck clean. `npm test`: 670 passed; 2 timeouts under parallel load (coaching.test's "the user hires", moments' "watch the season"), which pass alone; HEAD has 3 of the same on this machine. New: `src/roomCredit.test.ts` (4), `src/projects.test.ts` (5), `src/terms.test.ts` (3), a carousel terms test in `coaching.test.ts`, a carry test in `recruiting.test.ts`.
+- portal.test's buried-gem floor lowered 1.3x to 1.15x: with projects both seeds read about 1.2x (seed 8 was 1.18x with projects off too); the report's portal mix didn't move.
+- Seen in the app (headless Chrome): the STAFF page's tabs; the carousel's MY STAFF with calls, a counter, the hiring card after one and two interviews, an offer with a term. Fixed from that: chip labels and hint lines overflowing.
+
+Open:
+- **The position coaches' GAME rating does nothing now** (it fed only the emphasis's game-day effect). Give it a job or fold it out.
+- Step 5, former players as coaches (GAs with real bios, LETTERMEN's NOW line, an office item): not built.
+- Step 2 leftovers: a Week Wrap moment or storyline for an unlock (only news now), a meeting's "work on my game" kept by a project, the confidence nudge, the leaving list's PROJECT reason text, trust from playing time and kept promises.
+- PLAY-CALLER and HIS GUY terms.
+- Assistant turnover still 18.8% a year against 30-40% (unchanged, flagged before).
 
 ## Rivals circling and the Heisman's weight (2026-12-23)
 Two more arcs built like national attention: a rule every team runs, a trigger the world can see, real effects, the user's decisions through the levers that already exist, and a season-report section.

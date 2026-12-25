@@ -5,8 +5,9 @@ import {
   ARCS, archiveCoaches, coachArc, coachCareerOf, programXp, progressCoaches, tierDev, type Arc,
 } from './season/coaching';
 import {
-  coachNow, fireAssistant, hire, interview, offerChair, outsideFor, poolFor, retireOdds, seenRatings, treeOf, treeScore, userChairs,
+  answerCall, callsNow, coachNow, fireAssistant, hire, interview, offerChair, outsideFor, poolFor, retireOdds, seenRatings, toggleTerm, treeOf, treeScore, userChairs,
 } from './season/carousel';
+import { asksOf, hasTerm, loyOf, TERMS } from './season/terms';
 import { advanceOffseason, startOffseason, startToPortal } from './season/offseason';
 import { defaultConfig, newSeason, nextSeason, simSeason } from './season/season';
 import type { SeasonState } from './season/types';
@@ -282,6 +283,36 @@ describe('coaches over time', () => {
     expect(after.length).toBe(GA.slots);
     expect(after).not.toContain(ga.id);
     expect(after.some((id) => id.includes(`.${n.year}.ga`))).toBe(true);
+  }, 60_000);
+
+  // Terms and CALLS FOR YOUR STAFF (season/terms.ts; the rest of terms is in terms.test.ts).
+  it('the carousel: terms go on an offer and are his when he signs; a blocked call keeps a coach', () => {
+    const s = seed5();
+    startOffseason(s);
+    const calls = callsNow(s);
+    for (const call of calls) answerCall(s, call.id, 'block');
+    const blocked = calls.map((c) => c.id);
+    for (const id of blocked) expect(loyOf(s, id)).toBe(TERMS.loy.start + TERMS.loy.block);
+    // An offer with a term he asked for.
+    const chair = 'georgia:WR';
+    if (!s.carousel!.open.includes(chair)) s.carousel!.open.push(chair);
+    const pick = poolFor(s, chair).find((c) => c.from.includes(':') && asksOf(c.id, 'WR').length);
+    let n = s;
+    if (pick) {
+      expect(toggleTerm(s, chair, 'two')).toBe('MAKE AN OFFER FIRST');
+      expect(offerChair(s, chair, pick.id)).toBe(true);
+      const k = asksOf(pick.id, 'WR')[0];
+      expect(toggleTerm(s, chair, k)).toBeUndefined();
+      expect(s.carousel!.terms![chair]).toEqual([k]);
+      n = advanceOffseason(s);
+      if (staffFor(n, 'georgia').WR.id === pick.id) expect(hasTerm(n, pick.id, k)).toBe(true);
+      else expect(hasTerm(n, pick.id, k)).toBe(false);
+    }
+    while (n.offseason?.stage === 'carousel') n = advanceOffseason(n);
+    const staff = Object.values(staffFor(n, 'georgia')).map((c) => c.id);
+    for (const id of blocked) expect(staff).toContain(id);
+    // Terms leave with coaches who left the staff.
+    for (const t of n.staffTerms ?? []) expect(staff).toContain(t.id);
   }, 60_000);
 
   it('a coaching tree: coaches who worked under you, scored by where they are now', () => {

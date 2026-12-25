@@ -31,6 +31,11 @@ export interface CoachRatings {
   game?: number;
   /** Position coaches: how much interest he builds with a portal target each round (season/portal.ts). */
   recruit?: number;
+  /**
+   * Position coaches: his eye for talent, how well he sees a player's hidden upside (season/projects.ts):
+   * the projects he suggests, and the upside note on a recruit's evaluation (season/recruiting.ts).
+   */
+  eye?: number;
 }
 
 export interface Coach {
@@ -126,6 +131,9 @@ export function buildStaff(team: Team): Staff {
   // Recruiting is drawn on its own stream, so the ratings above are the same as before it existed.
   const rr = mulberry32(hashString(`staff-recruit:${team.id}`));
   for (const g of GROUPS) staff[g].r.recruit = Math.round(clamp(level + gauss(rr) * STAFF.ratingSd, STAFF.min, STAFF.max));
+  // The eye for talent too.
+  const re = mulberry32(hashString(`staff-eye:${team.id}`));
+  for (const g of GROUPS) staff[g].r.eye = Math.round(clamp(level + gauss(re) * STAFF.ratingSd, STAFF.min, STAFF.max));
   cache.set(team.id, staff);
   return staff;
 }
@@ -194,6 +202,8 @@ function hireFrom(id: string, team: Team, role: AnyRole, year: number, ga = fals
       r.teach = rating();
       r.game = rating();
       r.recruit = rating();
+      // Drawn last, so everything above is as it was before the eye existed.
+      r.eye = rating();
     }
     // A new DC runs the program's defense for now, so identities stay the program's (docs/COACHES.md).
     c = { id, role, first, last, age, from: year + 1, r, ...(role === 'DC' ? { style: defStyle(team.id) } : {}) };
@@ -241,7 +251,7 @@ const ADJUST_SPREAD = 0.8;
 export const ROLE_KEYS: Record<AnyRole, RatingName[]> = {
   HC: ['develop', 'recruit', 'eval', 'game'],
   OC: ['scout'], DC: ['scout'], TRAINER: ['scout'],
-  ...(Object.fromEntries(GROUPS.map((g) => [g, ['scout', 'teach', 'game', 'recruit']])) as Record<Group, RatingName[]>),
+  ...(Object.fromEntries(GROUPS.map((g) => [g, ['scout', 'teach', 'game', 'recruit', 'eye']])) as Record<Group, RatingName[]>),
 };
 
 /** How far a coach's ratings for another chair stray from his own level (SD). */

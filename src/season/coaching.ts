@@ -47,6 +47,15 @@ export function archiveCoaches(state: SeasonState): void {
       if (career.seasons.some((x) => x.year === state.year)) continue;
       career.seasons.push({ year: state.year, team: t.id, role, r: { ...c.r }, w: r?.w ?? 0, l: r?.l ?? 0 });
     }
+    // Each position coach's projects this season, and what their upside gave (season/projects.ts).
+    const pj = state.teamState[t.id]?.proj;
+    if (pj?.y !== state.year) continue;
+    const staff = staffFor(state, t.id);
+    for (const [g, ids] of Object.entries(pj.g) as [Group, string[]][]) {
+      const cp = ((state.coaches ??= {})[staff[g].id] ??= {});
+      const rows = (cp.pj ??= []);
+      for (const id of ids) if (!rows.some((x) => x.id === id && x.y === state.year)) rows.push({ id, y: state.year, t: t.id, u: pj.u?.[id] ?? 0 });
+    }
   }
 }
 
@@ -92,7 +101,7 @@ export const COACH_GROWTH = {
   bloomAt: [2, 6] as [number, number],
   room: { riser: 20, steady: 8, plateau: 2, late: 16, fading: 2 } as Record<Arc, number>,
   age: {
-    scout: [48, 68], teach: [40, 58], game: [44, 57], recruit: [34, 50], develop: [40, 58], eval: [48, 68],
+    scout: [48, 68], teach: [40, 58], game: [44, 57], recruit: [34, 50], develop: [40, 58], eval: [48, 68], eye: [46, 66],
   } as Record<RatingName, [number, number]>,
   rise: 0.3,
   fallBase: 0.3,
@@ -100,7 +109,7 @@ export const COACH_GROWTH = {
   fallMax: 1.5,
   fadeFall: 1.5,
   workCap: 2,
-  work: { scout: 0.4, teach: 0.8, game: 1.5, recruit: 0.8, develop: 0.8, eval: 0 } as Record<RatingName, number>,
+  work: { scout: 0.4, teach: 0.8, game: 1.5, recruit: 0.8, develop: 0.8, eval: 0, eye: 0 } as Record<RatingName, number>,
   comfort: 5,
   comfortRate: 0.5,
   fresh: 1,
@@ -255,13 +264,14 @@ export function progressCoaches(state: SeasonState): Record<string, CoachProgres
       const rng = seasonRng(state, 'coach', c.id);
       const group = (GROUPS as AnyRole[]).includes(role) ? (role as Group) : undefined;
       const fresh = ga || p.hired === state.year;
-      const workOf: Record<RatingName, number> = fresh ? { scout: 0, teach: 0, game: 0, recruit: 0, develop: 0, eval: 0 } : {
+      const workOf: Record<RatingName, number> = fresh ? { scout: 0, teach: 0, game: 0, recruit: 0, develop: 0, eval: 0, eye: 0 } : {
         scout: work.scout.get(t.id) ?? 0,
         teach: group ? work.teach.get(`${t.id}:${group}`) ?? 0 : 0,
         game: group ? Math.min(1, (ts?.eg?.[group] ?? 0) / Math.max(1, ts?.gp ?? 0)) : 0,
         recruit: group ? work.recruit.get(`${t.id}:${group}`) ?? 0 : role === 'HC' ? work.signings.get(t.id) ?? 0 : 0,
         develop: work.develop.get(t.id) ?? 0,
         eval: 0,
+        eye: 0,
       };
       const r = c.r as Partial<Record<RatingName, number>>;
       for (const k of Object.keys(r) as RatingName[]) {

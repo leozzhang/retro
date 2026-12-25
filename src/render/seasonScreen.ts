@@ -31,7 +31,7 @@ import { text } from './text';
  * The week's main action (play, sim, advance, the offseason stage) is the button under the sidebar.
  */
 
-export type Page = 'team' | 'playbook' | 'prep' | 'recruit' | 'program' | 'office' | 'settings';
+export type Page = 'team' | 'playbook' | 'prep' | 'staff' | 'recruit' | 'program' | 'office' | 'settings';
 
 export interface NavItem {
   /** A panel's name, or the page it opens. */
@@ -101,6 +101,7 @@ function navGroups(s: SeasonState): { head: string; items: NavItem[] }[] {
         { id: 'team', label: 'ROSTER', page: 'team', key: 'T' },
         { id: 'playbook', label: 'PLAYBOOK', page: 'playbook', key: 'P' },
         { id: 'prep', label: 'GAME PREP', page: 'prep', key: 'O', off: s.phase === 'offseason' },
+        { id: 'staff', label: 'STAFF', page: 'staff', key: 'K' },
         ...(s.recruiting ? [{ id: 'recruit', label: 'RECRUITING', page: 'recruit', key: 'R' } as NavItem] : []),
         { id: 'office', label: 'OFFICE', page: 'office', key: 'C', dot: officeNews(s) },
         { id: 'settings', label: 'SETTINGS', page: 'settings', key: 'G' },

@@ -100,6 +100,8 @@ export function advanceOffseason(state: SeasonState): SeasonState {
     if (state.offseason!.stage === 'departures') {
       checkOffice(state, 'carousel');
       recruitsReact(state);
+      // Who sat where when the carousel opened: the players and recruits have reacted, so it's done.
+      if (state.carousel) delete state.carousel.was;
       openDepartures(state);
       stageMoments(state, 'carousel');
     }

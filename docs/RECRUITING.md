@@ -159,6 +159,13 @@ Season Y recruits the class of Y+1. Every school runs the same code. The user's 
 - **A coach's** (`coachPipe`): 1–2 states seeded from his id near where he came up, plus what his signings grow (`CoachProgress.pipe`). They move with him; the carousel's HIRING card shows them.
 - **A program's** (`TeamState.pipe`, carried across seasons): it grows with each signee from a state and fades a quarter a year.
 - **Effect:** more interest from contacts, sharper evaluations, and a small familiarity pull.
+- **A recruiting lead** (a term the user can give a position coach in the carousel, COACHES.md): his contacts in his strongest pipeline state build ×1.3 interest.
+
+### Coaches who move (`carriedInterest`, after the carousel)
+- A position coach who moved takes `RECRUITING.carry.group` 0.35 of each uncommitted, unsigned prospect's interest at his old school, in his group, to his new school; a head coach `head` 0.15 of every group's. The old school keeps its own. The carousel's hiring card shows it as BRINGS. `carry: 0` is the control.
+- Commits a departing recruiter brought in may decommit (`recruitsReact`). **Fixed in this pass:** `closeCarousel` cleared the record of who sat where before recruiting reacted, so neither ran in real offseasons; it's now cleared after `recruitsReact`.
+- **NFL pull** (`nfl[g]`): half the program's picks, half the position coach's own room credit.
+- **EYE:** a position coach who sees a prospect's hidden upside (COACHES.md, PROJECTS) adds MORE IN HIM THAN HIS RANKING to his evaluation.
 
 ### The user's screen (`render/recruitScreen.ts`; the hub's RECRUIT button or R)
 - **BOARD:** stars, national rank, hometown, your standing (RATES YOU HIGH / ON HIS LIST / LUKEWARM / NOT INTERESTED), status, and flags (O offered, V visit, H in-home).

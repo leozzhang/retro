@@ -16,6 +16,7 @@ import { CAREER_HINT, drawCareer, type CareerView } from './careerScreen';
 import { drawHint } from './hud';
 import { drawRich, gameLink, linkText, newsRich, playerLink, teamLink, wrapSpans, type RichLine } from './links';
 import { ovrColor } from './rosterScreen';
+import { drawStaffPage, STAFF_HINT, type StaffView } from './staffScreen';
 import { text } from './text';
 
 /**
@@ -27,7 +28,7 @@ import { text } from './text';
  * Names are links (render/links.ts). See docs/PROGRAM.md.
  */
 
-export const PROGRAM_TABS = ['OVERVIEW', 'SEASON', 'HISTORY', 'NEWS', 'REGISTRY', 'ALUMNI'] as const;
+export const PROGRAM_TABS = ['OVERVIEW', 'SEASON', 'HISTORY', 'NEWS', 'REGISTRY', 'STAFF', 'ALUMNI'] as const;
 const TAB = (name: (typeof PROGRAM_TABS)[number]) => PROGRAM_TABS.indexOf(name);
 
 /** ALUMNI is the user's program only. */
@@ -41,6 +42,7 @@ export interface ProgramView {
   /** Lines scrolled past on HISTORY and NEWS. */
   scroll: number;
   career: CareerView;
+  staff: StaffView;
   alumni: AlumniView;
   mx: number;
   my: number;
@@ -102,7 +104,14 @@ export function drawProgram(g: CanvasRenderingContext2D, s: SeasonState, v: Prog
   g.fillRect(0, 0, VIEW_W, 30);
   text(g, `${rank ? `#${rank} ` : ''}${t.school.toUpperCase()} ${t.mascot.toUpperCase()}`, 10, 4, { size: 8 });
   text(g, `${recordText(rec)} (${rec.cw}-${rec.cl} ${t.conference.toUpperCase()})  OVR ${tr.ovr}`, VIEW_W - 10, 4, { align: 'right', color: GOLD });
-  text(g, `HC ${ten.name}, ${ordinal(ten.year)} YR`, VIEW_W - 10, 19, { align: 'right', color: '#e6e6e6' });
+  // Clipped to the room the tabs leave.
+  const tabsEnd = (() => {
+    const b = programTabRect(programTabCount(s, v.team) - 1);
+    return b.x + b.w;
+  })();
+  const hc = `HC ${ten.name}, ${ordinal(ten.year)} YR`;
+  const room = Math.floor((VIEW_W - 10 - tabsEnd - 8) / 8);
+  text(g, hc.length > room ? `${hc.slice(0, Math.max(0, room - 1))}.` : hc, VIEW_W - 10, 19, { align: 'right', color: '#e6e6e6' });
   PROGRAM_TABS.slice(0, programTabCount(s, v.team)).forEach((label, i) => {
     const b = programTabRect(i);
     const on = i === v.tab;
@@ -117,11 +126,12 @@ export function drawProgram(g: CanvasRenderingContext2D, s: SeasonState, v: Prog
   else if (tab === 'HISTORY') drawHistoryTab(g, s, v);
   else if (tab === 'NEWS') drawNewsTab(g, s, v);
   else if (tab === 'REGISTRY') drawCareer(g, s, squadFor(s, v.team), v.career);
+  else if (tab === 'STAFF') drawStaffPage(g, s, v.team, v.staff);
   else if (tab === 'ALUMNI') drawAlumni(g, s, v.alumni);
   else drawOverview(g, s, v);
   const keys = `1-${programTabCount(s, v.team)} OR CLICK: PAGE`;
   const tag = tab === 'HISTORY' ? historyTagAt(s, v) : '';
-  drawHint(g, tag ? tag : tab === 'ALUMNI' ? alumniHint(v.alumni) : tab === 'REGISTRY' ? CAREER_HINT : tab === 'HISTORY' || tab === 'NEWS' ? `${keys}  WHEEL OR W/S: SCROLL  CLICK A NAME  ESC: BACK` : `${keys}  CLICK A NAME TO OPEN IT  ESC: BACK`);
+  drawHint(g, tag ? tag : tab === 'ALUMNI' ? alumniHint(v.alumni) : tab === 'REGISTRY' ? CAREER_HINT : tab === 'STAFF' ? STAFF_HINT : tab === 'HISTORY' || tab === 'NEWS' ? `${keys}  WHEEL OR W/S: SCROLL  CLICK A NAME  ESC: BACK` : `${keys}  CLICK A NAME TO OPEN IT  ESC: BACK`);
 }
 
 // ------------------------------------------------------------ OVERVIEW

@@ -2,6 +2,7 @@ import { credPortal, makePromise, portalPull, offseasonHonest, promiseBlock, ret
 import { CULTURE, fitScore, simCulture, transferLean, type Culture } from './culture';
 import { standingOf as programStanding } from './standing';
 import { attentionOf, attentionPull, haloPicks } from './attention';
+import { blendPicks, coachesOf, coachPicks, ROOM } from './roomCredit';
 import { poachPull } from './poach';
 import type { Athlete } from '../data/athletes';
 import { headRecruit } from './coaching';
@@ -17,7 +18,7 @@ import { clamp, gauss, hashString, mulberry32 } from '../engine/math';
 import { tell } from './career';
 import { CONFIDENCE } from './confidence';
 import { groupOf } from './emphasis';
-import { moraleOf, temperament } from './morale';
+import { moraleOf, temperament, type Temperament } from './morale';
 import { latestPoll, rankIn } from './polls';
 import { heldSpots, portalHold, releaseCommit } from './recruiting';
 import type { LeavingEntry, NewsItem, PortalEntrant, PortalReason, PortalState, Progress, PromiseKind, SeasonState, TeamState } from './types';
@@ -101,6 +102,12 @@ export const PORTAL = {
   overOffer: 3,
   focus: 2,
   familiar: 0.05,
+  /**
+   * A school whose position coach coached him before, at any stop: `coached` in appeal, times `fade` a
+   * season since, `project` times more if he was that coach's project. Not his own school, and not when
+   * he's already following that coach this offseason.
+   */
+  coached: { v: 0.12, fade: 0.75, project: 2 },
   threshold: [0.75, 0.6],
   thrOvr: 0.05,
   thrOffers: 0.04,
@@ -285,6 +292,8 @@ export function buildBoard(state: SeasonState): Board {
   }
   // National attention at a position counts like a pick there (season/attention.ts), over the same seasons.
   for (const [k, v] of haloPicks(drafts)) picks.set(k, (picks.get(k) ?? 0) + v);
+  // Room credit: the position coach's picks, wherever he earned them (season/roomCredit.ts).
+  const cpicks = ROOM.coach ? coachPicks(state, drafts, (r) => (r === 1 ? N.first : r <= 3 ? N.day2 : N.late)) : undefined;
   const schools = new Map<string, School>();
   const players: Board['players'] = new Map();
   const user = state.config.userTeamId;
@@ -311,7 +320,8 @@ export function buildBoard(state: SeasonState): Board {
     const dev = {} as Record<Group, number>;
     const nfl = {} as Record<Group, number>;
     for (const g of GROUPS) {
-      nfl[g] = drafts.length ? clamp(((picks.get(`${t.id}:${g}`) ?? 0) * N.perPick) / drafts.length, 0, 1) : 0;
+      const n = cpicks ? blendPicks(picks.get(`${t.id}:${g}`) ?? 0, cpicks.get(`${staff[g].id}:${g}`) ?? 0) : picks.get(`${t.id}:${g}`) ?? 0;
+      nfl[g] = drafts.length ? clamp((n * N.perPick) / drafts.length, 0, 1) : 0;
       dev[g] = PORTAL.dev.teach * clamp(((staff[g].r.teach ?? 50) - 30) / 65, 0, 1) + PORTAL.dev.record * (devPct.get(t.id) ?? 0.5) + PORTAL.dev.nfl * nfl[g];
     }
     const security = t.id === user && state.config.coachCareer && state.coach ? (state.coach.security - 50) / 50 : 0;
@@ -430,7 +440,10 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
     // Rivals circling: other staffs called him during a falling season (season/poach.ts).
     + poachPull(prog, state.year)
     // RELOAD loses its young and keeps its veterans; DEVELOP the reverse (season/culture.ts).
-    + CULTURE.fx.entry * own.cu.build * (a.year === 'FR' || a.year === 'SO' ? 1 : -1);
+    + CULTURE.fx.entry * own.cu.build * (a.year === 'FR' || a.year === 'SO' ? 1 : -1)
+    // His position coach (season/projects.ts): a project is held by his trust; a buried player who wasn't
+    // close to the coach who left gets a fresh start under the new one (never more than the leaving pushes).
+    - projectTerm(state, team, a, prog, t, m, fs, pick.f) - (left && left.role === groupOf(a.pos) ? REACT.fresh * (1 - fs.PT) * (1 - left.bond) : 0);
   let best: Motive = 'PT';
   let gap = -Infinity;
   for (const k of MOTIVES) {
@@ -442,6 +455,25 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
 }
 
 const walkOn = (id: string) => !!parseWalkOn(id);
+
+/**
+ * What being his position coach's project holds him by, in logit: `REACT.project` times his trust in a
+ * coach who's still here, times how much it weighs with him. A team-first player weighs it more and a
+ * proud one less; a proud player buried on the chart with a starting job out there, or a winner at a
+ * losing program, mostly isn't held.
+ */
+export function projectTerm(
+  state: SeasonState, team: string, a: Athlete, prog: Progress | undefined, t: Temperament, m: Record<Motive, number>,
+  stay: Record<Motive, number>, out: Record<Motive, number>,
+): number {
+  const g = groupOf(a.pos);
+  const pj = state.teamState[team]?.proj;
+  if (!prog?.ct || pj?.y !== state.year || !pj.g[g]?.includes(a.id) || staffFor(state, team)[g].id !== prog.ctc) return 0;
+  const weigh = clamp(1 + 0.8 * (t.team - 1) - 0.8 * (t.pride - 1), 0.3, 1.6);
+  const buried = 1 - clamp(2 * t.pride * m.PT * Math.max(0, out.PT - stay.PT), 0, 0.85);
+  const losing = 1 - clamp(2 * m.WIN * Math.max(0, out.WIN - stay.WIN), 0, 0.5);
+  return REACT.project * prog.ct * weigh * buried * losing;
+}
 
 /**
  * Rosters the signed class put over the cap: the lowest players by overall go to the portal, never
@@ -644,7 +676,30 @@ export function score(state: SeasonState, board: Board, id: string, team: string
   // Following his coach: the school a coach of his left for this offseason pulls him.
   const left = from ? state.teamState[from]?.progress?.[id]?.cl : undefined;
   const follow = left?.year === state.year && left.to === team ? REACT.follow * left.bond : 0;
-  return appeal(s, pl.a, pl.ovr, { promise: portal.promises[`${team}:${id}`], familiar: from === team, ref }) + (portal.interest[id]?.[team] ?? 0) + follow;
+  return appeal(s, pl.a, pl.ovr, { promise: portal.promises[`${team}:${id}`], familiar: from === team, ref }) + (portal.interest[id]?.[team] ?? 0) + follow
+    + (follow || from === team ? 0 : coachedPull(state, pl.a, team));
+}
+
+/** A school whose position coach coached him before pulls him (`PORTAL.coached`), fading with the seasons since. */
+const coachedMemo = new WeakMap<SeasonState, { key: string; staff: Map<string, string>; last: Map<string, Map<string, number>> }>();
+
+export function coachedPull(state: SeasonState, a: Athlete, team: string): number {
+  const C = PORTAL.coached;
+  if (!C.v) return 0;
+  const g = groupOf(a.pos);
+  // Cached for the offseason's step: each school's coach at a group, and each player's last season under a coach.
+  const key = `${state.year}:${state.phase}:${state.offseason?.stage}:${state.offseason?.round}`;
+  let m = coachedMemo.get(state);
+  if (m?.key !== key) coachedMemo.set(state, (m = { key, staff: new Map(), last: new Map() }));
+  const sk = `${team}:${g}`;
+  let coach = m.staff.get(sk);
+  if (coach === undefined) m.staff.set(sk, (coach = staffFor(state, team)[g].id));
+  let mine = m.last.get(a.id);
+  if (!mine) m.last.set(a.id, (mine = coachesOf(state, a.id, g)));
+  const last = mine.get(coach);
+  if (last === undefined) return 0;
+  const proj = state.coaches?.[coach]?.pj?.some((x) => x.id === a.id) ? C.project : 1;
+  return C.v * proj * C.fade ** Math.max(0, state.year - last);
 }
 
 export type Standing = 'high' | 'list' | 'luke' | 'not';

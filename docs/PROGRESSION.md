@@ -57,6 +57,8 @@ Each snap, every player on the field gets one grade: his result at his job (a wi
 | Morale | 0.9–1.1 | `1 + moraleXp × morale`: practice effort, from his stored morale (`TeamState.mo`; [MORALE.md](MORALE.md)) |
 | Class | 0.85–1.2 | `YEAR_XP`: FR 1.2 to SR 0.9; a redshirt year takes off 0.05 |
 
+**Projects** (COACHES.md, `season/projects.ts`): each position coach's project takes 8% of his roommates' game XP after the multiplier, so the room's total is unchanged. A project's level-ups may unlock hidden upside: 35% each, 1–3 points of potential (`Progress.pot`, `pu`), up to the upside his id carries.
+
 Confidence and morale are both stored per player and move after each game (CONFIDENCE.md, MORALE.md). The card shows the multiplier next to LVL; hover it for the parts (AT POT shows when the potential factor is under 1).
 
 **Potential is a soft ceiling, not a hard cap.**

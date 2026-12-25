@@ -65,8 +65,9 @@ import { alumniCaptures, newAlumniView, updateAlumni } from '../render/alumniScr
 import { drawOffice, OFFICE_TABS, officeScrollMax, officeTabAt as officeTabAt0, type OfficeView } from '../render/officeScreen';
 import { achievement, levelOf, newRoom, roomName, sampleOffice, seeOffice } from '../season/achievements';
 import { ROOMS } from '../data/office';
-import { drawPrep, maxScroll, PREP_TABS, prepCardRect, prepTabAt as prepTabAt0, STAFF_ROLES, staffOptionRect, staffRowRect, type PrepView } from '../render/prepScreen';
-import { groupEmphases, STANDARD } from '../data/emphasis';
+import { newStaffView, STAFF_TABS, staffButtonAt, staffPageRows, staffRowAt, staffTabAt } from '../render/staffScreen';
+import { toggleProject } from '../season/projects';
+import { drawPrep, maxScroll, PREP_TABS, prepCardRect, prepTabAt as prepTabAt0, type PrepView } from '../render/prepScreen';
 import { buildStaff, coachName, dcAdjust, GROUPS, ocAdjust, type Coach, type Group } from '../data/coaches';
 import { scoutReport } from '../season/scouting';
 import { BUILDS } from '../season/culture';
@@ -81,10 +82,11 @@ import { engineGame, enginePart, isEngineSnap, type EngineTeamIn, type SnapWatch
 import type { InjuryLevel, SeasonConfig } from '../season/types';
 import { advanceOffseason, migrateOffseason, simOffseason, startOffseason } from '../season/offseason';
 import { actOnLeaving, entrant as portalEntrant, offer, offerBlock, pursue, releaseForPortal, setTarget, withdraw } from '../season/portal';
-import { fireAssistant, interview, offerChair, withdrawOffer } from '../season/carousel';
+import { answerCall, callsNow, chairOf, fireAssistant, interview, offerChair, splitChair, toggleTerm, withdrawOffer } from '../season/carousel';
+import { counterTerms, TERM_LABEL } from '../season/terms';
 import {
   CAROUSEL_ADVANCE, CAROUSEL_ROWS, CAROUSEL_TABS, carouselActionRect, carouselRowRect, carouselTabAt as carouselTabAt0, chairChipRect, drawCarousel, hiringRows,
-  leagueRows, newCarouselView, openChairs, staffRows, type CarouselView,
+  leagueRows, newCarouselView, openChairs, staffRows, termChipRect, termChips, type CarouselView,
 } from '../render/carouselScreen';
 import {
   actionRect, ADVANCE_BTN, BOARD_ROWS, boardRows, chipRect, drawPortal, LEAVING_ROWS, leavingRows, newPortalView, PORTAL_TABS, portalClosed, portalTabAt as portalTabAt0, POS_CHIPS,
@@ -1875,6 +1877,7 @@ export class Game {
     if (item.page === 'team') this.toTeam();
     else if (item.page === 'playbook') this.toBook();
     else if (item.page === 'prep') this.toPrep();
+    else if (item.page === 'staff') this.toProgram(this.season!.config.userTeamId, PROGRAM_TABS.indexOf('STAFF'));
     else if (item.page === 'recruit') this.toRecruit();
     else if (item.page === 'program') this.toProgram(this.season!.config.userTeamId);
     else if (item.page === 'office') this.toOffice();
@@ -1924,7 +1927,7 @@ export class Game {
       const step = m.wheel * 3 + (input.hit('KeyE') ? 3 : 0) - (input.hit('KeyQ') ? 3 : 0);
       if (step) v.scroll = Math.max(0, Math.min(newsMaxScroll(s, v.sub), v.scroll + step));
     }
-    const hot: Record<string, string> = { KeyT: 'team', KeyP: 'playbook', KeyO: 'prep', KeyH: 'program', KeyR: 'recruit', KeyC: 'office', KeyG: 'settings' };
+    const hot: Record<string, string> = { KeyT: 'team', KeyP: 'playbook', KeyO: 'prep', KeyK: 'staff', KeyH: 'program', KeyR: 'recruit', KeyC: 'office', KeyG: 'settings' };
     for (const [key, id] of Object.entries(hot)) {
       const it = items.find((x) => x.id === id);
       if (it && !it.off && input.hit(key)) {
@@ -2221,6 +2224,23 @@ export class Game {
   }
 
   /**
+   * Dev: the coaching carousel for `team` after `n` simmed seasons (seed `seed`), from the console
+   * (`game.devCarousel('kansas', 5)`), with any CALLS FOR YOUR STAFF. Not saved.
+   */
+  devCarousel(team = TEAMS[this.userIdx].id, seed = 1, n = 1): void {
+    const cfg = { ...defaultConfig(team), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true } };
+    let s = newSeason(cfg, seed);
+    for (let i = 0; i < n; i++) {
+      simSeason(s);
+      if (i < n - 1) s = simOffseason(s);
+    }
+    startOffseason(s);
+    this.season = s;
+    this.slot = 0;
+    this.toOffseason();
+  }
+
+  /**
    * Dev: the user's player `id` (or his best box-score starter) gains national attention now, from the
    * console (`game.devAttention()`); his storyline and calls follow from the next week. Not saved.
    */
@@ -2327,7 +2347,7 @@ export class Game {
     }
     this.pushBack();
     const alumni = tab === PROGRAM_TABS.indexOf('ALUMNI');
-    this.programView = { team, tab, scroll: 0, career: newCareerView(squadFor(s, team), alumni ? undefined : player), alumni: newAlumniView(alumni ? player : undefined), mx: 0, my: 0 };
+    this.programView = { team, tab, scroll: 0, career: newCareerView(squadFor(s, team), alumni ? undefined : player), staff: newStaffView(), alumni: newAlumniView(alumni ? player : undefined), mx: 0, my: 0 };
     this.screen = 'program';
   }
 
@@ -2494,7 +2514,7 @@ export class Game {
     }
     const n = programTabCount(s, v.team);
     const setTab = (i: number) => Object.assign(v, { tab: i, scroll: 0 });
-    ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].slice(0, n).forEach((k, i) => input.hit(k) && setTab(i));
+    ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'].slice(0, n).forEach((k, i) => input.hit(k) && setTab(i));
     if (input.hit('Tab')) setTab((v.tab + 1) % n);
     if (input.mouse.pressed) {
       const tab = programTabAt(x, y, n);
@@ -2516,8 +2536,43 @@ export class Game {
       this.updateRegistry(input, v);
       return;
     }
+    if (v.tab === PROGRAM_TABS.indexOf('STAFF')) {
+      this.updateStaffPage(input, v);
+      return;
+    }
     const step = input.mouse.wheel * 3 + (input.hit('KeyS', 'ArrowDown') ? 1 : 0) - (input.hit('KeyW', 'ArrowUp') ? 1 : 0);
     if (step) v.scroll = Math.max(0, Math.min(programScrollMax(s, v), v.scroll + step));
+  }
+
+  /** The STAFF tab: W/S or a click picks a coach, A/D or the card's tabs switch OVERVIEW, CAREER, ROOM and TREE, the wheel scrolls. */
+  private updateStaffPage(input: Input, pv: ProgramView): void {
+    const v = pv.staff;
+    const { x, y } = input.mouse;
+    v.mx = x;
+    v.my = y;
+    const rows = staffPageRows(this.season!, pv.team).length;
+    const pick = (i: number) => Object.assign(v, { sel: i, scroll: 0, note: undefined });
+    const tab = (i: number) => Object.assign(v, { tab: i, scroll: 0, note: undefined });
+    if (input.hit('KeyW', 'ArrowUp')) pick((v.sel + rows - 1) % rows);
+    if (input.hit('KeyS', 'ArrowDown')) pick((v.sel + 1) % rows);
+    if (input.hit('KeyA', 'ArrowLeft')) tab((v.tab + STAFF_TABS - 1) % STAFF_TABS);
+    if (input.hit('KeyD', 'ArrowRight')) tab((v.tab + 1) % STAFF_TABS);
+    // Clamped to the card's length when it's drawn.
+    if (input.mouse.wheel) v.scroll = Math.max(0, v.scroll + input.mouse.wheel * 2);
+    if (!input.mouse.pressed) return;
+    const row = staffRowAt(x, y, rows);
+    const t = staffTabAt(x, y);
+    const btn = staffButtonAt(x, y);
+    if (row >= 0) pick(row);
+    else if (t >= 0) tab(t);
+    else if (btn && pv.team === this.season!.config.userTeamId) {
+      // A PROJ toggle in a position coach's room (season/projects.ts).
+      const role = staffPageRows(this.season!, pv.team)[v.sel]?.role;
+      if (!role || !(GROUPS as string[]).includes(role)) return;
+      const why = toggleProject(this.season!, role as Group, btn);
+      v.note = why ?? 'PROJECTS SET';
+      if (!why) this.save();
+    }
   }
 
   /** The REGISTRY tab: position tabs and rows pick a player; G or the toggles switch SEASONS and GROWTH; the wheel scrolls his story. */
@@ -2779,6 +2834,8 @@ export class Game {
     if (stage === 'carousel') {
       this.screen = 'carousel';
       this.carouselView = newCarouselView();
+      // Schools calling about your staff come first.
+      if (callsNow(this.season!).some((c) => !c.ans)) this.carouselView.tab = CAROUSEL_TABS.indexOf('MY STAFF');
     } else if (stage === 'departures') this.toDepartures();
     else if (stage === 'signing') this.toRecruit();
     else this.toPortal();
@@ -3035,6 +3092,7 @@ export class Game {
         return;
       }
       Object.assign(v, { sel: 0, top: 0, chair: Math.min(v.chair, Math.max(0, openChairs(s).length - 1)), note: `ROUND ${s.offseason.round}: SEE WHO SIGNED ON AROUND THE LEAGUE` });
+      if (callsNow(s).some((c) => !c.ans)) Object.assign(v, { tab: CAROUSEL_TABS.indexOf('MY STAFF'), note: 'NEW CALLS FOR YOUR STAFF' });
       return;
     }
     const which = CAROUSEL_TABS[v.tab];
@@ -3048,8 +3106,20 @@ export class Game {
       const rows = staffRows();
       if (step) v.sel = Math.max(0, Math.min(rows.length - 1, v.sel + step));
       if (pressed) for (let i = 0; i < rows.length; i++) if (inBox(carouselRowRect(i), x, y)) v.sel = i;
-      if (pick(0) && !s.config.delegate.carousel) {
+      if (s.config.delegate.carousel) return;
+      if (pick(0)) {
         v.note = fireAssistant(s, rows[v.sel]) ? 'FIRED: HIS CHAIR IS OPEN ON THE HIRING TAB' : 'HIS CHAIR IS ALREADY OPEN';
+        this.save();
+        return;
+      }
+      // CALLS FOR YOUR STAFF: 2 let him talk, 3 counter, 4 block.
+      const coach = staffFor(s, s.config.userTeamId)[rows[v.sel]];
+      const call = callsNow(s).find((c) => c.id === coach.id);
+      const ans = pick(1) ? 'go' : pick(2) ? 'counter' : pick(3) ? 'block' : undefined;
+      if (call && ans) {
+        const chair = chairOf(s.config.userTeamId, rows[v.sel]);
+        const why = answerCall(s, coach.id, ans, ans === 'counter' ? counterTerms(s, chair, coach.id, rows[v.sel]) : []);
+        v.note = why ?? (ans === 'go' ? 'HE TALKS TO THEM: HE ANSWERS WHEN THE ROUND ENDS' : ans === 'counter' ? 'COUNTERED: HIS TERMS ARE HIS NOW, KEPT IF HE STAYS' : 'BLOCKED: HE STAYS THIS YEAR, AND HE WON\'T FORGET IT');
         this.save();
       }
       return;
@@ -3077,8 +3147,17 @@ export class Game {
       } else v.note = offerChair(s, ch, c.id) ? 'OFFER MADE: HE ANSWERS WHEN THE ROUND ENDS' : 'NOT NOW: HE HAS YOUR OFFER FOR ANOTHER CHAIR, OR TURNED THIS ONE DOWN';
       this.save();
     } else if (pick(1)) {
-      v.note = interview(s, c.id) ? 'INTERVIEWED: HIS RATINGS ARE SHARPER' : 'NO INTERVIEWS LEFT, OR YOU KNOW ALL YOU CAN';
+      const was = s.carousel!.talks[c.id] ?? 0;
+      v.note = interview(s, c.id) ? (was ? 'SECOND INTERVIEW: EXACT RATINGS, AND WHAT HE THINKS OF THE JOB' : 'INTERVIEWED: SHARPER RATINGS, HIS MOTIVE AND WHAT HE ASKS FOR') : 'NO INTERVIEWS LEFT, OR YOU KNOW ALL YOU CAN';
       this.save();
+    } else {
+      // Terms on the offer: 3-6 or the chips.
+      const chips = termChips(splitChair(ch).role);
+      const k = chips.find((_, i) => input.hit(`Digit${i + 3}`) || (pressed && inBox(termChipRect(i), x, y)));
+      if (k) {
+        v.note = toggleTerm(s, ch, k) ?? ((s.carousel!.terms?.[ch] ?? []).includes(k) ? `${TERM_LABEL[k]} ON THE OFFER` : `${TERM_LABEL[k]} OFF THE OFFER`);
+        this.save();
+      }
     }
   }
 
@@ -3293,50 +3372,7 @@ export class Game {
         const i = r.suggestions.findIndex((_, k) => inBox(starRect(prepCardRect(k)), x, y));
         if (i >= 0) toggleStar(this.starred, r.suggestions[i].id);
       }
-    } else if (PREP_TABS[v.tab] === 'STAFF') {
-      this.updateStaff(input, step);
     }
-  }
-
-  /** STAFF: W/S picks a coach, Q/E or a click picks his emphasis, R puts every group back on standard. */
-  private updateStaff(input: Input, step: number): void {
-    const v = this.prepView;
-    const s = this.season!;
-    const ts = (s.teamState[s.config.userTeamId] ??= {});
-    const n = STAFF_ROLES.length;
-    if (step) v.sel = (v.sel + n + Math.sign(step)) % n;
-    const { x, y, pressed } = input.mouse;
-    if (pressed) {
-      const i = STAFF_ROLES.findIndex((_, k) => inBox(staffRowRect(k), x, y));
-      if (i >= 0) v.sel = i;
-    }
-    let changed = false;
-    if (input.hit('KeyR') && ts.emph) {
-      delete ts.emph;
-      changed = true;
-    }
-    const role = STAFF_ROLES[v.sel];
-    if ((GROUPS as string[]).includes(role)) {
-      const g = role as Group;
-      const ids = groupEmphases(g);
-      const cur = Math.max(0, ids.indexOf(ts.emph?.[g] ?? STANDARD));
-      let next = cur;
-      if (input.hit('KeyE')) next = (cur + 1) % ids.length;
-      if (input.hit('KeyQ')) next = (cur + ids.length - 1) % ids.length;
-      if (pressed) {
-        const j = ids.findIndex((_, k) => inBox(staffOptionRect(k), x, y));
-        if (j >= 0) next = j;
-      }
-      if (next !== cur) {
-        const emph = { ...ts.emph };
-        if (ids[next] === STANDARD) delete emph[g];
-        else emph[g] = ids[next];
-        if (Object.keys(emph).length) ts.emph = emph;
-        else delete ts.emph;
-        changed = true;
-      }
-    }
-    if (changed) this.save();
   }
 
   /** The live game is over: hand the score to the season (box score to come) and go back to the hub. */

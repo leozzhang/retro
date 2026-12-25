@@ -1,12 +1,12 @@
 # Coaching staffs
 
-Every program has a staff: an OC, a DC, nine position coaches and a head trainer. For now their ratings do three things:
+Every program has a staff: an OC, a DC, nine position coaches and a head trainer. Their ratings:
 - **Scouting:** how much of the weekly scouting report each coach finds, and how precisely.
-- **Weekly emphases:** a position coach can have his group practice one thing this week.
+- **Projects:** a position coach's projects, and his EYE for upside (below).
 - **The DC's style:** the DC carries the defense's style (aggressive, balanced or soft).
 - **The DC's in-game adjustments (ADJUST):** how fast and how well the CPU defense learns your offense during a live game ([DEFENSE.md](DEFENSE.md)).
 
-Recruiting, hiring and the carousel come later (see the end).
+Recruiting effects, coaches over time and the carousel are below and in [CAROUSEL_PLAN.md](CAROUSEL_PLAN.md).
 
 | Piece | Where |
 | --- | --- |
@@ -15,7 +15,11 @@ Recruiting, hiring and the carousel come later (see the end).
 | Emphasis effects, practice tags | `src/season/emphasis.ts` (`EMPHASIS`, `emphasisMods`, `snapEdge`, `practiceTags`) |
 | Report tiers and precision | `src/season/scouting.ts` (`SCOUT_TIERS`, `pctAt`, `suggestEmphasis`) |
 | A season's staff | `staffFor` in `src/season/world.ts` |
-| Staff page | the STAFF tab of the prep page (`src/render/prepScreen.ts`, `Game.updateStaff`) |
+| Staff page | sidebar STAFF and the program page's STAFF tab (`src/render/staffScreen.ts`, `Game.updateStaffPage`) |
+| Room credit | `src/season/roomCredit.ts` (`ROOM`, `roomCredits`, `coachPicks`, `blendPicks`) |
+| Bios | `src/season/coachBio.ts` (`BIO`, `coachBio`, `coachStops`) |
+| Projects, upside, EYE, trust | `src/season/projects.ts` (`PROJECT`) |
+| Terms, loyalty, staff calls | `src/season/terms.ts` (`TERMS`), `src/season/carousel.ts` (`willParts`, `interestOf`, `readOf`, calls) |
 
 ## Staffs
 Staffs are generated from the team id and never stored, like rosters (`buildStaff`, cached).
@@ -28,7 +32,7 @@ Staffs are generated from the team id and never stored, like rosters (`buildStaf
   - An outside hire runs the hiring program's style 60% of the time, and otherwise a style drawn from the league.
   - He keeps it wherever he goes.
   - His style fixes the book the user calls from (`ocBook`) and the season sim's pass share (`autoGamePlan`).
-  - The prep page's STAFF tab and the carousel's OC card show it.
+  - The STAFF page and the carousel's OC card show it.
 
 ### Coaches over time
 Head coaches, offseason growth, and the coaching carousel (plan: [CAROUSEL_PLAN.md](CAROUSEL_PLAN.md)).
@@ -154,104 +158,84 @@ Head coaches, offseason growth, and the coaching carousel (plan: [CAROUSEL_PLAN.
   - the run side: the OL coach at tier 3
   - Shells and the zero-blitz rate are tier 1, so they always count.
 
-## Weekly emphases
-**STANDARD is the default, and it's the normal practice week:** the usual level-up draws and no game-day effect. The user never has to touch emphases. Picks live in `TeamState.emph`, only for the user's team, and **`advanceWeek` clears them**, so every week starts on standard. **CPU staffs stay on standard for now**, so ignoring the feature costs nothing and the league's calibration doesn't move (`npm run season` is identical to before outside its COACHES section).
+## Weekly emphases (retired from the UI)
+Picking an emphasis every week was a chore: the user clicked whichever one was suggested. Its game-day effect hasn't reached any game since the engine took over every snap (ENGINEDRIVES.md, phase 4). **PROJECTS replaced it** (below). The code stays (`season/emphasis.ts`, `DriveMods` in the drive sim) and `TeamState.emph` is never set, so every team practices on STANDARD. Its calibration notes are in git history.
 
-A pick does two things:
+**Flag: the position coaches' GAME rating no longer does anything.** It only fed the emphasis's game-day effect. Either give it a job on the field (a group edge in engine games), or fold it out of the position coaches' ratings. Not decided.
 
-### 1. Practice: steering level-ups
-- After each game, every player in the group who played gets `EMPHASIS.tag × playing share × coachFactor(teach)` performance tags on each of the emphasis's ratings that count at his position (`practiceTags`).
-- These are the same tags games already add. `pointWeight`'s performance factor reads them (+`perfBoost` 0.1 per tag, capped at ×2.5), and they clear at his next level-up.
-- One full-time week at teach 50 makes those ratings about ×1.7 as likely on his next level-up.
-- **Total XP doesn't change.** It only moves where points land.
-- **Side effect, kept on purpose:** practicing a rating with a small overall weight (WR blocking, `rbk` 6 of 100) grows the overall a little slower than the standard draw. That's the cost of a blocking week.
-- **Measured:** over 12 weeks of one emphasis, the odds of a point landing on its ratings rise ×1.6–2.2 at every group but ST. Odds, not shares, because a group whose focus already takes most of its points can't double its share. Kickers and punters run higher (×2.3–3.0): they level about half as often, so the tags pile up toward the cap.
+## Room credit belongs to the coach (`season/roomCredit.ts`)
+The NFL pull recruits and transfers read (`nfl[g]` in `buildBoard` and `recruitSchools`) used to be the program's alone: its draft picks by group over the last three drafts, plus `haloPicks`. Now it's a blend: `(1 - ROOM.coach) × program + ROOM.coach × scale × coach`, where `coach` is the credit of the group's position coach today, wherever he earned it.
+- **Credit** (`roomCredits`): every player drafted, named a national name (attention) or a Heisman finalist credits each coach who coached him, by the share of his seasons at that school the coach was in the chair. The position coach gets the full share, the side's coordinator `coord` 0.3, the head coach `head` 0.2. Chairs by year come from the coach career rows (`chairsByYear`).
+- **It moves with him.** A WR coach who sent three receivers to the draft at Boise takes that pull to his next job, and Boise's WR pull drops by his half.
+- **`scale` 1.25** was fit so the league's mean `nfl` holds (a coach's own credit averaged 0.79 of his program's).
+- **`coach: 0` is the control**, the old values exactly (tested).
+- The STAFF page shows it (OVERVIEW: ROOM CREDIT), and the gold dot in the staff list marks a coach carrying some.
 
-### 2. Game day: the drive sim only (nowhere in play since phase 4)
-- **Where it plays:** only in `simulateDrive` (`DriveMods`). Since phase 4 of ENGINEDRIVES.md every snap of the user's games runs through the engine, played or simulated (SIM GAME, simulated quarters), and CPU staffs stay on standard, so **the game-day effect currently reaches no game.** Practice (above) is unchanged.
-- **Open:** whether to bring it back on the field (an engine edge by group and situation) or let emphasis be practice only. The rest of this section describes the mechanism as built.
-- **Where it doesn't:** anything played on the field or simulated through the engine.
-- **How it plays:** `simulateDrive` takes optional `DriveMods` (`emphasisMods` → `driveMods`). Per snap:
-  - **edge:** rating points on the gain, from `snapEdge`
-  - **explosive:** the big-play odds × (1 + offense − defense)
-  - **turnover:** the takeaway odds × (1 + defense)
-  - **fg:** an edge in `fgOdds`
-  - They draw no extra random numbers, so without mods a drive plays exactly as before (tested).
-- **Size of an effect:** `base(kind) × EMPHASIS.when[situation] × GROUP_WEIGHT[group] × coachFactor(game)`.
-  - `GROUP_WEIGHT` is the group's share of its unit's `TEAM_WEIGHTS` to the power `shareExp` (0.5). Big rooms matter more without the DBs (48% of the defense) drowning out a tight end (6% of the offense).
-  - `when` scales rare situations up (passing downs ×2, red zone ×3, short yardage ×4), so they're worth about as much over a game as an every-snap emphasis.
-- **Pass and run phases:** a pass effect is scaled by `passOdds/0.5`, a run effect by `(1 − passOdds)/0.5`.
-  - `passOdds` is the offense's plan share, +0.25 on passing downs (3rd/4th and 5+, 2nd and 8+), −0.25 at 2 or less to go.
-  - **This is what makes the DC's report count:** pass rush is worth more against a passing team, stop the run against a running one.
-- **Grades expect it.** The drive log carries each snap's edge (`LoggedPlay.em`), and `gradeGame` adds it to the expected success and FG odds. So an emphasized team still grades about 0 per snap (tested), and an emphasis grows players only through practice.
+## Coaches with a past (`season/coachBio.ts`, display only)
+`coachBio(id)`, seeded by his id and cached:
+- **Playing career:** a school near his program's prestige and region, a position that fits his chair, years, a line (WALK-ON, RESERVE, STARTER, 4-YR STARTER, ALL-CONFERENCE), sometimes NFL seasons and a city.
+- **Stops before the save:** from the end of his playing days (and NFL years) to his hire, about one stop every 3.6 years, stepping down the ladder as it goes back (`STEP_DOWN`). The first stop is GA or quality control. Outside hires' early stops are labels (FCS, NFL, DIVISION II, HIGH SCHOOL HC). A stop's record comes from the real `data/fbs/history.ts` when it covers every year of the stop.
+- **Stops since the save** come from `coachCareers`. `coachStops` merges both.
 
-### The emphases
+## STAFF page (sidebar STAFF, hotkey K; also each program page's STAFF tab)
+`render/staffScreen.ts`. The program page's STAFF tab is the same page, read-only for other teams.
+- **Left:** HC, OC, DC, the position coaches, trainer and GAs: role, name, age, years in the chair, overall, and a gold dot for room credit.
+- **Card tabs:**
+  - **OVERVIEW:** each rating, colored, with what it does (the job) and its change since last season; the head coach's effects (team XP ×, recruiting interest ×, game-day edge); a position coach's scouting reach and group XP ×; the OC's style or the DC's; ROOM CREDIT (last three drafts); pipelines; his project and past projects.
+  - **CAREER:** where he played, then every stop, newest first, with records.
+  - **ROOM:** PROJECTS (slots, his pick and how sure he is, the PROJ buttons on your team), then his room: overall, potential, years together and BOND (the larger of the time bond and trust), and the players he sent to the NFL.
+  - **TREE:** who worked under him and where they are now; who he worked under.
 
-| Group | Emphasis | Practices | Game day |
+## PROJECTS (`season/projects.ts`)
+Each position coach names **projects** for the season: one, two with TEACH `twoAt` 75+ or the TWO PROJECTS term. The user's are set at camp from his pick (`suggestProjects`), changed freely before the first game and once a group after it. CPU staffs keep their coaches' picks, so the league plays the same rules.
+- **XP:** a project takes `take` 8% of his roommates' game XP (`progressTeam`), so the room's total is unchanged. It's a real cost to the others.
+- **Hidden upside** (`upsideOf`, seeded by id, never shown): most players have none. The odds run from 32% at potential 60 down to 7% at 88, ×1.25 for freshmen and sophomores, ×1.2 for 2-stars. Of those, 28% have 9–15 points and the rest 3–8.
+- **Unlocks:** each level-up while a project, with upside left, has a 35% chance to raise his potential 1–3 points (`Progress.pot`, `Progress.pu`), up to his upside. The user's unlocks make news (`PROJECT: NAME POTENTIAL 71 TO 74. COACH SAW IT IN HIM`), and the coach's page counts them.
+- **EYE, a new position-coach rating** (drawn on its own stream, so no other rating moved): whether he sees a player's upside (`seesUpside`: 15% at EYE 30 to 95% at 95; fooled by none 30% down to 5%). His pick goes to a player he sees upside in, else to the young player with the most room. How sure he is: HUNCH, FAIRLY SURE (55+), CONVINCED (75+). It also adds MORE IN HIM THAN HIS RANKING to recruiting's position-coach evaluations.
+- **Trust** (`Progress.ct`, toward the coach `ctc`): +0.03 a week as his project, +0.015 a level-up under him, +0.08 an unlock; a project dropped mid-season loses 0.25. The carousel's bond is the larger of the time bond and trust, so a coach's projects react most when he leaves (`REACT`, below).
+- **The portal** (`projectTerm` in `entryOdds`): a project whose coach is still here is held by `REACT.project` 1.2 × trust, weighed by his temperament (team-first players more, proud ones less), less if he's buried on the depth chart and proud, less if he wants to win and is losing. A buried player who wasn't close to the coach who left gets a fresh start under the new one (`REACT.fresh` 0.4 × (1 − PT) × (1 − bond)), never more than the leaving pushes him.
+- **`PROJECT.on` false is the control** (no projects; plays the same as before, tested).
+
+## A new hire brings his work (`carriedInterest` in season/recruiting.ts; `coachedPull` in season/portal.ts)
+- **Recruits:** uncommitted, unsigned prospects carry `RECRUITING.carry.group` 0.35 of their interest in the old school to the new school of the position coach who moved, and `head` 0.15 of every group's for a head coach. The old school keeps its interest.
+- **Transfers:** a player in the portal who was coached by a staff's coach anywhere gets `PORTAL.coached.v` 0.12 of appeal toward that school, fading by `fade` a year, ×`project` 2 for his former projects.
+- **`carry: 0`** and **`coached.v: 0`** are the controls.
+
+## The carousel: hiring and keeping (`season/carousel.ts`, `season/terms.ts`)
+The carousel's rules are in [CAROUSEL_PLAN.md](CAROUSEL_PLAN.md). What the user sees and does:
+
+**The hiring card** (HIRING tab, per candidate):
+- **INTEREST** in your job: EAGER, OPEN, ON THE FENCE, LUKEWARM or COLD. It's his score for your offer, with the terms on it, read through your eval (an error up to `WILL.readSd` 0.8 at eval 0, halved by the first interview, none after the second). Adding a term he wants moves it.
+- **ALSO A CANDIDATE AT:** the open CPU chairs whose pool he's in.
+- His résumé (players drafted from his rooms, projects and the upside they found, his last two stops), what he **BRINGS** (the uncommitted recruits at his school, in his group, that have it in their top three), and pipelines or the OC's book.
+- **First interview:** ratings fog halved, his motive and **what he asks for** (`asksOf`: one or two terms, from his motive and chair).
+- **Second interview:** exact ratings, and his read of your job: **LIKES** and **WORRIED**, the biggest parts of his score in words (a step up, your standing, your record, home, your hot seat, your terms, your word, your tree).
+
+**Terms** (no money in this game). Each one does something, is scarce, and is a promise:
+
+| Term | For | Does | Scarce |
 | --- | --- | --- | --- |
-| QB | Pocket poise | pac, tup | pass edge on passing downs |
-| QB | Accuracy | sac, mac | pass edge |
-| QB | Deep ball | dac, arm | more big pass plays |
-| RB | Break tackles | elu, str | more big runs |
-| RB | Pass pro | pbk | pass edge on passing downs |
-| RB | Short yardage | str, rbk | run edge at 2 or less to go |
-| WR | Route running | rte, rls | pass edge |
-| WR | Contested catches | cit, cth | pass edge in the red zone and on passing downs |
-| WR | Perimeter blocking | rbk | more big runs |
-| TE | Blocking | rbk, pbk | run edge |
-| TE | Receiving | rte, cth, cit | pass edge in the red zone |
-| OL | Pass pro | pbk, str | pass edge on passing downs |
-| OL | Run blocking | rbk, str | run edge, double at short yardage |
-| DL | Pass rush | rsh | pass edge on passing downs |
-| DL | Stop the run | bsh, tkl | run edge |
-| LB | Run fits | prc, bsh, tkl | run edge |
-| LB | Coverage | zcv, mcv | pass edge |
-| DB | Press man | mcv, prs | pass edge |
-| DB | Ball skills | cth, zcv | more takeaways on pass snaps |
-| DB | Tackling | tkl | fewer big runs allowed |
-| ST | Leg | kpw | FG odds from 45+ |
-| ST | Accuracy | kac | FG odds under 45 |
+| ASST HEAD COACH | any assistant | holds him (`hold` 0.3) | one on the staff |
+| SUCCESSOR | OC, DC | holds him hardest (0.6): he's waiting for your job | one on the staff |
+| TWO PROJECTS | position coaches | a second project slot | none |
+| RECRUITING LEAD | position coaches but ST | his contacts in his best pipeline state build ×1.3 interest | one lead a state |
 
-### Calibration (COACHES section of `npm run season`)
-- **Method:** the median team by overall (Toledo, 74) plays all 137 others, 300 paired drives each, scaled by 12.9 drives a game.
-- **Why drives, not games:** whole games are too noisy to pair, because a changed gain reshuffles the rest of the game's draws (a first try at 8 games per opponent swung ±0.6 points). Within a drive the draws stay in step.
-- **Target:**
-  - +0.2 to +1.0 points of margin a game at game-day 50
-  - nothing over 1.5 at game-day 95
-  - within each defensive group, the better choice depends on the opponent
+- **In his score** (`willParts`): a term he asked for is worth `TERMS.asked` 0.5, one he didn't 0.1. A CPU school gives him one thing he asked for, implicitly (`TERMS.cpu` 0.25), so an offer of yours with no terms starts 0.25 behind for a coach with asks. Planning wins him, not a free bonus.
+- **Also for your chairs only:** your word (0.6 per point of credibility over 0.5) and, for climbers, your tree (0.05 a point, at most 0.3: COACHES GET JOBS HERE). CPU chairs score exactly as before, so the league's calibration holds; a delegated carousel scores your chairs like a CPU staff's.
+- **A term is given when he signs** (`grantTerms`) and held in `SeasonState.staffTerms`. Taking one back (`revokeTerm`; a new ASST HC or SUCCESSOR takes it from the last) breaks it: his loyalty −25 and your word −0.08. Terms leave with the coach.
+- Left for later: PLAY-CALLER (needs the GAME rating to matter on the field) and HIS GUY (a coordinator names a position coach you must hire).
 
-| Emphasis | @50 | @95 | vs pass-heavy | vs run-heavy |
-| --- | --- | --- | --- | --- |
-| DL pass rush | 0.70 | 0.96 | 0.91 | 0.68 |
-| DL stop the run | 0.64 | 0.89 | 0.47 | 0.97 |
-| LB run fits | 0.42 | 0.62 | 0.34 | 0.69 |
-| LB coverage | 0.58 | 0.84 | 0.83 | 0.40 |
-| DB press man | 0.99 | 1.42 | 1.19 | 0.95 |
-| DB ball skills | 0.63 | 0.89 | 0.66 | 0.29 |
-| DB tackling | 0.42 | 0.63 | 0.34 | 1.06 |
-| Offense | 0.13 (TE receiving) to 0.69 (QB accuracy) | up to 1.03 | | |
-| ST | 0.10–0.18 | up to 0.24 | | |
+**Loyalty** (`CoachProgress.loy`, your assistants, 0–100, 50 to start): +15 for a term he asked for, +5 for one he didn't, +5 for staying after a call, −20 for a block, −25 for a broken term. It holds him when a CPU school offers: `TERMS.loyal` 0.6 per 50 points over 50, plus the terms he holds.
 
-- **First pass:** sizes scaled with the plain group share. DB press man was worth +2.25 a game and TE receiving +0.04. The square-root weight and the `when` scales fixed both.
-- **DB tackling started as an every-snap effect,** which left press man best against every opponent. It's now a run-phase effect (open-field tackles on runs and screens), so it wins against run-heavy offenses.
-- **Flag, not tuned: offensive emphases don't depend on the opponent.** The drive sim doesn't model the defense's calls, so QB accuracy is always a little better than pocket poise for a given team, and OL pass pro vs run blocking follows only our own pass share. Hooking the opponent's `defIdentity` in (a blitz-heavy defense makes pocket poise and pass pro count more) is the next step. For now the offensive choice is mostly about practice.
+**CALLS FOR YOUR STAFF** (MY STAFF tab; it opens there when calls are waiting): before each round, a CPU staff whose pick for an open chair is one of your assistants asks first (only when you run your carousel). For each:
+- **LET HIM TALK** (the default): he takes the job if he likes it more than staying.
+- **COUNTER:** give him what he asked for now (whatever's free to give). It's his if he stays, and counts again against the offer.
+- **BLOCK:** he can't take a job this offseason; loyalty −20.
 
-## Staff page (prep page, STAFF tab)
-- **Left:** each coach's role, name, SCOUT / TEACH / GAME (colored like overalls), and this week's emphasis. STANDARD is dim; a pick is gold, and the DC shows his style.
-- **Right:** the selected coach's job and what his scouting finds.
-  - A position coach also lists his options: label, the ratings practiced, a blurb and the game-day effect.
-  - Then his suggestion (`SUGGESTS: STOP THE RUN / THEY RUN 46%`), or `NO READ ON THIS ONE` under tier-2 scouting.
-- **Controls:** W/S picks a coach; Q/E or a click picks his emphasis; R puts every group back on standard. A/D still switch tabs. Picks are saved with the season.
-- **Team page card:** hovering the XP multiplier adds `PRACTICING RSH` for a player whose group has an emphasis this week.
-- **Scouting tab:** the DC section's note lists the defensive coaches' ideas.
+Kansas after one season (seed 5) drew three calls in round one and one later, which is about what a program losing assistants sees. Georgia, Boise State, Toledo and Utah drew none: nobody wanted to leave.
 
 ## Later
-- **HS recruiting:** a coach's pitch, with RECRUIT (used by the portal) and recruiting as a specialization.
-- **Coaching carousel:**
-  - firings and retirements, CPU schools included
-  - assistants poached for other jobs, or for head coach elsewhere
-  - `staffFor` lays the changes over the generated staff
-  - a new DC brings his own style (so `defIdentity` needs the state then)
-- **Specializations:** recruiter, motivator (morale), developer (a group XP multiplier: the "development" bonus deliberately left out of emphases).
-- **CPU emphases:** an `autoEmphasis` from the same suggestions, once it's worth the league-wide recalibration.
-- **Opponent-aware offensive emphases** (see the flag above).
+- **Former players become coaches:** graduates with a coach's mind go to GA chairs with real bios (their school, their stats, their plaque), and the LETTERMEN plaque says where they coach now.
+- **PLAY-CALLER and HIS GUY terms** (above), and a job for the GAME rating.
+- **On hold from the brainstorm:** staff opinions, area recruiters, halftime adjustments, assistant awards, staff chemistry.
+- **Specializations:** recruiter, motivator (morale), developer.
