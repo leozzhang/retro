@@ -2465,6 +2465,15 @@ export class Game {
     const s = this.season!;
     if (l.kind === 'team') this.toProgram(l.id);
     else if (l.kind === 'game') this.toGame(l.id);
+    else if (l.kind === 'coach') {
+      // His card on his program's STAFF tab (render/staffScreen.ts).
+      const at = staffPageRows(s, l.team).findIndex((r) => r.id === l.id);
+      if (at < 0) return;
+      if (!(this.screen === 'program' && this.programView?.team === l.team)) this.toProgram(l.team, PROGRAM_TABS.indexOf('STAFF'));
+      const pv = this.programView!;
+      pv.tab = PROGRAM_TABS.indexOf('STAFF');
+      Object.assign(pv.staff, { sel: at, scroll: 0, note: undefined });
+    }
     // A high school recruit: his row on the recruiting page.
     else if (this.toRecruitOn(l.id)) return;
     // A former player of the user's opens on his plaque.

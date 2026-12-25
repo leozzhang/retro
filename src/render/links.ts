@@ -5,14 +5,14 @@ import { squadFor } from '../season/world';
 import { text, type TextOpts } from './text';
 
 /**
- * Clickable names: team names open the team's program page, player names his card, scores the
- * game's page (render/gameScreen.ts). Screens draw a
+ * Clickable names: team names open the team's program page, player names his card, coach names his
+ * card on his program's STAFF tab, scores the game's page (render/gameScreen.ts). Screens draw a
  * link with `linkText` (or `drawRich` for a line of news), which registers its box for the frame;
  * `Game.render` clears them first, and a click in the next update reads them with `linkAt`.
  * The pixel font is monospaced: every character is `size` px wide.
  */
 
-export type Link = { kind: 'team'; id: string } | { kind: 'player'; team: string; id: string } | { kind: 'game'; id: string };
+export type Link = { kind: 'team'; id: string } | { kind: 'player'; team: string; id: string } | { kind: 'game'; id: string } | { kind: 'coach'; team: string; id: string };
 
 interface LinkBox {
   x: number;
@@ -72,6 +72,8 @@ export function linkText(g: CanvasRenderingContext2D, s: string, x: number, y: n
 export const teamLink = (id: string): Link => ({ kind: 'team', id });
 export const playerLink = (team: string, id: string): Link => ({ kind: 'player', team, id });
 export const gameLink = (id: string): Link => ({ kind: 'game', id });
+/** A coach on a staff now: his card on that program's STAFF tab. */
+export const coachLink = (team: string, id: string): Link => ({ kind: 'coach', team, id });
 
 /** A score in a line of news ("31-28", "31-28 (2OT)"). */
 const SCORE = /\b\d+-\d+(?: \((?:\d*OT)\))?/;

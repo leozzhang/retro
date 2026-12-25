@@ -86,8 +86,8 @@ const inBox = (b: Box, x: number, y: number) => x >= b.x && x < b.x + b.w && y >
 // ------------------------------------------------------------ sidebar
 
 const NAV_Y = 36;
-const NAV_H = 14;
-const HEAD_H = 16;
+const NAV_H = 13;
+const HEAD_H = 14;
 
 function navGroups(s: SeasonState): { head: string; items: NavItem[] }[] {
   const panel = (id: string): NavItem => ({ id, label: id });
@@ -158,7 +158,7 @@ function drawSidebar(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonView)
   let y = NAV_Y;
   for (const grp of navGroups(s)) {
     if (grp.head) {
-      text(g, grp.head, 8, y + 6, { color: DIM, shadow: false });
+      text(g, grp.head, 8, y + 5, { color: DIM, shadow: false });
       y += HEAD_H;
     }
     for (const it of grp.items) {

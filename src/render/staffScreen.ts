@@ -3,24 +3,25 @@ import { athleteName, generatedAthlete } from '../data/depth';
 import { GROUP_POS } from '../data/emphasis';
 import { ocStyle, STYLES } from '../data/offStyles';
 import { overall } from '../data/positions';
-import { teamById } from '../data/teams';
+import { teamById, TEAMS } from '../data/teams';
 import { VIEW_W } from '../engine/constants';
 import { bondOf, coachNow, coachWorth, repOf, treeOf, yearsTogether } from '../season/carousel';
 import { coachStops, coachBio, STOP_ROLE } from '../season/coachBio';
 import { coachEdge, coachTraits, groupXp, headDevelopZ, headRecruit, HEAD_EFFECT } from '../season/coaching';
 import { coachPipe, pipeLabel } from '../season/recruiting';
-import { creditPicks, roomCredits, ROOM, type RoomCredit } from '../season/roomCredit';
+import { creditPicks, roomCredits, type RoomCredit } from '../season/roomCredit';
 import { haloPicks } from '../season/attention';
 import { groupOf } from '../season/emphasis';
 import { SCOUT_TIERS } from '../season/scouting';
 import type { SeasonState } from '../season/types';
 import { coachTenure } from '../season/program';
-import { canChange, PROJECT, projectSlots, projectsOf, slotsOf, suggestProjects } from '../season/projects';
+import { canChange, PROJECT, projectsOf, slotsOf, suggestProjects } from '../season/projects';
 import { gasFor, headCoachFor, squadFor, staffFor } from '../season/world';
 import type { Athlete } from '../data/athletes';
-import { linkText } from './links';
+import { coachLink, linkText, playerLink, type Link } from './links';
+import { dotted, drawTooltip, type Tip } from './tooltip';
 import { ovrColor, shortName } from './rosterScreen';
-import { inBox, wrap } from './teamScreen';
+import { inBox } from './teamScreen';
 import { text } from './text';
 
 /**
@@ -60,7 +61,7 @@ const CARD_R = VIEW_W - 6;
 const CARD_TOP = 36;
 const CARD_BOTTOM = 342;
 const LINE = 11;
-const BODY_Y = CARD_TOP + 60;
+const BODY_Y = CARD_TOP + 66;
 const CHARS = 44;
 
 const CARD_TABS = ['OVERVIEW', 'CAREER', 'ROOM', 'TREE'] as const;
@@ -70,7 +71,7 @@ const CARD_TAB_BTNS = CARD_TABS.map((l, i) => {
   return { x, y: CARD_TOP + 42, w: (l.length + 2) * 8, h: 11 };
 });
 
-export const STAFF_HINT = 'W/S COACH  A/D: OVERVIEW CAREER ROOM TREE  ROOM: CLICK PROJ  WHEEL SCROLL  ESC BACK';
+export const STAFF_HINT = 'W/S: COACH  A/D: TAB  CLICK PROJ TO SET PROJECTS  HOVER UNDERLINED WORDS  ESC: BACK';
 
 /** One row on the left: the head coach, the assistants, then the GAs. */
 export interface StaffRow {
@@ -146,7 +147,7 @@ export function resumeLine(s: SeasonState, id: string): string {
 function creditText(c: RoomCredit): string {
   if (c.k === 'draft') return `RD ${c.round}`;
   if (c.k === 'att') return c.stage === 2 ? 'NATIONAL NAME' : 'NATIONAL BUZZ';
-  return c.place === 1 ? 'HEISMAN WINNER' : 'HEISMAN FINALIST';
+  return c.place === 1 ? 'WON HEISMAN' : 'HEIS FINALIST';
 }
 
 function creditName(c: RoomCredit): string {
@@ -155,15 +156,93 @@ function creditName(c: RoomCredit): string {
   return a ? athleteName(a) : 'A FINALIST';
 }
 
+// ------------------------------------------------------------ who's where, hover tips
+
+const homeCache = new WeakMap<SeasonState, { key: string; at: Map<string, string> }>();
+
+/** The program a coach is on now (head coach, assistant or GA), or undefined: no STAFF page to open. */
+export function coachHome(s: SeasonState, id: string): string | undefined {
+  const key = `${s.year}:${s.phase}:${s.offseason?.stage}:${s.offseason?.round}:${s.carousel?.moved.length ?? 0}:${s.carousel?.open.length ?? 0}`;
+  let hit = homeCache.get(s);
+  if (hit?.key !== key) {
+    const at = new Map<string, string>();
+    for (const t of TEAMS) {
+      const open = new Set(s.carousel?.open ?? []);
+      if (!open.has(`${t.id}:HC`)) at.set(headCoachFor(s, t.id).id, t.id);
+      const staff = staffFor(s, t.id);
+      for (const r of COACH_ROLES) if (!open.has(`${t.id}:${r}`)) at.set(staff[r].id, t.id);
+      for (const ga of gasFor(s, t.id)) at.set(ga, t.id);
+    }
+    homeCache.set(s, (hit = { key, at }));
+  }
+  return hit.at.get(id);
+}
+
+/** The user's own head coach reads as YOU anywhere on the page. */
+const isYou = (s: SeasonState, id: string) => headCoachFor(s, s.config.userTeamId).id === id;
+
+/** A coach's name, YOU for the user, and a link to his STAFF card when he's on a staff now. */
+function coachLine(s: SeasonState, id: string, role: AnyRole): { t: string; link?: Link } {
+  if (isYou(s, id)) return { t: 'YOU' };
+  const home = coachHome(s, id);
+  return { t: coachName(coachNow(s, id, role)), link: home ? coachLink(home, id) : undefined };
+}
+
+/** The hover boxes drawn this frame; the one under the mouse is drawn last, on top. */
+let tips: { b: { x: number; y: number; w: number; h: number }; tip: Tip }[] = [];
+
+function tipAt(g: CanvasRenderingContext2D, x: number, y: number, chars: number, tip: Tip): void {
+  tips.push({ b: { x: x - 1, y: y - 2, w: chars * 8 + 2, h: 12 }, tip });
+  dotted(g, x, y, chars);
+}
+
+const TIPS = {
+  yrs: { title: 'YEARS', body: 'Seasons in this job, this one included.' },
+  ovr: { title: 'COACH OVERALL', body: 'His ratings that matter in this job, weighted.' },
+  credit: { title: 'ROOM CREDIT', body: 'Players he coached in the last 3 drafts who were drafted, became national names or Heisman finalists. Recruits and transfers at his position read half the program\'s record and half his. His half leaves with him.' },
+  rep: { title: 'REPUTATION', body: 'What other programs think he\'s worth. Job offers and hiring read it, not his true ratings.' },
+  pipes: { title: 'PIPELINES', body: 'States where he recruits best: more interest and sharper reads there. They move with him.' },
+  project: { title: 'PROJECT', body: 'A player his coach works with most this season. He takes 8% of his roommates\' game XP, builds trust in his coach (less likely to transfer), and may unlock hidden upside: potential the roster doesn\'t show.' },
+  bond: { title: 'BOND', body: 'How hard this coach leaving would hit him: seasons together (full at 3), or trust from being his project and growing under him. A high bond means a bigger morale hit, and a likelier move to the portal or to follow him.' },
+  together: { title: 'YEARS TOGETHER', body: 'Seasons this player has had this coach.' },
+  pot: { title: 'POTENTIAL', body: 'The overall he\'s expected to grow to. A project can raise it.' },
+  sure: { title: 'HOW SURE HE IS', body: 'HUNCH: the most room to grow, nothing more.\nFAIRLY SURE, CONVINCED: he sees more in him than his potential shows. A coach with a better EYE is right more often.' },
+  style: { title: 'OFFENSIVE STYLE', body: 'His offense. Your playbook is his book.' },
+  dstyle: { title: 'DEFENSIVE STYLE', body: 'How often his defense pressures and how much it gives up deep.' },
+  tree: { title: 'COACHING TREE', body: 'Coaches who worked under him and moved on to other programs.' },
+  under: { title: 'WORKED UNDER', body: 'Head coaches and coordinators he has worked for, most recent first.' },
+  nfl: { title: 'PLAYERS HE COACHED', body: 'Drafted players, national names and Heisman finalists he coached, anywhere.' },
+} satisfies Record<string, Tip>;
+
+const RATING_TIP = (role: AnyRole, k: RatingName): Tip => {
+  const body: Record<RatingName, string> = {
+    scout: 'How much of the weekly scouting report he finds, and how exactly.',
+    teach: 'How fast his players grow: his group\'s XP multiplier. At 75+ he takes two projects.',
+    game: role === 'HC' ? 'His edge on game day, in played and simulated games.' : 'Not used in this job yet.',
+    recruit: role === 'HC' ? 'Every recruit\'s interest in the program.' : 'The interest his recruiting contacts build at his position.',
+    develop: 'How fast the whole roster grows: team XP.',
+    eval: 'How well he judges coaches: sharper reads on candidates when hiring.',
+    eye: 'Whether he spots hidden upside: a player with more in him than his potential shows. He picks his projects with it.',
+  };
+  return { title: RATING_LABEL[k], body: body[k] };
+};
+
 // ------------------------------------------------------------ drawing
 
+const COL = (n: number) => CARD_X + 8 + n * 8;
+const RIGHT = CARD_R - 8;
+
 export function drawStaffPage(g: CanvasRenderingContext2D, s: SeasonState, team: string, v: StaffView): void {
+  tips = [];
   const rows = staffPageRows(s, team);
   const hy = LIST_TOP - 11;
-  text(g, 'COACH', LIST_X + 6, hy, { color: DIM, shadow: false });
+  text(g, 'COACH', LIST_X + 40, hy, { color: DIM, shadow: false });
   text(g, 'AGE', LIST_X + 182, hy, { align: 'right', color: DIM, shadow: false });
   text(g, 'YRS', LIST_X + 212, hy, { align: 'right', color: DIM, shadow: false });
+  tipAt(g, LIST_X + 188, hy, 3, TIPS.yrs);
   text(g, 'OVR', LIST_X + LIST_W - 6, hy, { align: 'right', color: DIM, shadow: false });
+  tipAt(g, LIST_X + LIST_W - 30, hy, 3, TIPS.ovr);
+  const recent = credits(s).recent;
   rows.forEach((row, i) => {
     const y = LIST_TOP + i * ROW_H;
     const sel = i === v.sel;
@@ -177,18 +256,18 @@ export function drawStaffPage(g: CanvasRenderingContext2D, s: SeasonState, team:
     text(g, String(inChair(s, team, row)), LIST_X + 212, ty, { align: 'right', color: SOFT, shadow: false });
     const o = Math.round(coachWorth(row.c));
     text(g, String(o), LIST_X + LIST_W - 6, ty, { align: 'right', color: ovrColor(o), shadow: false });
-    // A pip for a position coach carrying room credit.
-    if (!row.ga && isGroup(row.role) && credits(s).recent.some((c) => c.coach === row.id && c.role === row.role)) {
+    // A dot for a position coach carrying room credit (hover for what it is).
+    if (!row.ga && isGroup(row.role) && recent.some((c) => c.coach === row.id && c.role === row.role)) {
       g.fillStyle = GOLD;
-      g.fillRect(LIST_X + 216, ty + 2, 3, 3);
+      g.fillRect(LIST_X + 218, ty + 2, 4, 4);
+      tips.push({ b: { x: LIST_X + 214, y: ty - 2, w: 12, h: 12 }, tip: TIPS.credit });
     }
   });
-  const foot = LIST_TOP + rows.length * ROW_H + 4;
-  text(g, 'YRS: SEASONS IN HIS CHAIR', LIST_X + 6, foot, { color: DIM, shadow: false });
-  text(g, 'GOLD DOT: CARRIES ROOM CREDIT', LIST_X + 6, foot + LINE, { color: DIM, shadow: false });
 
   const row = rows[Math.min(v.sel, rows.length - 1)];
   if (row) drawCard(g, s, team, row, v);
+  const hot = tips.find((t) => inBox(t.b, v.mx, v.my));
+  if (hot) drawTooltip(g, v.mx, v.my, hot.tip);
 }
 
 /** Seasons in his chair, this one included: a GA's since he came on, the user's as the program page counts them. */
@@ -207,12 +286,14 @@ function drawCard(g: CanvasRenderingContext2D, s: SeasonState, team: string, row
   const you = isUser(s, team, row);
   text(g, you ? 'YOU' : `${c.first} ${c.last}`.toUpperCase().slice(0, 30), x, CARD_TOP + 6);
   const title = row.ga ? `GRAD ASSISTANT (${row.role})` : row.role === 'HC' ? 'HEAD COACH' : COACH_TITLE[row.role as CoachRole];
-  text(g, `${title}  AGE ${c.age}`.slice(0, CHARS), x, CARD_TOP + 18, { color: ACCENT });
+  text(g, `${title}, AGE ${c.age}`.slice(0, CHARS - 4), x, CARD_TOP + 18, { color: ACCENT, shadow: false });
   const o = Math.round(coachWorth(c));
-  text(g, String(o), CARD_R - 10, CARD_TOP + 6, { size: 16, align: 'right', color: ovrColor(o) });
+  text(g, String(o), RIGHT, CARD_TOP + 6, { size: 16, align: 'right', color: ovrColor(o) });
   const rep = Math.round(repOf(s, row.id, row.role));
   const yrs = inChair(s, team, row);
-  text(g, `REPUTATION ${rep}  IN THIS CHAIR ${yrs} YR${yrs > 1 ? 'S' : ''}`, x, CARD_TOP + 30, { color: '#cfd6df', shadow: false });
+  text(g, `REPUTATION ${rep}`, x, CARD_TOP + 30, { color: '#cfd6df', shadow: false });
+  tipAt(g, x, CARD_TOP + 30, 10, TIPS.rep);
+  text(g, `${yrs} YR${yrs > 1 ? 'S' : ''} IN THE JOB`, RIGHT, CARD_TOP + 30, { align: 'right', color: SOFT, shadow: false });
 
   CARD_TAB_BTNS.forEach((b, i) => {
     const on = v.tab === i;
@@ -222,22 +303,28 @@ function drawCard(g: CanvasRenderingContext2D, s: SeasonState, team: string, row
   });
 
   const lines = v.tab === 1 ? careerLines(s, row) : v.tab === 2 ? roomLines(s, team, row) : v.tab === 3 ? treeLines(s, row, you) : overviewLines(s, team, row);
-  const fit = Math.floor((CARD_BOTTOM - BODY_Y - 4) / LINE);
+  const fit = Math.floor((CARD_BOTTOM - BODY_Y - 14) / LINE);
   const top = Math.max(0, Math.min(v.scroll, lines.length - fit));
   v.scroll = top;
   buttons = [];
   lines.slice(top, top + fit).forEach((l, i) => {
     const y = BODY_Y + i * LINE;
-    if (l.btn) drawButton(g, x + 27 * 8, y, l.btn, v);
+    if (l.btn) drawButton(g, COL(PROJ_COL), y, l.btn, v);
     if (l.link) linkText(g, l.t.slice(0, CHARS), x, y, { color: l.c ?? '#e6e6e6', shadow: false }, l.link);
     else text(g, l.t.slice(0, CHARS), x, y, { color: l.c ?? '#e6e6e6', shadow: false });
     // Colored pieces over the line, by character column (the font is monospaced, 8 px).
-    for (const p of l.parts ?? []) text(g, p.t, x + p.at * 8, y, { color: p.c, shadow: false });
-    if (l.r) text(g, l.r, CARD_R - 8, y, { align: 'right', color: l.rc ?? SOFT, shadow: false });
+    for (const p of l.parts ?? []) text(g, p.t, COL(p.at), y, { color: p.c, shadow: false });
+    if (l.r) text(g, l.r, RIGHT, y, { align: 'right', color: l.rc ?? SOFT, shadow: false });
+    for (const tp of l.tips ?? []) tipAt(g, COL(tp.at), y, tp.len, tp.tip);
+    if (l.rtip && l.r) tipAt(g, RIGHT - l.r.length * 8, y, l.r.length, l.rtip);
   });
-  if (lines.length > fit) text(g, `${top + 1}-${Math.min(lines.length, top + fit)} OF ${lines.length}`, CARD_R - 8, CARD_BOTTOM - 10, { align: 'right', color: DIM, shadow: false });
-  if (v.note) text(g, v.note.slice(0, CHARS - 10), x, CARD_BOTTOM - 10, { color: GOLD, shadow: false });
+  const foot = CARD_BOTTOM - 11;
+  if (v.note) text(g, v.note.slice(0, CHARS - 10), x, foot, { color: GOLD, shadow: false });
+  if (lines.length > fit) text(g, `${top + 1}-${Math.min(lines.length, top + fit)} OF ${lines.length}`, RIGHT, foot, { align: 'right', color: DIM, shadow: false });
 }
+
+/** The PROJ column in a room's table. */
+const PROJ_COL = 28;
 
 /** The PROJ buttons drawn this frame: where, and which player. */
 let buttons: { b: { x: number; y: number; w: number; h: number }; id: string }[] = [];
@@ -258,17 +345,19 @@ function drawButton(g: CanvasRenderingContext2D, x: number, y: number, btn: NonN
 }
 
 type Line = {
-  t: string; c?: string; r?: string; rc?: string; link?: Parameters<typeof linkText>[5]; parts?: { at: number; t: string; c: string }[];
-  /** A PROJ toggle at column 27: his player id, whether he's a project, and whether the user can click it. */
+  t: string; c?: string; r?: string; rc?: string; link?: Link; parts?: { at: number; t: string; c: string }[];
+  /** A PROJ toggle in the PROJ column: his player id, whether he's a project, and whether the user can click it. */
   btn?: { id: string; on: boolean; live: boolean };
+  /** Hover boxes over the line by character column, and over its right-hand text. */
+  tips?: { at: number; len: number; tip: Tip }[];
+  rtip?: Tip;
 };
-const head = (t: string): Line => ({ t, c: ACCENT });
+const head = (t: string, tip?: Tip): Line => ({ t, c: ACCENT, tips: tip ? [{ at: 0, len: t.length, tip }] : undefined });
 const gap: Line = { t: '' };
-const para = (t: string, c = SOFT): Line[] => wrap(t, CHARS).map((x) => ({ t: x, c }));
 
 const RATING_LABEL: Record<RatingName, string> = { scout: 'SCOUT', teach: 'TEACH', game: 'GAME', recruit: 'RECRUIT', develop: 'DEVELOP', eval: 'EVAL', eye: 'EYE' };
 
-/** His ratings now, against the season before's row: the offseason's growth. */
+/** His ratings now, against the season before's row: the offseason's growth. Hover a rating for what it does. */
 function ratingLines(s: SeasonState, row: StaffRow, jobs: Partial<Record<RatingName, string>>): Line[] {
   const rows = s.coachCareers?.[row.id]?.seasons ?? [];
   const prev = rows.find((r) => r.year === s.year - 1);
@@ -277,7 +366,8 @@ function ratingLines(s: SeasonState, row: StaffRow, jobs: Partial<Record<RatingN
     const d = was === undefined ? 0 : n - was;
     return {
       t: RATING_LABEL[k], c: '#ffffff', r: d ? `${d > 0 ? '+' : ''}${d}` : '', rc: d > 0 ? GREEN : RED,
-      parts: [{ at: 8, t: String(n).padStart(2), c: ovrColor(n) }, { at: 11, t: (jobs[k] ?? '').slice(0, CHARS - 15), c: SOFT }],
+      parts: [{ at: 8, t: String(n).padStart(2), c: ovrColor(n) }, { at: 12, t: (jobs[k] ?? '').slice(0, CHARS - 16), c: SOFT }],
+      tips: [{ at: 0, len: RATING_LABEL[k].length, tip: RATING_TIP(row.role, k) }],
     };
   });
 }
@@ -288,54 +378,54 @@ function scoutReach(scout: number): string {
 
 const signed = (n: number, d = 2) => `${n >= 0 ? '+' : ''}${n.toFixed(d)}`;
 
+/** A player as a line: his name, a link to his card. */
+function playerLine(s: SeasonState, team: string, a: Athlete, c = '#e6e6e6'): Line {
+  return { t: athleteName(a).toUpperCase().slice(0, 24), c, link: playerLink(team, a.id) };
+}
+
 function overviewLines(s: SeasonState, team: string, row: StaffRow): Line[] {
-  const out: Line[] = [head('RATINGS AND WHAT THEY DO NOW')];
+  const out: Line[] = [head('RATINGS')];
   const r = row.c.r as unknown as Record<string, number>;
   if (row.role === 'HC') {
     const dz = headDevelopZ(s, team);
     out.push(...ratingLines(s, row, {
       develop: `TEAM XP X${(1 + HEAD_EFFECT.devXp * dz).toFixed(2)}`,
       recruit: `INTEREST X${headRecruit(s, team).toFixed(2)}`,
-      eval: 'HIRING: SEES PAST REP',
+      eval: 'SEES PAST REP',
       game: `GAME DAY ${signed(coachEdge(s, team), 1)} OVR`,
     }));
   } else if (isGroup(row.role) && !row.ga) {
     const g = row.role;
-    out.push(...ratingLines(s, row, {
-      scout: scoutReach(r.scout),
-      teach: `${g} XP X${groupXp(s, team, g).toFixed(2)}`,
-      game: 'WEEKLY EMPHASIS SIZE',
-      recruit: 'INTEREST HE BUILDS',
-    }));
+    out.push(...ratingLines(s, row, { scout: scoutReach(r.scout), teach: `${g} XP X${groupXp(s, team, g).toFixed(2)}`, eye: 'SPOTS UPSIDE' }));
   } else {
-    out.push(...ratingLines(s, row, { scout: scoutReach(r.scout), teach: row.ga ? 'GROWS UNDER HIS COACH' : '', game: '', recruit: '' }));
+    out.push(...ratingLines(s, row, { scout: scoutReach(r.scout) }));
   }
-  if (row.role === 'OC' && !row.ga) out.push(gap, ...para(`RUNS THE ${STYLES[ocStyle(row.c as Coach)].name.toUpperCase()}. HIS BOOK IS THE ONE WE CALL FROM.`, '#e6e6e6'));
-  if (row.role === 'DC' && !row.ga && (row.c as Coach).style) out.push(gap, ...para(`RUNS A${(row.c as Coach).style === 'aggressive' ? 'N' : ''} ${(row.c as Coach).style!.toUpperCase()} DEFENSE.`, '#e6e6e6'));
+  if (row.role === 'OC' && !row.ga) out.push(gap, { t: 'STYLE', c: ACCENT, r: STYLES[ocStyle(row.c as Coach)].name.toUpperCase(), rc: '#e6e6e6', tips: [{ at: 0, len: 5, tip: TIPS.style }] });
+  if (row.role === 'DC' && !row.ga && (row.c as Coach).style) out.push(gap, { t: 'STYLE', c: ACCENT, r: (row.c as Coach).style!.toUpperCase(), rc: '#e6e6e6', tips: [{ at: 0, len: 5, tip: TIPS.dstyle }] });
 
   if (isGroup(row.role) && !row.ga) {
     const g = row.role;
     const cr = credits(s);
     const mine = cr.recent.filter((c) => c.coach === row.id && c.role === g);
     const picks = mine.reduce((n, c) => n + c.share * creditPicks(c, () => 1), 0);
-    const program = cr.program.get(`${team}:${g}`) ?? 0;
-    out.push(gap, head('ROOM CREDIT (LAST 3 DRAFTS)'));
     const drafted = mine.filter((c) => c.k === 'draft');
     const first = drafted.filter((c) => c.round === 1).length;
-    out.push({ t: `HIS: ${drafted.length} DRAFTED${first ? ` (${first} IN RD 1)` : ''}, ${mine.length - drafted.length} NAMES`, r: picks.toFixed(1), rc: GOLD });
-    out.push({ t: `THE PROGRAM'S AT ${g}`, r: program.toFixed(1) });
-    out.push(...para(`RECRUITS AND TRANSFERS AT ${g} READ THE NFL PULL AS ${Math.round((1 - ROOM.coach) * 100)}% THE PROGRAM'S, ${Math.round(ROOM.coach * 100)}% HIS. HIS GOES WITH HIM.`));
+    out.push(gap, head('ROOM CREDIT', TIPS.credit));
+    out.push({ t: `HIS: ${drafted.length} DRAFTED${first ? ` (${first} RD 1)` : ''}${mine.length > drafted.length ? `, ${mine.length - drafted.length} NAMES` : ''}`, r: picks.toFixed(1), rc: GOLD });
+    out.push({ t: `PROGRAM AT ${g}`, r: (cr.program.get(`${team}:${g}`) ?? 0).toFixed(1) });
   }
   if (!row.ga && row.role !== 'TRAINER' && row.role !== 'HC') {
-    out.push(gap, { t: 'PIPELINES', c: ACCENT, r: pipeLabel(coachPipe(s, row.id)), rc: '#e6e6e6' });
+    out.push(gap, { t: 'PIPELINES', c: ACCENT, r: pipeLabel(coachPipe(s, row.id)), rc: '#e6e6e6', tips: [{ at: 0, len: 9, tip: TIPS.pipes }] });
   }
   if (PROJECT.on && isGroup(row.role) && !row.ga) {
     const ids = projectsOf(s, team)[row.role] ?? [];
-    const names = ids.map((id) => squadFor(s, team).athletes.find((a) => a.id === id)).filter((a): a is Athlete => !!a).map((a) => athleteName(a).toUpperCase());
-    out.push(gap, { t: 'PROJECT', c: ACCENT, r: names.join(', ') || 'NONE', rc: GOLD });
+    const sq = squadFor(s, team).athletes;
+    const pl = ids.map((id) => sq.find((a) => a.id === id)).filter((a): a is Athlete => !!a);
     const past = s.coaches?.[row.id]?.pj ?? [];
     const found = past.filter((x) => x.u > 0);
-    if (past.length) out.push({ t: `PAST: ${past.length}, ${found.length} FOUND UPSIDE (+${found.reduce((n, x) => n + x.u, 0)} POT)`, c: SOFT });
+    out.push(gap, { ...head(ids.length > 1 ? 'PROJECTS' : 'PROJECT', TIPS.project), r: pl.length ? '' : 'NONE', rc: SOFT });
+    out.push(...pl.map((a) => playerLine(s, team, a, GOLD)));
+    if (past.length) out.push({ t: `PAST PROJECTS ${past.length}`, c: SOFT, r: `${found.length} FOUND UPSIDE, +${found.reduce((n, x) => n + x.u, 0)} POT`, rc: found.length ? GREEN : SOFT });
   }
   return out;
 }
@@ -347,19 +437,19 @@ function careerLines(s: SeasonState, row: StaffRow): Line[] {
   const p = bio.played;
   if (p) {
     const t = teamById(p.team);
-    out.push({ t: `${t.school.toUpperCase()} ${p.pos}`, link: { kind: 'team', id: p.team }, r: `${p.from}-${String(p.to).slice(2)}` });
+    out.push({ t: `${t.school.toUpperCase()}`.slice(0, 22), link: { kind: 'team', id: p.team }, parts: [{ at: 24, t: p.pos, c: SOFT }], r: `${p.from}-${String(p.to).slice(2)}` });
     out.push({ t: p.line, c: p.line === 'ALL-CONFERENCE' ? GOLD : SOFT });
     if (p.nfl) out.push({ t: `NFL: ${p.nfl.years} SEASON${p.nfl.years > 1 ? 'S' : ''}, ${p.nfl.city.toUpperCase()}`, c: GOLD });
   } else {
     out.push({ t: 'DID NOT PLAY IN COLLEGE', c: SOFT });
   }
-  out.push(gap, { t: 'YEARS     WHERE', c: DIM, r: 'W-L', rc: DIM });
-  const stops = coachStops(s, row.id).reverse();
-  for (const st of stops) {
+  out.push(gap, { t: 'YEARS', c: DIM, parts: [{ at: 8, t: 'WHERE', c: DIM }], r: 'W-L', rc: DIM });
+  for (const st of coachStops(s, row.id).reverse()) {
     const yrs = st.from === st.to ? `${st.from}` : `${st.from}-${String(st.to).slice(2)}`;
     const where = st.team ? teamById(st.team).abbr : st.label!;
     const rec = st.w !== undefined ? `${st.w}-${st.l}` : '';
-    out.push({ t: `${yrs.padEnd(10)}${where} ${STOP_ROLE(st.role)}`, c: st.to >= s.year - 1 && st.team ? '#ffffff' : '#cfd6df', link: st.team ? { kind: 'team', id: st.team } : undefined, r: rec });
+    const role = STOP_ROLE(st.role);
+    out.push({ t: yrs, c: SOFT, parts: [{ at: 8, t: `${where} ${role}`.slice(0, 29), c: st.to >= s.year - 1 && st.team ? '#ffffff' : '#cfd6df' }], r: rec });
   }
   return out;
 }
@@ -375,14 +465,19 @@ function roomLines(s: SeasonState, team: string, row: StaffRow): Line[] {
     if (PROJECT.on) {
       const sg = suggestProjects(s, team, g);
       const pick = sg.ids.map((id) => room.find((a) => a.id === id)).filter((a): a is Athlete => !!a);
-      const teach = (row.c as Coach).r.teach;
       const slots = slotsOf(s, row.c as Coach);
-      out.push(head(`PROJECTS: ${slots} SLOT${slots > 1 ? 'S' : ''} (${slots > projectSlots(teach) ? 'HIS TERMS' : `TEACH ${teach ?? 50}`})`));
-      out.push(...para(pick.length ? `HIS PICK: ${pick.map((a) => athleteName(a).toUpperCase()).join(', ')}. ${sg.sees ? `${sg.sure}: HE SEES MORE IN HIM THAN HIS POTENTIAL SAYS.` : 'HUNCH: THE MOST ROOM TO GROW.'}` : 'HIS PICK: NOBODY UNDER A SENIOR.', '#e6e6e6'));
-      if (mine) out.push(...para(canChange(s, g) ? 'A PROJECT TAKES 8% OF HIS ROOMMATES\' GAME XP, AND MAY UNLOCK UPSIDE THE ROSTER DOESN\'T SHOW. CLICK PROJ.' : 'SET FOR THE SEASON: ONE CHANGE AFTER THE FIRST GAME, MADE.', DIM));
+      const locked = mine && !canChange(s, g);
+      out.push({ ...head('PROJECTS', TIPS.project), r: `${slots} SLOT${slots > 1 ? 'S' : ''}${locked ? ', SET' : ''}`, rc: SOFT });
+      out.push({ t: 'HIS PICK', c: SOFT, r: pick.length ? (sg.sees ? sg.sure : 'HUNCH') : 'NOBODY', rc: sg.sees ? GOLD : SOFT, rtip: pick.length ? TIPS.sure : undefined });
+      out.push(...pick.map((a) => playerLine(s, team, a)));
       out.push(gap);
     }
-    out.push(head(`HIS ROOM NOW (${room.length})`), { t: 'NAME            POS OVR POT', c: DIM, r: 'YRS BOND', rc: DIM });
+    out.push(head(`HIS ROOM (${room.length})`));
+    out.push({
+      t: 'NAME', c: DIM, r: 'BOND', rc: DIM, rtip: TIPS.bond,
+      parts: [{ at: 16, t: 'POS', c: DIM }, { at: 20, t: 'OVR', c: DIM }, { at: 24, t: 'POT', c: DIM }, { at: 34, t: 'YRS', c: DIM }],
+      tips: [{ at: 24, len: 3, tip: TIPS.pot }, { at: 34, len: 3, tip: TIPS.together }],
+    });
     for (const a of room) {
       const yrs = yearsTogether(s, a, ts?.progress?.[a.id], row.id);
       const pr = ts?.progress?.[a.id];
@@ -390,20 +485,23 @@ function roomLines(s: SeasonState, team: string, row: StaffRow): Line[] {
       const o = overall(a.r, a.pos);
       const on = proj.includes(a.id);
       out.push({
-        t: `${shortName(a, 15).padEnd(16)}${a.pos.padEnd(4)}${o}`, c: on ? GOLD : '#e6e6e6', link: { kind: 'player', team, id: a.id },
-        parts: [{ at: 23, t: String(a.potential), c: SOFT }],
-        r: `${yrs}  ${Math.round(bond * 100)}%`, rc: bond >= 1 ? GOLD : SOFT,
+        t: shortName(a, 15), c: on ? GOLD : '#e6e6e6', link: playerLink(team, a.id),
+        parts: [{ at: 16, t: a.pos, c: SOFT }, { at: 20, t: String(o), c: ovrColor(o) }, { at: 24, t: String(a.potential), c: SOFT }, { at: 35, t: String(yrs).padStart(2), c: SOFT }],
+        r: `${Math.round(bond * 100)}%`, rc: bond >= 1 ? GOLD : SOFT,
         btn: PROJECT.on && a.year !== 'SR' ? { id: a.id, on, live: mine && canChange(s, g) } : undefined,
       });
     }
-    out.push(...para('BOND: HOW HARD HIS LEAVING WOULD LAND ON A PLAYER: SEASONS TOGETHER (FULL AT 3), OR TRUST: BEING HIS PROJECT, GROWING UNDER HIM.', DIM));
     out.push(gap);
   }
   const mine = credits(s).all.filter((c) => c.coach === row.id).sort((a, b) => b.y - a.y || rankOf(a) - rankOf(b));
-  out.push(head(`NFL PLAYERS AND NAMES HE COACHED (${mine.length})`));
-  if (!mine.length) out.push({ t: s.history.some((h) => h.draft) ? 'NONE YET' : 'NONE YET: THE FIRST DRAFT COMES AFTER THIS SEASON', c: SOFT });
+  out.push(head(`PLAYERS HE COACHED (${mine.length})`, TIPS.nfl));
+  if (!mine.length) out.push({ t: s.history.some((h) => h.draft) ? 'NONE YET' : 'NONE YET: THE FIRST DRAFT IS AFTER THIS SEASON', c: SOFT });
   for (const c of mine) {
-    out.push({ t: `${c.y} ${creditName(c).toUpperCase().slice(0, 16).padEnd(17)}${c.pos.padEnd(4)}${teamById(c.team).abbr}`, c: c.k === 'draft' && c.round === 1 ? GOLD : '#e6e6e6', r: creditText(c), rc: c.k === 'draft' ? SOFT : ACCENT });
+    out.push({
+      t: creditName(c).toUpperCase().slice(0, 14), c: c.k === 'draft' && c.round === 1 ? GOLD : '#e6e6e6', link: playerLink(c.team, c.id),
+      parts: [{ at: 15, t: c.pos, c: SOFT }, { at: 19, t: teamById(c.team).abbr.slice(0, 5), c: SOFT }, { at: 25, t: String(c.y), c: DIM }],
+      r: creditText(c), rc: c.k === 'draft' ? SOFT : ACCENT,
+    });
   }
   return out;
 }
@@ -413,21 +511,30 @@ const rankOf = (c: RoomCredit) => (c.k === 'heis' ? 0 : c.k === 'draft' ? c.roun
 function treeLines(s: SeasonState, row: StaffRow, you: boolean): Line[] {
   const out: Line[] = [];
   const tree = treeOf(s, row.id);
-  out.push(head(`HIS TREE: ${tree.length} AT OTHER PROGRAMS`));
-  if (!tree.length) out.push(...para(you ? 'NOBODY YET: YOUR ASSISTANTS WHO MOVE ON TO OTHER PROGRAMS GROW IT.' : 'NOBODY YET'));
+  out.push(head(`HIS TREE (${tree.length})`, TIPS.tree));
+  if (!tree.length) out.push({ t: you ? 'NOBODY YET: YOUR ASSISTANTS WHO MOVE ON' : 'NOBODY YET', c: SOFT }, ...(you ? [{ t: 'TO OTHER PROGRAMS GROW IT', c: SOFT }] : []));
   for (const n of tree.sort((a, b) => (a.role === 'HC' ? -1 : 0) - (b.role === 'HC' ? -1 : 0))) {
-    const c = coachNow(s, n.id, n.role);
-    out.push({ t: `${coachName(c).slice(0, 16).padEnd(17)}${teamById(n.team).abbr}`, link: { kind: 'team', id: n.team }, r: n.role === 'HC' ? 'HEAD COACH' : n.role, rc: n.role === 'HC' ? GOLD : SOFT });
+    const who = coachLine(s, n.id, n.role);
+    out.push({ ...who, t: who.t.slice(0, 17), parts: [{ at: 19, t: teamById(n.team).abbr, c: SOFT }], r: n.role === 'HC' ? 'HEAD COACH' : COACH_TITLE[n.role as CoachRole], rc: n.role === 'HC' ? GOLD : SOFT });
   }
   const under = s.coaches?.[row.id]?.under ?? [];
-  out.push(gap, head(`WORKED UNDER (${under.length})`));
+  out.push(gap, head(`WORKED UNDER (${under.length})`, TIPS.under));
   if (!under.length) out.push({ t: 'FROM HIS SEASONS HERE ON', c: SOFT });
   for (const id of [...under].reverse()) {
     const at = parseCoachId(id);
     if (!at) continue;
-    const c = coachNow(s, id, at.role);
-    const now = s.coachCareers?.[id]?.seasons.at(-1);
-    out.push({ t: coachName(c), r: now ? `NOW ${teamById(now.team).abbr} ${now.role}` : '', rc: SOFT });
+    const who = coachLine(s, id, at.role);
+    const home = coachHome(s, id);
+    const now = isYou(s, id) ? { team: s.config.userTeamId, role: 'HC' } : home ? { team: home, role: roleOn(s, home, id) } : undefined;
+    out.push({ ...who, t: who.t.slice(0, 17), r: now ? `NOW ${teamById(now.team).abbr} ${now.role}` : 'OUT OF COACHING', rc: SOFT });
   }
   return out;
+}
+
+/** His role on a staff he's on now. */
+function roleOn(s: SeasonState, team: string, id: string): string {
+  if (headCoachFor(s, team).id === id) return 'HC';
+  if (gasFor(s, team).includes(id)) return 'GA';
+  const staff = staffFor(s, team);
+  return COACH_ROLES.find((r) => staff[r].id === id) ?? '';
 }

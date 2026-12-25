@@ -180,6 +180,8 @@ The NFL pull recruits and transfers read (`nfl[g]` in `buildBoard` and `recruitS
 ## STAFF page (sidebar STAFF, hotkey K; also each program page's STAFF tab)
 `render/staffScreen.ts`. The program page's STAFF tab is the same page, read-only for other teams.
 - **Left:** HC, OC, DC, the position coaches, trainer and GAs: role, name, age, years in the chair, overall, and a gold dot for room credit.
+- **Hover:** terms with a dotted underline explain themselves in a floating box (`render/tooltip.ts`): the ratings, YRS, OVR, the dot, REPUTATION, ROOM CREDIT, PIPELINES, PROJECT, BOND, POT, HUNCH and the rest. The page carries no explanation text of its own.
+- **Links:** players (projects, the room, players he coached) open their cards; a coach in a tree opens his card on his program's STAFF tab while he's on an FBS staff (`coachHome`), and isn't a link once he's out of coaching. The user's head coach reads YOU everywhere.
 - **Card tabs:**
   - **OVERVIEW:** each rating, colored, with what it does (the job) and its change since last season; the head coach's effects (team XP ×, recruiting interest ×, game-day edge); a position coach's scouting reach and group XP ×; the OC's style or the DC's; ROOM CREDIT (last three drafts); pipelines; his project and past projects.
   - **CAREER:** where he played, then every stop, newest first, with records.
