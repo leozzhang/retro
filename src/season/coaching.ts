@@ -81,7 +81,7 @@ export const ARCS: Arc[] = ['riser', 'steady', 'plateau', 'late', 'fading'];
  *   `fall` a year past the window, up to `fallMax` (`fadeFall` times that for a fading coach). A head
  *   coach's develop ages like teach, his eval like scout
  * - work, as a z-score against the league (within ±`workCap`) times its weight: `teach` from his group's
- *   level-ups, `scout` from wins over the pregame odds, `recruit` from portal signings less misses;
+ *   level-ups, `scout` from wins over the pregame odds, `recruit` from portal signings less misses (a coordinator's: his side's groups);
  *   `game` is games on an emphasis over games played (only the user picks emphases). A head coach's
  *   develop works from the program's level-ups, his recruit from its signings. A coach hired this
  *   offseason did none of the season's work
@@ -118,6 +118,10 @@ export const COACH_GROWTH = {
 };
 
 const G = COACH_GROWTH;
+
+const SIDE_GROUPS: Record<'OC' | 'DC', Group[]> = { OC: ['QB', 'RB', 'WR', 'TE', 'OL'], DC: ['DL', 'LB', 'DB'] };
+const sideMean = (m: Map<string, number>, team: string, side: 'OC' | 'DC') =>
+  SIDE_GROUPS[side].reduce((a, g) => a + (m.get(`${team}:${g}`) ?? 0), 0) / SIDE_GROUPS[side].length;
 
 /** Seeded per coach: his arc, when a late bloomer blooms, and his seasons in his chair before the game began. */
 export function coachTraits(id: string): { arc: Arc; bloomAt: number; tenure: number } {
@@ -267,7 +271,9 @@ export function progressCoaches(state: SeasonState): Record<string, CoachProgres
         scout: work.scout.get(t.id) ?? 0,
         teach: group ? work.teach.get(`${t.id}:${group}`) ?? 0 : 0,
         game: 0,
-        recruit: group ? work.recruit.get(`${t.id}:${group}`) ?? 0 : role === 'HC' ? work.signings.get(t.id) ?? 0 : 0,
+        recruit: group ? work.recruit.get(`${t.id}:${group}`) ?? 0 : role === 'HC' ? work.signings.get(t.id) ?? 0
+          // A coordinator's recruiting is his side's signings: the mean of its groups.
+          : role === 'OC' || role === 'DC' ? sideMean(work.recruit, t.id, role) : 0,
         develop: work.develop.get(t.id) ?? 0,
         eval: 0,
       };

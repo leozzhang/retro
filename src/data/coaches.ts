@@ -33,7 +33,10 @@ export interface CoachRatings {
    */
   scout: number;
   teach?: number;
-  /** Position coaches: how much interest he builds with a portal target each round (season/portal.ts). */
+  /**
+   * Position coaches: how much interest he builds with a portal target each round (season/portal.ts).
+   * Coordinators: what his name is worth to recruits and transfers on his side (season/coordDraw.ts).
+   */
   recruit?: number;
 }
 
@@ -131,9 +134,15 @@ export function buildStaff(team: Team): Staff {
   // Recruiting is drawn on its own stream, so the ratings above are the same as before it existed.
   const rr = mulberry32(hashString(`staff-recruit:${team.id}`));
   for (const g of GROUPS) staff[g].r.recruit = Math.round(clamp(level + gauss(rr) * STAFF.ratingSd, STAFF.min, STAFF.max));
+  // The coordinators' RECRUIT came later still, on a stream of its own (season/coordDraw.ts).
+  for (const role of ['OC', 'DC'] as const) staff[role].r.recruit = coordRecruit(`${team.id}-${role.toLowerCase()}`, level);
   cache.set(team.id, staff);
   return staff;
 }
+
+/** A coordinator's RECRUIT, on its own stream by his id, around `level`: what he's worth to recruits and transfers (season/coordDraw.ts). */
+const coordRecruit = (id: string, level: number) =>
+  Math.round(clamp(level + gauss(mulberry32(hashString(`coord-recruit:${id}`))) * STAFF.ratingSd, STAFF.min, STAFF.max));
 
 const levelDraw = (team: Team, rng: () => number) => STAFF.base + STAFF.perPrestige * team.profile.prestige + gauss(rng) * STAFF.levelSd;
 
@@ -211,7 +220,7 @@ function hireFrom(id: string, team: Team, role: AnyRole, year: number, ga = fals
       r.teach = rating();
       rating(); // the old GAME draw, kept so RECRUIT is as before
       r.recruit = rating();
-    }
+    } else if (role === 'OC' || role === 'DC') r.recruit = coordRecruit(id, level);
     // A new DC runs the program's defense for now, so identities stay the program's (docs/COACHES.md).
     c = { id, role, first, last, age, from: year + 1, r, ...(role === 'DC' ? { style: defStyle(team.id) } : {}) };
   }
@@ -257,7 +266,7 @@ const ADJUST_SPREAD = 0.8;
 /** The ratings each chair uses. */
 export const ROLE_KEYS: Record<AnyRole, RatingName[]> = {
   HC: ['develop', 'recruit', 'eval', 'game'],
-  OC: ['scout'], DC: ['scout'], TRAINER: ['scout'],
+  OC: ['scout', 'recruit'], DC: ['scout', 'recruit'], TRAINER: ['scout'],
   ...(Object.fromEntries(GROUPS.map((g) => [g, ['scout', 'teach', 'recruit']])) as Record<Group, RatingName[]>),
 };
 

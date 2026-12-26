@@ -1,6 +1,49 @@
 # Progress
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-26_
+
+## A new coach brings players: transfers follow their old coaches (2026-12-26)
+Why: in the NIU save, DC J. Lattimore (from Iowa's DB chair) was hired on a card saying BRINGS 2 4-STAR+, and none came. The card counted prospects by the new chair (the whole defense), but interest carries by the chair he left (Iowa's DBs). It said "brings" for what is a partial carry, and the line disappeared after the second interview. The portal barely followed coaches: 0.15 × bond, only for the one coach whose leaving hit a player hardest.
+
+Built:
+- **Following a coach** (`formerCoaches`, `formerPull`, `PORTAL.follow` in `season/portal.ts`; PORTAL.md): any coach who coached a transfer at the school he's leaving (his position coach, his side's coordinator, the head coach) and now works elsewhere puts that school on his list, whether or not the coach's leaving is why he entered. The pull is up to 0.5 / 0.35 / 0.3 by chair × bond (seasons or trust; a coordinator's `coordBond`) × reputation (0.4-1.6 around 64) × 0.6 a season since. It sits in his rankings and his market; the school's own appeal still decides. `on: false` restores the old pull exactly (verified: seed 1 off reproduces the old report).
+- **The hiring card** (`bringsOf`, `bringsLine` in `season/terms.ts`): counted by the chair he's leaving, kept on its own green row at every interview stage, plainly: HE IS RECRUITING 2 PROSPECTS HARD (2 4-STAR+), 15 MICH PLAYERS HE COACHED COULD FOLLOW HIM IN THE PORTAL, or both shortened. The card's rows are 10 px apart now to fit it.
+- **Portal cards:** the board card shows YOUR DC V. CARRINGTON COACHED HIM AT PSU: 1 SEASON, BOND 0.6; the leaving list shows where an old coach of his is now (HIS DB COACH J. SMITH IS AT ISU NOW: IF HE LEAVES, HE'LL LOOK THERE).
+- Tests: `src/follow.test.ts` (3).
+
+Results (`npm run season`, against the coordinators' run):
+- Followed his departing coach 10.8 → 53.8 a year; signed where any old coach from the old school works 75.8 a year.
+- T1-T5 gap change vs control: seed 1 −1.08 (flagged; was −0.07, the move all in year 5's T1), seed 2 −0.36 against −0.48 off. Read as noise over a ~0.45 mean cost; watch it.
+- POACH flag: circled entry 3.56x the control. The on side is unchanged at 30%; the control fell from 13% to 8% (2 of about 20 players in a single career), so it's noise.
+- COORDINATOR CHURN: firing both coordinators yearly still loses, −0.49 starter overall (was −1.20), since new hires now bring some of their old players. Transfers out 43/47 kept vs 96/97 churned.
+- STAFF: league +2.12, gap +0.59, head coach changes 19.6.
+
+## Coordinators matter to recruits and transfers (2026-12-25)
+Why: in a NIU save, two high-OVR coordinators bought nothing in the portal. Their only rating was SCOUT, and nothing in recruiting or the portal read coordinators; a coordinator leaving pushed every player on his side the same, whether he'd developed them or not.
+
+Built (`season/coordDraw.ts`, docs/COACHES.md "Coordinators"):
+- **Coordinators have RECRUIT** (own stream `coord-recruit:<id>`, so every other rating is unchanged; grows with his side's signings). Their OVR is now SCOUT and RECRUIT.
+- **DRAW:** RECRUIT, reputation and his side's room credit, a z-score against the coordinators in the same tier (like `HEAD_EFFECT`). In recruiting (× DEV + COACH + half NFL wants) and the portal (× DEV + half WIN motives, in stay and market, so he keeps his side too). A new hire's above-average draw counts 1.5× his first cycle.
+- **Scheme pull** (small): the OC's and DC's styles favor the positions they feature, centered by group.
+- **He brings his people:** his side's uncommitted prospects carry 0.2 of their interest to his new school; his side's commits react to him leaving; transfers he coached as coordinator get a small pull.
+- **His leaving shakes his risers:** a coordinator's bond is 0.4 × seasons together + 0.6 × overall gained under him (full at +8). Portal entry pushes by chair (`REACT.entryBy` group 0.9, coordinator 0.7, head 0.6), stacking 0.4 × the next when more than one left.
+- **Staff churn:** each coordinator change past the first in 3 years costs 0.04 appeal.
+- **Shown:** STAFF page (RECRUIT → DRAW, DRAW, SCHEME PULL, drafted, STAFF TURNOVER; HIS ROOM lists his side by bond with GAIN), recruit and portal cards (YOUR OC J. JACKSON (PRO STYLE): DRAW -0.3...), the leaving list (HIS OC J. JACKSON LEFT: HE GAINED +2 UNDER HIM), the hiring card (DRAW +n, BRINGS his side's prospects).
+- `COORD.on` false is the control (tested).
+
+Fixed:
+- `recruitsReact`/`carriedInterest` read a coach listed in an open chair as still there (an open chair keeps the coach who left it); a DC hired as someone's head coach could be mapped back to his old school. Open chairs are skipped now.
+- The leaving list's card drew lines over the hint bar; it now shows as many as fit.
+
+Results (`npm run season` against step 5):
+- New COORDINATORS rows: sides whose draw rose 1+ SD took in 259 overall points of transfers a side against 179 for the rest; entry when his coordinator left 18% / 23% / 23% by bond (<0.4, 0.4-0.7, 0.7+).
+- New COORDINATOR CHURN part (NIU, 2 careers × 4 seasons, firing both coordinators every offseason vs keeping them): churn −1.20 starter overall, transfers out 49/58 → 91/103.
+- PORTAL: T1-T5 gap change vs control −0.07 (step 5 −0.57); flags the same as step 5. A portal weight of 0.25 widened the gap to −1.78 (experiments: churn off −1.60, new-hire buzz off −1.07, weight 0.1 −0.07), so it's 0.1.
+- STAFF: league change +2.20, gap +0.35, head coach changes 19.4 a year; RECRUITING signees by tier within 0.3 of step 5.
+
+Checks: typecheck clean; new `src/coordDraw.test.ts` (7) and the touched suites pass (portal, recruiting, coaches, terms, roomCredit, coaching, projects, meetings, playerCoaches, departures, poach, morale, office, calls, alumni). Seen in the app: STAFF OVERVIEW and HIS ROOM for an OC, the leaving list's line, the hiring card, the recruit card.
+
+Open: the bond gradient on entry is shallow (18% → 23%); the bump isn't shown separately on cards (it's in DRAW).
 
 ## Coaches overhaul, step 5 and the leftovers; GAME and EYE folded out (2026-12-25)
 Built:

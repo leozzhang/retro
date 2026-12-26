@@ -1,8 +1,13 @@
 import { GROUPS, type AnyRole } from '../data/coaches';
+import { COORD, SIDE_OF } from './coordDraw';
 import { hashString, mulberry32 } from '../engine/math';
 import { prospect } from '../data/recruits';
 import { groupOf } from './emphasis';
-import { motiveOf } from './carousel';
+import { motiveOf, splitChair } from './carousel';
+import { careerOf } from './career';
+import { chairsByYear } from './roomCredit';
+import { squadFor } from './world';
+import type { Position } from '../data/positions';
 import { moveCred, wordOf } from './meetings';
 import { coachPipe } from './recruiting';
 import type { SeasonState, StaffTerm, TermKind } from './types';
@@ -152,25 +157,53 @@ export function leadBoost(state: SeasonState, coachId: string, st: string): numb
 }
 
 /**
- * What a candidate brings (the hiring card's BRINGS): the uncommitted prospects his school is working at
- * his position (every position for a head coach) who have it in their top three. When he moves, they
- * carry some of that interest to his new school (`carriedInterest`, season/recruiting.ts).
+ * What a candidate brings (the hiring card's line), by the chair he's leaving, the way they follow him:
+ * `n` the uncommitted prospects his school is working at that chair's players (his group; his side for a
+ * coordinator; everyone for a head coach) who have it in their top three, `top` the 4-stars and up among
+ * them (they carry some interest to his new school, `carriedInterest` in season/recruiting.ts); and
+ * `players` those on that school's roster he coached from that chair, who'd look at his new school if they
+ * enter the portal (`formerCoaches`, season/portal.ts).
  */
-export function bringsOf(state: SeasonState, from: string, role: AnyRole): { n: number; top: number } {
+export function bringsOf(state: SeasonState, from: string, id?: string): { n: number; top: number; players: number } {
   const rs = state.recruiting;
-  const out = { n: 0, top: 0 };
-  if (!rs || !from.includes(':')) return out;
-  const team = from.slice(0, from.indexOf(':'));
-  for (const [id, m] of Object.entries(rs.interest)) {
-    if (rs.commits[id] || rs.signed[id] || !(m[team] > 0)) continue;
-    const p = prospect(id);
-    if (!p || (role !== 'HC' && groupOf(p.pos) !== role)) continue;
+  const out = { n: 0, top: 0, players: 0 };
+  if (!from.includes(':')) return out;
+  const { team, role } = splitChair(from);
+  const covers = (pos: Position): boolean => {
+    const g = groupOf(pos);
+    if (role === 'HC') return true;
+    if (role === 'OC' || role === 'DC') return COORD.on && SIDE_OF[g] === role;
+    return g === role;
+  };
+  for (const [pid, m] of Object.entries(rs?.interest ?? {})) {
+    if (rs!.commits[pid] || rs!.signed[pid] || !(m[team] > 0)) continue;
+    const p = prospect(pid);
+    if (!p || !covers(p.pos)) continue;
     const rank = Object.values(m).filter((x) => x > m[team]).length;
     if (rank >= 3) continue;
     out.n++;
     if (p.stars >= 4) out.top++;
   }
+  if (id) {
+    const at = chairsByYear(state);
+    for (const a of squadFor(state, team).athletes) {
+      if (!covers(a.pos)) continue;
+      if ((careerOf(state, a.id)?.seasons ?? []).some((r) => r.team === team && at.get(`${team}:${r.year}:${role}`) === id)) out.players++;
+    }
+  }
   return out;
+}
+
+/**
+ * The hiring card's line: "HE IS RECRUITING 3 PROSPECTS HARD (1 4-STAR+)", "18 IOWA PLAYERS HE COACHED
+ * COULD FOLLOW HIM IN THE PORTAL", or both shortened to fit one line.
+ */
+export function bringsLine(b: { n: number; top: number; players: number }, school: string): string {
+  const rec = b.n ? `RECRUITING ${b.n} PROSPECT${b.n > 1 ? 'S' : ''} HARD${b.top ? ` (${b.top} 4-STAR+)` : ''}` : '';
+  const pl = b.players ? `${b.players} ${school} PLAYER${b.players > 1 ? 'S' : ''}` : '';
+  if (rec && pl) return `${rec}. ${pl} MAY FOLLOW HIM`;
+  if (rec) return `HE IS ${rec}`;
+  return pl ? `${pl} HE COACHED COULD FOLLOW HIM IN THE PORTAL` : '';
 }
 
 /** What a counter gives him: what he asks for that's free to give, else the first term that is. */

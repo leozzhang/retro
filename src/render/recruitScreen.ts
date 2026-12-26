@@ -14,6 +14,7 @@ import {
 } from '../season/recruiting';
 import type { SeasonState } from '../season/types';
 import { staffFor } from '../season/world';
+import { churnLine, coordLine } from '../season/coordDraw';
 import { drawHint } from './hud';
 import { inBox } from './teamScreen';
 import { text } from './text';
@@ -255,6 +256,7 @@ function drawCard(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView, i
   const coach = staffFor(s, u)[groupOf(p.pos)];
   const ev = evaluation(s, id);
   text(g, `${coachName(coach).toUpperCase()} (${groupOf(p.pos)}):`, 10, line(2), { color: DIM, shadow: false });
+
   if (ev) {
     text(g, `${ev.ready}, ${ev.ceiling}`, 10, line(3), { color: GREEN, shadow: false });
     text(g, `${ev.sure}${ev.notes.length ? ': ' + ev.notes.join(', ') : ''}`.slice(0, 60), 10, line(4), { color: ev.sure === 'HUNCH' ? ORANGE : ACCENT, shadow: false });
@@ -278,6 +280,9 @@ function drawCard(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView, i
   const status = st.kind === 'signed' ? `SIGNED WITH ${teamById(st.team!).school.toUpperCase()}` : st.kind === 'committed' ? `COMMITTED TO ${teamById(st.team!).school.toUpperCase()}`
     : st.kind === 'gone' ? 'WENT UNSIGNED' : `${RSTANDING_LABEL[standingOf3(rank)]} (NO. ${rank} FOR HIM)`;
   text(g, status, 10, line(8), { color: st.team === u ? GOLD : st.kind === 'open' ? STANDING_COLOR[standingOf3(rank)] : ORANGE, shadow: false });
+  // Your coordinator on his side, and your staff's turnover (season/coordDraw.ts), under the card's facts.
+  const co = [coordLine(s, u, p.pos), churnLine(s, u)].filter(Boolean).join('  ');
+  if (co) text(g, `YOUR ${co}`.slice(0, 58), 10, line(9), { color: SOFT, shadow: false });
   if (s.config.delegate.recruiting || signed(s)) return;
   const onBoard = (rs.boards[u] ?? []).includes(id);
   const labels: Record<(typeof RECRUIT_ACTIONS)[number], string> = {

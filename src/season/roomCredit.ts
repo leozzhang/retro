@@ -63,7 +63,7 @@ export function chairsByYear(state: SeasonState): Map<string, string> {
  * undefined if he never did. The portal reads it: a school whose coach once coached him pulls him.
  */
 /** Every coach who had a player at his group, and the last season he did (`coachedLast` for all of them at once). */
-export function coachesOf(state: SeasonState, playerId: string, g: Group): Map<string, number> {
+export function coachesOf(state: SeasonState, playerId: string, g: Group | 'OC' | 'DC'): Map<string, number> {
   const at = chairsByYear(state);
   const out = new Map<string, number>();
   for (const r of careerOf(state, playerId)?.seasons ?? []) {

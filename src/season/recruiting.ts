@@ -24,6 +24,7 @@ import { temperament } from './morale';
 import { latestPoll, rankIn } from './polls';
 import type { NewsItem, RecruitingState, SeasonGame, SeasonState } from './types';
 import { baseRoster, headCoachFor, seasonRng, squadFor, staffFor } from './world';
+import { COORD, coordView, recruitCoordTerm, SIDE_OF } from './coordDraw';
 
 /**
  * HS recruiting (docs/RECRUITING.md, phases 3 and 4). Season Y recruits the class that enrolls in Y+1,
@@ -159,7 +160,7 @@ export interface RSchool {
   late: boolean;
   /** Its freshman level by position: the bottom of its board is `aimBelow` under. */
   aim: Map<Position, number>;
-  /** The same, flat for the market's inner loop: by position index the board's floor and the two-deep bar (NaN: open), by group index the factors. */
+  /** The same, flat for the market's inner loop: by position index the board's floor and the two-deep bar (NaN: open), by group index the factors (`FG` a group). */
   floor: Float64Array;
   /** Where his discount for a school starts (`above`), by position index. */
   top: Float64Array;
@@ -364,16 +365,21 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
     for (const c of chart.values()) c.sort((x, y) => y - x);
     const climb = (p: Position) => clamp(R.climb.share * climbOn(TIER_FRESH.get(p)!, stand, prof.prestige), -R.climb.max, R.climb.max);
     const aim = new Map<Position, number>(POSITIONS.map((p) => [p, freshmanLevel(prof, p) + climb(p)]));
-    const fg = new Float64Array(GROUPS.length * 3);
+    const fg = new Float64Array(GROUPS.length * FG);
+    // The coordinators (season/coordDraw.ts): their draw on their side, the schemes, staff churn.
+    const cv = coordView(state, t.id);
     // The head coach's word (season/meetings.ts): his players say whether he keeps it. The user's only.
     const word = credRecruit(state, t.id);
     // A kept spotlight promise: recruits at his position see a showcase (season/meetings.ts). The user's only.
     const show = t.id === state.config.userTeamId ? state.teamState[t.id]?.show : undefined;
     const showcase = show && show.y >= state.year ? show.g : undefined;
     GROUPS.forEach((g, i) => {
-      fg[i * 3] = dev[g];
-      fg[i * 3 + 1] = nfl[g] + (g === showcase ? MEETINGS.payoff.showcase : 0);
-      fg[i * 3 + 2] = coach[g] + word;
+      fg[i * FG] = dev[g];
+      fg[i * FG + 1] = nfl[g] + (g === showcase ? MEETINGS.payoff.showcase : 0);
+      fg[i * FG + 2] = coach[g] + word;
+      const ct = recruitCoordTerm(cv, g);
+      fg[i * FG + 3] = ct.draw;
+      fg[i * FG + 4] = ct.flat;
     });
     const school: RSchool = {
       id: t.id, home: TEAM_STATE[t.id] ?? 'TX', win: R.win.season * season + R.win.recent * recent + R.win.brand * brand,
@@ -397,6 +403,8 @@ const TIER_FRESH = new Map<Position, number[]>(POSITIONS.map((p) => [p, [1, 2, 3
 
 const POS_IX = new Map<Position, number>(POSITIONS.map((p, i) => [p, i]));
 const GROUP_IX = new Map<Group, number>(GROUPS.map((g, i) => [g, i]));
+/** Slots a group has in `RSchool.fg`: DEV, NFL, COACH, the coordinator's draw (times the wants), and the flat coordinator terms. */
+const FG = 5;
 
 /** The chart at a position changed: its two-deep bar for the market. */
 function setBar(s: RSchool, pos: Position): void {
@@ -432,8 +440,9 @@ export function recruitAppeal(s: RSchool, p: Prospect): number {
   const bar = s.bar2[POS_IX.get(p.pos)!];
   const pt = Number.isNaN(bar) ? 1 : sigmoid((p.pub - bar) / R.pt);
   const home = st === s.home ? R.home.state : REGION[st] && REGION[st] === REGION[s.home] ? R.home.region : R.home.away;
-  const gi = GROUP_IX.get(groupOf(p.pos))! * 3;
+  const gi = GROUP_IX.get(groupOf(p.pos))! * FG;
   return w.PT * pt + w.WIN * s.win + w.DEV * s.fg[gi] + w.HOME * home + w.NFL * s.fg[gi + 1] + w.COACH * s.fg[gi + 2]
+    + (w.DEV + w.COACH + 0.5 * w.NFL) * s.fg[gi + 3] + s.fg[gi + 4]
     + (p.m.dream === s.id ? R.dream : 0) + R.familiar * (s.pipe[st] ?? 0) - aboveCost(s, p.pub, POS_IX.get(p.pos)!) + cultureFit(s, p);
 }
 
@@ -489,14 +498,15 @@ function buildMarkets(state: SeasonState, schools: Map<string, RSchool>): Market
     const reg = REGION[st];
     const lean = prospectLean(p);
     const pi = POS_IX.get(p.pos)!;
-    const gi = GROUP_IX.get(groupOf(p.pos))! * 3;
+    const gi = GROUP_IX.get(groupOf(p.pos))! * FG;
+    const cw = w.DEV + w.COACH + 0.5 * w.NFL;
     let n = 0;
     for (const s of list) {
       if (p.pub < s.floor[pi]) continue;
       const bar = s.bar2[pi];
       const pt = Number.isNaN(bar) ? 1 : 1 / (1 + Math.exp(-(p.pub - bar) / R.pt));
       const home = st === s.home ? R.home.state : reg && reg === REGION[s.home] ? R.home.region : R.home.away;
-      let v = w.PT * pt + w.WIN * s.win + w.DEV * s.fg[gi] + w.HOME * home + w.NFL * s.fg[gi + 1] + w.COACH * s.fg[gi + 2]
+      let v = w.PT * pt + w.WIN * s.win + w.DEV * s.fg[gi] + w.HOME * home + w.NFL * s.fg[gi + 1] + w.COACH * s.fg[gi + 2] + cw * s.fg[gi + 3] + s.fg[gi + 4]
         + (p.m.dream === s.id ? R.dream : 0) + R.familiar * (s.pipe[st] ?? 0) - aboveCost(s, p.pub, pi) + CULTURE.fx.fit * fitScore(lean, s.cu);
       if (intr) v += intr[s.id] ?? 0;
       // Keep the top K, best first.
@@ -1228,25 +1238,30 @@ export function recruitsReact(state: SeasonState): void {
   const was = state.carousel?.was;
   if (!rs || !was) return;
   const now = new Map<string, string>();
+  const openCh = new Set(state.carousel?.open ?? []);
   for (const t of TEAMS) {
     const staff = staffFor(state, t.id);
-    for (const g of GROUPS) now.set(staff[g].id, `${t.id}:${g}`);
-    now.set(headCoachFor(state, t.id).id, `${t.id}:HC`);
+    for (const g of GROUPS) if (!openCh.has(`${t.id}:${g}`)) now.set(staff[g].id, `${t.id}:${g}`);
+    // An open chair still lists the coach who left it: skip it, or a coordinator now a head coach elsewhere reads as still here.
+    for (const side of ['OC', 'DC'] as const) if (!openCh.has(`${t.id}:${side}`)) now.set(staff[side].id, `${t.id}:${side}`);
+    if (!openCh.has(`${t.id}:HC`)) now.set(headCoachFor(state, t.id).id, `${t.id}:HC`);
   }
   dropSchools(state);
   for (const [id, team] of Object.entries(rs.commits)) {
     if (rs.signed[id]) continue;
     const p = prospect(id)!;
     const g = groupOf(p.pos);
-    for (const role of ['HC', g] as const) {
+    // His side's coordinator too (season/coordDraw.ts): a broader tie, weaker than his recruiter's.
+    const side = COORD.on ? SIDE_OF[g] : undefined;
+    for (const role of ['HC', g, ...(side ? [side] : [])] as const) {
       const coach = was[`${team}:${role}`];
       if (!coach || now.get(coach) === `${team}:${role}`) continue;
       const to = now.get(coach)?.split(':')[0];
-      const bond = role === 'HC' ? 0.6 : clamp((rs.interest[id]?.[team] ?? 0) / R.cap, 0.2, 1);
+      const bond = role === 'HC' ? 0.6 : role === side ? COORD.coachLeft : clamp((rs.interest[id]?.[team] ?? 0) / R.cap, 0.2, 1);
       if (to && to !== team) addInterest(rs, id, to, bond * 0.4);
       const logit = R.decommit.base + R.decommit.coachLeft * bond + R.decommit.firm * (p.m.firm - 1) + 2;
       if (rs.commits[id] && seasonRng(state, 'recruit', 'react', id, role)() < sigmoid(logit)) {
-        decommit(state, p, role === 'HC' ? ' after the coaching change' : ' after his recruiter left');
+        decommit(state, p, role === 'HC' ? ' after the coaching change' : role === side ? ` after his ${role === 'OC' ? 'offensive' : 'defensive'} coordinator left` : ' after his recruiter left');
       }
     }
   }
@@ -1257,7 +1272,7 @@ export function recruitsReact(state: SeasonState): void {
 /**
  * What the coaches who changed schools this offseason bring (`RECRUITING.carry`): for each uncommitted,
  * unsigned prospect, interest at each new school, from what his old school had built (his position
- * coach's work in his group; a head coach's in every group, less).
+ * coach's work in his group; his side's coordinator's, less, `COORD.carry`; a head coach's in every group, less).
  */
 export function carriedInterest(state: SeasonState): Record<string, Record<string, number>> {
   const rs = state.recruiting;
@@ -1266,10 +1281,12 @@ export function carriedInterest(state: SeasonState): Record<string, Record<strin
   if (!rs || !was || (!R.carry.group && !R.carry.head)) return out;
   // Who moved: the old chair to his new school.
   const now = new Map<string, string>();
+  const openCh = new Set(state.carousel?.open ?? []);
   for (const t of TEAMS) {
     const staff = staffFor(state, t.id);
-    for (const g of GROUPS) now.set(staff[g].id, t.id);
-    now.set(headCoachFor(state, t.id).id, t.id);
+    for (const g of GROUPS) if (!openCh.has(`${t.id}:${g}`)) now.set(staff[g].id, t.id);
+    for (const side of ['OC', 'DC'] as const) if (!openCh.has(`${t.id}:${side}`)) now.set(staff[side].id, t.id);
+    if (!openCh.has(`${t.id}:HC`)) now.set(headCoachFor(state, t.id).id, t.id);
   }
   const moved = new Map<string, string>();
   for (const [chair, id] of Object.entries(was)) {
@@ -1283,9 +1300,10 @@ export function carriedInterest(state: SeasonState): Record<string, Record<strin
     const p = prospect(id);
     if (!p) continue;
     const g = groupOf(p.pos);
+    const side = COORD.on ? SIDE_OF[g] : undefined;
     for (const [team, x] of Object.entries(m)) {
       if (x <= 0) continue;
-      for (const [role, k] of [[g, R.carry.group], ['HC', R.carry.head]] as const) {
+      for (const [role, k] of [[g, R.carry.group], ['HC', R.carry.head], ...(side ? [[side, COORD.carry]] : [])] as [string, number][]) {
         const to = moved.get(`${team}:${role}`);
         if (!to || !k) continue;
         (out[id] ??= {})[to] = Math.round(((out[id][to] ?? 0) + k * x) * 100) / 100;

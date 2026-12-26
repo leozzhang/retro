@@ -2,12 +2,13 @@ import { credPortal, makePromise, portalPull, offseasonHonest, promiseBlock, ret
 import { CULTURE, fitScore, simCulture, transferLean, type Culture } from './culture';
 import { standingOf as programStanding } from './standing';
 import { attentionOf, attentionPull, haloPicks } from './attention';
-import { blendPicks, coachesOf, coachPicks, ROOM } from './roomCredit';
+import { blendPicks, chairsByYear, coachesOf, coachPicks, ROOM } from './roomCredit';
 import { poachPull } from './poach';
 import type { Athlete } from '../data/athletes';
 import { headRecruit } from './coaching';
-import { REACT } from './carousel';
-import { GROUPS, type Group } from '../data/coaches';
+import { bondOf, REACT, repOf } from './carousel';
+import { COORD, coordBond, coordView, portalCoordTerm, SIDE_OF, type CoordView } from './coordDraw';
+import { anyCoach, COACH_ROLES, coachName, GROUPS, type AnyRole, type Group } from '../data/coaches';
 import { athleteName, generatedAthlete, originTeam } from '../data/depth';
 import { REGION, TEAM_STATE } from '../data/fbs/geo';
 import { overall, overallRaw, POSITIONS, type Position } from '../data/positions';
@@ -15,7 +16,7 @@ import { prospect } from '../data/recruits';
 import { COMPOSITION, freshmanId, joinYear, parseWalkOn, pickJersey, prestigeIn, STARTERS } from '../data/rosterGen';
 import { TEAMS, teamById } from '../data/teams';
 import { clamp, gauss, hashString, mulberry32 } from '../engine/math';
-import { tell } from './career';
+import { careerOf, tell } from './career';
 import { CONFIDENCE } from './confidence';
 import { groupOf } from './emphasis';
 import { moraleOf, temperament, type Temperament } from './morale';
@@ -108,6 +109,16 @@ export const PORTAL = {
    * he's already following that coach this offseason.
    */
   coached: { v: 0.12, fade: 0.75, project: 2 },
+  /**
+   * Following a coach (`formerPull`): a coach who coached him at the school he's leaving, now on another
+   * school's staff, puts that school on his list. `by` the most it adds to appeal by the chair the coach
+   * held over him there (his position coach, his side's coordinator, the head coach), times his bond with
+   * that coach (0..1: seasons together, and for a coordinator what he gained under him), times the coach's
+   * reputation (`rep`: 1 at `mid`, `per` points a step, within `min`..`max`), times `fade` a season since
+   * they were together. Two coaches stack: the best plus `stack` times the next. `on` false is the old
+   * pull: `REACT.follow` times the bond for the one coach whose leaving hit him hardest.
+   */
+  follow: { on: true, by: { group: 0.5, coord: 0.35, head: 0.3 }, rep: { mid: 64, per: 32, min: 0.4, max: 1.6 }, fade: 0.6, stack: 0.4 },
   threshold: [0.75, 0.6],
   thrOvr: 0.05,
   thrOffers: 0.04,
@@ -210,6 +221,8 @@ export interface School {
   hold: number;
   /** Its culture as the sim reads it (season/culture.ts `simCulture`). */
   cu: Culture;
+  /** Its coordinators as transfers see them (season/coordDraw.ts). */
+  cv?: CoordView;
 }
 
 export interface Board {
@@ -329,7 +342,7 @@ export function buildBoard(state: SeasonState): Board {
       id: t.id, home: TEAM_STATE[t.id] ?? 'TX', win: winFactor(state, t.id, wp.get(t.id) ?? 0.5), dev, nfl,
       room: PORTAL.roomW * (mood / Math.max(1, sq.athletes.length)), extra: PORTAL.securityW * security + credPortal(state, t.id),
       chart, count, size, left: left.get(t.id) ?? 0, gone: state.departures?.left?.[t.id] ?? 0, signed: signed.get(t.id) ?? 0,
-      held: heldSpots(state, t.id), hold: portalHold(state, t.id), cu: simCulture(state, t.id),
+      held: heldSpots(state, t.id), hold: portalHold(state, t.id), cu: simCulture(state, t.id), cv: coordView(state, t.id),
     });
   }
   const board = { schools, players };
@@ -384,7 +397,8 @@ export function appeal(
 ): number {
   const m = motives(a);
   const f = factors(s, a, ovr, opts.self, opts.promise, opts.ref);
-  return m.PT * f.PT + m.WIN * f.WIN + m.DEV * f.DEV + m.HOME * f.HOME + s.room + s.extra + (opts.familiar ? PORTAL.familiar : 0) + portalFit(s, a);
+  return m.PT * f.PT + m.WIN * f.WIN + m.DEV * f.DEV + m.HOME * f.HOME + s.room + s.extra + (opts.familiar ? PORTAL.familiar : 0) + portalFit(s, a)
+    + portalCoordTerm(s.cv, a.pos, m);
 }
 
 /** How his leanings fit a school's culture (season/culture.ts), in appeal. */
@@ -414,7 +428,8 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
   const own = board.schools.get(team)!;
   const m = motives(a);
   const fs = factors(own, a, ovr, ovr);
-  const stay = m.PT * fs.PT + m.WIN * fs.WIN + m.DEV * fs.DEV + m.HOME * fs.HOME + own.room + own.extra + portalFit(own, a);
+  // The coordinators (season/coordDraw.ts) count where he is as much as where he'd go.
+  const stay = m.PT * fs.PT + m.WIN * fs.WIN + m.DEV * fs.DEV + m.HOME * fs.HOME + own.room + own.extra + portalFit(own, a) + portalCoordTerm(own.cv, a.pos, m);
   const all: { v: number; f: Record<Motive, number> }[] = [];
   const crack: typeof all = [];
   const ts = state.teamState[team];
@@ -423,8 +438,8 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
   for (const s of board.schools.values()) {
     if (s.id === team) continue;
     const f = factors(s, a, ovr, undefined, undefined, own.win);
-    const follow = left?.to === s.id ? REACT.follow * left.bond : 0;
-    const x = { v: m.PT * f.PT + m.WIN * f.WIN + m.DEV * f.DEV + m.HOME * f.HOME + s.room + s.extra + follow + portalFit(s, a), f };
+    const follow = PORTAL.follow.on ? formerPull(state, a, team, s.id) : left?.to === s.id ? REACT.follow * left.bond : 0;
+    const x = { v: m.PT * f.PT + m.WIN * f.WIN + m.DEV * f.DEV + m.HOME * f.HOME + s.room + s.extra + follow + portalFit(s, a) + portalCoordTerm(s.cv, a.pos, m), f };
     all.push(x);
     // His market: the schools whose chart he'd crack, and a clear step up whose two-deep he'd make.
     if (f.PT >= PORTAL.crackPt || (s.win >= own.win + PORTAL.stageWin && ovr >= barAt(s, a.pos, 2))) crack.push(x);
@@ -437,7 +452,7 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
   const E = PORTAL.entry;
   const hold = projectTerm(state, team, a, prog, t, m, fs, pick.f);
   const logit = E.base + E.k * (market - stay) + E.morale * mo + E.loyal * (t.team - 1)
-    + (prog?.tr ? E.again : 0) + (prog?.pb === state.year && !prog.pbm ? E.broken : 0) + portalPull(prog, state.year) + E.cls[a.year] + (left ? REACT.entry * left.bond : 0)
+    + (prog?.tr ? E.again : 0) + (prog?.pb === state.year && !prog.pbm ? E.broken : 0) + portalPull(prog, state.year) + E.cls[a.year] + (left ? leftPush(left) : 0)
     // National attention: the big programs' calls, and what the coach's calls did about them (season/attention.ts).
     + attentionPull(prog, state.year, 'portal')
     // Rivals circling: other staffs called him during a falling season (season/poach.ts).
@@ -453,12 +468,15 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
     const d = m[k] * (pick.f[k] - fs[k]);
     if (d > gap) [best, gap] = [k, d];
   }
-  const reason = mo < -0.3 && E.morale * mo > E.k * gap ? 'morale' : left && REACT.entry * left.bond > E.k * gap ? 'coach' : MOTIVE_REASON[best];
+  const reason = mo < -0.3 && E.morale * mo > E.k * gap ? 'morale' : left && leftPush(left) > E.k * gap ? 'coach' : MOTIVE_REASON[best];
   const out = walkOn(id) || joinYear(id) === state.year + 1;
   return { p: out ? 0 : sigmoid(logit), logit, stay, market, reason, ...(hold > 0 && !out ? { held: sigmoid(logit + hold) } : {}) };
 }
 
 const walkOn = (id: string) => !!parseWalkOn(id);
+
+/** What his coaches leaving pushes him by, in logit: as `reactToDepartures` weighed it, or (an older save) the entry per bond. */
+const leftPush = (left: NonNullable<Progress['cl']>) => left.x ?? REACT.entry * left.bond;
 
 /**
  * What being his position coach's project holds him by, in logit: `REACT.project` times his trust in a
@@ -679,9 +697,115 @@ export function score(state: SeasonState, board: Board, id: string, team: string
   const ref = from ? board.schools.get(from)!.win : undefined;
   // Following his coach: the school a coach of his left for this offseason pulls him.
   const left = from ? state.teamState[from]?.progress?.[id]?.cl : undefined;
-  const follow = left?.year === state.year && left.to === team ? REACT.follow * left.bond : 0;
+  const follow = PORTAL.follow.on ? (from ? formerPull(state, pl.a, from, team) : 0)
+    : left?.year === state.year && left.to === team ? REACT.follow * left.bond : 0;
   return appeal(s, pl.a, pl.ovr, { promise: portal.promises[`${team}:${id}`], familiar: from === team, ref }) + (portal.interest[id]?.[team] ?? 0) + follow
     + (follow || from === team ? 0 : coachedPull(state, pl.a, team));
+}
+
+export interface FormerCoach {
+  /** The coach, the chair he held over him at the old school, and the one he holds now. */
+  id: string;
+  kind: 'group' | 'coord' | 'head';
+  role: AnyRole;
+  now: AnyRole;
+  /** Seasons he coached him there, the last of them, his bond, and the pull in appeal. */
+  n: number;
+  last: number;
+  bond: number;
+  v: number;
+}
+
+const formerMemo = new WeakMap<SeasonState, { key: string; seat: Map<string, { team: string; role: AnyRole }>; mine: Map<string, Map<string, { role: AnyRole; kind: FormerCoach['kind']; n: number; last: number }>> }>();
+
+/**
+ * The coaches on `team`'s staff who coached him at `from`, the school he's leaving, best pull first
+ * (`PORTAL.follow`). His position coach, his side's coordinator and the head coach there each count, by
+ * their seasons over him, wherever they've gone since.
+ */
+export function formerCoaches(state: SeasonState, a: Athlete, from: string, team: string): FormerCoach[] {
+  const F = PORTAL.follow;
+  if (!F.on || team === from) return [];
+  const key = `${state.year}:${state.phase}:${state.offseason?.stage}:${state.offseason?.round}:${state.history.length}:${state.carousel?.moved.length}:${state.carousel?.open.length}`;
+  let m = formerMemo.get(state);
+  if (m?.key !== key) {
+    // Who sits where now (an open chair's listed coach has gone).
+    const seat = new Map<string, { team: string; role: AnyRole }>();
+    const open = new Set(state.carousel?.open ?? []);
+    for (const t of TEAMS) {
+      const staff = staffFor(state, t.id);
+      for (const role of COACH_ROLES) if (!open.has(`${t.id}:${role}`)) seat.set(staff[role].id, { team: t.id, role });
+      if (!open.has(`${t.id}:HC`)) seat.set(headCoachFor(state, t.id).id, { team: t.id, role: 'HC' });
+    }
+    formerMemo.set(state, (m = { key, seat, mine: new Map() }));
+  }
+  const mk = `${a.id}:${from}`;
+  let mine = m.mine.get(mk);
+  if (!mine) {
+    // His coaches at the old school, by the chair over him each season: his group, his side, the head coach.
+    mine = new Map();
+    const at = chairsByYear(state);
+    const g = groupOf(a.pos);
+    const roles: [AnyRole, FormerCoach['kind']][] = [[g, 'group'], ...(SIDE_OF[g] ? [[SIDE_OF[g]!, 'coord'] as [AnyRole, FormerCoach['kind']]] : []), ['HC', 'head']];
+    for (const r of careerOf(state, a.id)?.seasons ?? []) {
+      if (r.team !== from) continue;
+      for (const [role, kind] of roles) {
+        const c = at.get(`${from}:${r.year}:${role}`);
+        if (!c) continue;
+        const ck = `${c}|${role}`;
+        const x = mine.get(ck) ?? { role, kind, n: 0, last: 0 };
+        x.n++;
+        x.last = Math.max(x.last, r.year);
+        mine.set(ck, x);
+      }
+    }
+    m.mine.set(mk, mine);
+  }
+  const best = new Map<string, FormerCoach>();
+  const prog = state.teamState[from]?.progress?.[a.id];
+  for (const [ck, x] of mine) {
+    const id = ck.slice(0, ck.indexOf('|'));
+    const seat = m.seat.get(id);
+    if (seat?.team !== team) continue;
+    const bond = x.kind === 'coord' ? coordBond(state, a, from, id, x.role as 'OC' | 'DC', x.n)
+      : Math.max(bondOf(x.n), x.kind === 'group' && prog?.ctc === id ? prog.ct ?? 0 : 0);
+    const rep = clamp(1 + (repOf(state, id, x.role) - F.rep.mid) / F.rep.per, F.rep.min, F.rep.max);
+    const v = F.by[x.kind] * bond * rep * F.fade ** Math.max(0, state.year - x.last);
+    if (v > (best.get(id)?.v ?? 0)) best.set(id, { id, kind: x.kind, role: x.role, now: seat.role, n: x.n, last: x.last, bond: Math.round(bond * 100) / 100, v });
+  }
+  return [...best.values()].sort((p, q) => q.v - p.v);
+}
+
+/** What following his old coaches adds to a school's appeal: the best plus `stack` times the next. */
+export function formerPull(state: SeasonState, a: Athlete, from: string, team: string): number {
+  const l = formerCoaches(state, a, from, team);
+  return l.length ? l[0].v + (l[1] ? PORTAL.follow.stack * l[1].v : 0) : 0;
+}
+
+const roleWord = (r: AnyRole): string => (r === 'HC' ? 'HEAD COACH' : r === 'OC' || r === 'DC' ? r : `${r} COACH`);
+
+/** "YOUR DC J. LATTIMORE COACHED HIM AT IOWA: 2 SEASONS, BOND 0.6", when one of `team`'s coaches did. */
+export function followLine(state: SeasonState, a: Athlete, from: string, team: string): string | undefined {
+  const f = formerCoaches(state, a, from, team)[0];
+  if (!f) return undefined;
+  const c = anyCoach(f.id);
+  return `YOUR ${roleWord(f.now)}${c ? ` ${coachName(c)}` : ''} COACHED HIM AT ${teamById(from).abbr}: ${f.n} SEASON${f.n > 1 ? 'S' : ''}, BOND ${f.bond.toFixed(1)}`;
+}
+
+/**
+ * Where his old coaches are now, for the leaving list: "HIS DB COACH J. SMITH IS AT ISU NOW: HE'LL LOOK
+ * THERE", the strongest pull at another school (`skip` the school the leaving line already names).
+ */
+export function followAway(state: SeasonState, a: Athlete, from: string, skip?: string): string | undefined {
+  let best: { t: string; f: FormerCoach } | undefined;
+  for (const t of TEAMS) {
+    if (t.id === from || t.id === skip) continue;
+    const f = formerCoaches(state, a, from, t.id)[0];
+    if (f && f.v > (best?.f.v ?? 0)) best = { t: t.id, f };
+  }
+  if (!best) return undefined;
+  const c = anyCoach(best.f.id);
+  return `HIS ${roleWord(best.f.role)}${c ? ` ${coachName(c)}` : ''} IS AT ${teamById(best.t).abbr} NOW: IF HE LEAVES, HE'LL LOOK THERE`;
 }
 
 /** A school whose position coach coached him before pulls him (`PORTAL.coached`), fading with the seasons since. */
@@ -701,9 +825,19 @@ export function coachedPull(state: SeasonState, a: Athlete, team: string): numbe
   let mine = m.last.get(a.id);
   if (!mine) m.last.set(a.id, (mine = coachesOf(state, a.id, g)));
   const last = mine.get(coach);
-  if (last === undefined) return 0;
   const proj = state.coaches?.[coach]?.pj?.some((x) => x.id === a.id) ? C.project : 1;
-  return C.v * proj * C.fade ** Math.max(0, state.year - last);
+  const pos = last === undefined ? 0 : C.v * proj * C.fade ** Math.max(0, state.year - last);
+  // His side's coordinator, if he coached him before (season/coordDraw.ts `coached`).
+  const side = COORD.on && COORD.coached ? SIDE_OF[g] : undefined;
+  if (!side) return pos;
+  const ck = `${team}:${side}`;
+  let oc = m.staff.get(ck);
+  if (oc === undefined) m.staff.set(ck, (oc = staffFor(state, team)[side].id));
+  const mk = `${a.id}:${side}`;
+  let theirs = m.last.get(mk);
+  if (!theirs) m.last.set(mk, (theirs = coachesOf(state, a.id, side)));
+  const lastC = theirs.get(oc);
+  return pos + (lastC === undefined ? 0 : COORD.coached * C.fade ** Math.max(0, state.year - lastC));
 }
 
 export type Standing = 'high' | 'list' | 'luke' | 'not';

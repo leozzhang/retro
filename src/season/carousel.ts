@@ -17,6 +17,7 @@ import { credOf } from './meetings';
 import { cpuTerms, dropTermsNotOn, grantTerms, moveLoy, stayScore, TERM_LABEL, termOptions, TERMS, termValue } from './terms';
 import type { Athlete } from '../data/athletes';
 import { moraleOf } from './morale';
+import { COORD, coordBond } from './coordDraw';
 import { baseRoster, gasFor, headCoachFor, seasonRng, staffFor } from './world';
 
 /**
@@ -857,8 +858,15 @@ export function closeCarousel(state: SeasonState): void {
  *   how buried he is (`projectTerm`); `fresh`: a buried player whose position coach left gets a fresh
  *   start under the new one, `fresh × (1 - PT) × (1 - bond)`, always less than `entry × bond` (bond is at
  *   least 1/3), so a coach leaving never makes anyone likelier to stay
+ * - with coordinators on (season/coordDraw.ts `COORD.on`): a coordinator's bond is what the player grew
+ *   under him (`coordBond`), so firing one shakes his risers and barely the veterans who stood still; the
+ *   push on entry is by the chair, `entryBy` times the bond, and when more than one of his coaches left the
+ *   next biggest adds `stack` times its own (the morale hit stacks the same way). Off: the old reaction
  */
-export const REACT = { group: 0.3, coord: 0.12, head: 0.2, bondYears: 3, entry: 0.9, follow: 0.15, project: 1.2, fresh: 0.4 };
+export const REACT = {
+  group: 0.3, coord: 0.12, head: 0.2, bondYears: 3, entry: 0.9, follow: 0.15, project: 1.2, fresh: 0.4,
+  entryBy: { group: 0.9, coord: 0.7, head: 0.6 }, stack: 0.4,
+};
 
 const CLASS_SEASONS: Record<string, number> = { FR: 1, SO: 2, JR: 3, SR: 4 };
 
@@ -902,20 +910,29 @@ export function reactToDepartures(state: SeasonState): void {
     const prog = (ts.progress ??= {});
     let shaken = 0;
     for (const a of baseRoster(state, t.id)) {
-      let best: { role: AnyRole; bond: number; hit: number; to?: string } | undefined;
+      const hits: { role: AnyRole; bond: number; hit: number; push: number; to?: string; c: string }[] = [];
       for (const role of chairsOver(a.pos)) {
         const l = left.get(role);
         if (!l) continue;
-        // Seasons together, or the trust a coach built (his project, the upside he found), whichever is more.
         const pr = prog[a.id];
-        const bond = Math.max(bondOf(yearsTogether(state, a, pr, l.id)), pr?.ctc === l.id ? pr.ct ?? 0 : 0);
-        const hit = bond * (role === 'HC' ? REACT.head : LEVEL[role] === 2 ? REACT.coord : REACT.group);
-        if (!best || hit > best.hit) best = { role, bond: Math.round(bond * 100) / 100, hit, to: l.to };
+        const years = yearsTogether(state, a, pr, l.id);
+        const kind = role === 'HC' ? 'head' : LEVEL[role] === 2 ? 'coord' : 'group';
+        // A coordinator: what he grew under him. Anyone else: seasons together, or the trust a coach built
+        // (his project, the upside he found), whichever is more.
+        const bond = COORD.on && kind === 'coord' ? coordBond(state, a, t.id, l.id, role as 'OC' | 'DC', years)
+          : Math.max(bondOf(years), pr?.ctc === l.id ? pr.ct ?? 0 : 0);
+        const hit = bond * REACT[kind];
+        hits.push({ role, bond, hit, push: bond * REACT.entryBy[kind], to: l.to, c: l.id });
       }
-      if (!best) continue;
+      if (!hits.length) continue;
+      const best = hits.reduce((x, y) => (y.hit > x.hit ? y : x));
+      const second = (k: 'hit' | 'push') => [...hits].sort((x, y) => y[k] - x[k]);
+      const hit = COORD.on ? best.hit + REACT.stack * (second('hit')[1]?.hit ?? 0) : best.hit;
+      const pushes = second('push');
+      const x = COORD.on ? Math.round((pushes[0].push + REACT.stack * (pushes[1]?.push ?? 0)) * 1000) / 1000 : undefined;
       const e = (prog[a.id] ??= { xp: 0, lvl: 0, d: {} });
-      e.cl = { year: state.year, role: best.role, bond: best.bond, ...(best.to ? { to: best.to } : {}) };
-      (ts.mo ??= {})[a.id] = Math.round(clamp(moraleOf(ts, a) - best.hit, -1, 1) * 100) / 100;
+      e.cl = { year: state.year, role: best.role, bond: Math.round(best.bond * 100) / 100, ...(best.to ? { to: best.to } : {}), ...(x !== undefined ? { x, c: best.c } : {}) };
+      (ts.mo ??= {})[a.id] = Math.round(clamp(moraleOf(ts, a) - hit, -1, 1) * 100) / 100;
       if (best.role !== 'HC' && LEVEL[best.role] === 1) shaken++;
     }
     if (t.id === user && shaken) {

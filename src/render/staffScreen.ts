@@ -17,6 +17,7 @@ import type { SeasonState } from '../season/types';
 import { coachTenure } from '../season/program';
 import { canChange, PROJECT, projectsOf, slotsOf, suggestProjects } from '../season/projects';
 import { gasFor, headCoachFor, squadFor, staffFor } from '../season/world';
+import { COORD, coordBond, coordView, gainedUnder, SCHEME_PULL, SIDE_OF } from '../season/coordDraw';
 import type { Athlete } from '../data/athletes';
 import { coachLink, linkText, playerLink, type Link } from './links';
 import { dotted, drawTooltip, type Tip } from './tooltip';
@@ -212,6 +213,10 @@ const TIPS = {
   tree: { title: 'COACHING TREE', body: 'Coaches who worked under him and moved on to other programs.' },
   under: { title: 'WORKED UNDER', body: 'Head coaches and coordinators he has worked for, most recent first.' },
   nfl: { title: 'PLAYERS HE COACHED', body: 'Drafted players, national names and Heisman finalists he coached, anywhere.' },
+  draw: { title: 'DRAW', body: 'How much recruits and transfers on his side of the ball want to play for him, against the other coordinators at programs of this tier (0 is average, +1 is the top sixth). From his RECRUIT, his reputation and the players he coached who were drafted. It also keeps his own players from transferring.' },
+  scheme: { title: 'SCHEME PULL', body: 'His scheme draws a little more interest at the positions it features and a little less at the ones it uses least.' },
+  churn: { title: 'STAFF TURNOVER', body: 'Each coordinator change past the first in 3 years costs some interest with every recruit and transfer.' },
+  cbond: { title: 'BOND', body: 'How hard his leaving would hit this player: some from seasons together, most from how much he grew while this coordinator ran his side (full at +8 overall). Fire him and the players who grew under him are the likeliest to transfer.' },
 } satisfies Record<string, Tip>;
 
 const RATING_TIP = (role: AnyRole, k: RatingName): Tip => {
@@ -219,7 +224,9 @@ const RATING_TIP = (role: AnyRole, k: RatingName): Tip => {
     scout: isGroup(role) ? 'How much of the weekly scouting report he finds, and his eye for talent: whether he spots hidden upside, a player with more in him than his potential shows. He picks his projects with it.' : 'How much of the weekly scouting report he finds, and how exactly.',
     teach: 'How fast his players grow: his group\'s XP multiplier. At 75+ he takes two projects.',
     game: 'His edge on game day, in played and simulated games.',
-    recruit: role === 'HC' ? 'Every recruit\'s interest in the program.' : 'The interest his recruiting contacts build at his position.',
+    recruit: role === 'HC' ? 'Every recruit\'s interest in the program.' : role === 'OC' || role === 'DC'
+      ? `What his name is worth to recruits and transfers at every position on his side of the ball. With his reputation and the players he coached who were drafted, it makes his DRAW.`
+      : 'The interest his recruiting contacts build at his position.',
     develop: 'How fast the whole roster grows: team XP.',
     eval: 'How well he judges coaches: sharper reads on candidates when hiring.',
   };
@@ -396,12 +403,28 @@ function overviewLines(s: SeasonState, team: string, row: StaffRow): Line[] {
   } else if (isGroup(row.role) && !row.ga) {
     const g = row.role;
     out.push(...ratingLines(s, row, { scout: scoutReach(r.scout), teach: `${g} XP X${groupXp(s, team, g).toFixed(2)}` }));
+  } else if ((row.role === 'OC' || row.role === 'DC') && !row.ga && COORD.on) {
+    const cv = coordView(s, team);
+    out.push(...ratingLines(s, row, { scout: scoutReach(r.scout), recruit: `DRAW ${cv.draw[row.role] >= 0 ? '+' : ''}${cv.draw[row.role].toFixed(1)}` }));
   } else {
     out.push(...ratingLines(s, row, { scout: scoutReach(r.scout) }));
   }
   if (row.role === 'OC' && !row.ga) out.push(gap, { t: 'STYLE', c: ACCENT, r: STYLES[ocStyle(row.c as Coach)].name.toUpperCase(), rc: '#e6e6e6', tips: [{ at: 0, len: 5, tip: TIPS.style }] });
   if (row.role === 'DC' && !row.ga && (row.c as Coach).style) out.push(gap, { t: 'STYLE', c: ACCENT, r: (row.c as Coach).style!.toUpperCase(), rc: '#e6e6e6', tips: [{ at: 0, len: 5, tip: TIPS.dstyle }] });
 
+  // A coordinator: what recruits and transfers on his side see in him (season/coordDraw.ts).
+  if ((row.role === 'OC' || row.role === 'DC') && !row.ga && COORD.on) {
+    const side = row.role;
+    const cv = coordView(s, team);
+    const st = cv.style[side];
+    const pull = Object.entries(SCHEME_PULL[st]).filter(([, n]) => n).sort((a, b) => b[1]! - a[1]!).map(([g, n]) => `${n! > 0 ? '+' : '-'}${g}`).join(' ');
+    out.push(gap, { ...head('DRAW', TIPS.draw), r: `${cv.draw[side] >= 0 ? '+' : ''}${cv.draw[side].toFixed(1)}`, rc: cv.draw[side] >= 0.5 ? GREEN : cv.draw[side] <= -0.5 ? RED : '#e6e6e6' });
+    out.push({ t: 'SCHEME PULL', c: SOFT, r: pull || 'NONE', rc: SOFT, rtip: TIPS.scheme });
+    const mine = credits(s).recent.filter((c) => c.coach === row.id && c.role === side);
+    const drafted = mine.filter((c) => c.k === 'draft').length;
+    out.push({ t: `HIS SIDE'S PLAYERS DRAFTED`, c: SOFT, r: String(drafted), rc: GOLD });
+    if (cv.churn > 0) out.push({ t: `STAFF TURNOVER: ${cv.changes} CHANGES IN ${COORD.churnYears} YRS`, c: RED, tips: [{ at: 0, len: 14, tip: TIPS.churn }] });
+  }
   if (isGroup(row.role) && !row.ga) {
     const g = row.role;
     const cr = credits(s);
@@ -489,6 +512,32 @@ function roomLines(s: SeasonState, team: string, row: StaffRow): Line[] {
         parts: [{ at: 16, t: a.pos, c: SOFT }, { at: 20, t: String(o), c: ovrColor(o) }, { at: 24, t: String(a.potential), c: SOFT }, { at: 35, t: String(yrs).padStart(2), c: SOFT }],
         r: `${Math.round(bond * 100)}%`, rc: bond >= 1 ? GOLD : SOFT,
         btn: PROJECT.on && a.year !== 'SR' ? { id: a.id, on, live: mine && canChange(s, g) } : undefined,
+      });
+    }
+    out.push(gap);
+  }
+  // A coordinator: his whole side, by bond, so you can see who his leaving would shake (season/coordDraw.ts).
+  if ((row.role === 'OC' || row.role === 'DC') && !row.ga && COORD.on) {
+    const side = row.role;
+    const ts = s.teamState[team];
+    const players = squadFor(s, team).athletes.filter((a) => SIDE_OF[groupOf(a.pos)] === side)
+      .map((a) => {
+        const yrs = yearsTogether(s, a, ts?.progress?.[a.id], row.id);
+        return { a, yrs, gain: gainedUnder(s, a.id, team, row.id, side), bond: coordBond(s, a, team, row.id, side, yrs) };
+      })
+      .sort((x, y) => y.bond - x.bond || overall(y.a.r, y.a.pos) - overall(x.a.r, x.a.pos));
+    out.push(head(`HIS SIDE (${players.length})`));
+    out.push({
+      t: 'NAME', c: DIM, r: 'BOND', rc: DIM, rtip: TIPS.cbond,
+      parts: [{ at: 16, t: 'POS', c: DIM }, { at: 20, t: 'OVR', c: DIM }, { at: 25, t: 'GAIN', c: DIM }, { at: 34, t: 'YRS', c: DIM }],
+      tips: [{ at: 34, len: 3, tip: TIPS.together }],
+    });
+    for (const { a, yrs, gain, bond } of players) {
+      const o = overall(a.r, a.pos);
+      out.push({
+        t: shortName(a, 15), c: '#e6e6e6', link: playerLink(team, a.id),
+        parts: [{ at: 16, t: a.pos, c: SOFT }, { at: 20, t: String(o), c: ovrColor(o) }, { at: 25, t: gain ? `+${gain}` : '-', c: gain ? GREEN : DIM }, { at: 35, t: String(yrs).padStart(2), c: SOFT }],
+        r: `${Math.round(bond * 100)}%`, rc: bond >= 0.7 ? GOLD : SOFT,
       });
     }
     out.push(gap);

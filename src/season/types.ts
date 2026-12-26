@@ -309,9 +309,11 @@ export interface Progress {
   cx?: { w: number; v: number };
   /**
    * A coach of his left in the offseason after `year` (season/carousel.ts `reactToDepartures`): which
-   * chair, their bond (0-1, from seasons together), and the school he went to if he's still in FBS.
+   * chair, their bond (0-1, from seasons together; a coordinator's from what he grew under him), the school
+   * he went to if he's still in FBS, `x` the push on his portal entry in logit (every chair that left), and
+   * `c` the coach (display).
    */
-  cl?: { year: number; role: AnyRole; bond: number; to?: string };
+  cl?: { year: number; role: AnyRole; bond: number; to?: string; x?: number; c?: string };
   /**
    * Trust in his position coach `ctc` (season/projects.ts), 0-1: grown by being his project, level-ups
    * under him and upside he unlocked. A new position coach starts it over. The bond his leaving reads is

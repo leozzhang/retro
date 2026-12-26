@@ -9,7 +9,7 @@ import { VIEW_W } from '../engine/constants';
 import { hashString } from '../engine/math';
 import { groupOf } from '../season/emphasis';
 import {
-  buildBoard, entrant, entryOdds, LAST_ROUND, leaning, MIN_COUNT, MOTIVE_LABEL, offerBlock, offerCap, openSpots, PORTAL, race, type Race, REASON_LABEL, rosterRoom,
+  buildBoard, entrant, entryOdds, followAway, followLine, LAST_ROUND, leaning, MIN_COUNT, MOTIVE_LABEL, offerBlock, offerCap, openSpots, PORTAL, race, type Race, REASON_LABEL, rosterRoom,
   STANDING_LABEL, standing, suitors, topMotives, type Board, type Standing,
 } from '../season/portal';
 import { SCOUT_TIERS } from '../season/scouting';
@@ -23,6 +23,7 @@ import { ovrColor, shortName } from './rosterScreen';
 import { inBox } from './teamScreen';
 import { text } from './text';
 import { staffFor } from '../season/world';
+import { churnLine, coordLine, leftLine } from '../season/coordDraw';
 
 /**
  * The transfer portal (docs/PORTAL.md): the BOARD of entrants with your standing with each and his
@@ -290,12 +291,21 @@ function drawBoardCard(g: CanvasRenderingContext2D, s: SeasonState, board: Board
     const rc = race(s, board, e.id, u);
     const line = raceText(rc, s.portal!.offers[u]?.includes(e.id) ? undefined : offerBlock(s, u, e.id));
     text(g, `RACE: ${line.t}`, 10, CARD_Y + 64, { color: line.c });
+    // One of your coaches coached him at the school he's leaving (season/portal.ts `formerCoaches`).
+    const fl = followLine(s, a, e.from, u);
     if (line.why) text(g, line.why, 10, CARD_Y + 76, { color: RED });
+    else if (fl) text(g, fl, 10, CARD_Y + 76, { color: GREEN });
     else if (rc.wins) text(g, 'OTHER STAFFS STILL MOVE BEFORE THE ROUND ENDS', 10, CARD_Y + 76, { color: DIM });
+    else {
+      // Your coordinator on his side of the ball, and your staff's turnover (season/coordDraw.ts).
+      const co = coordLine(s, u, a.pos);
+      const cl = [co ? `YOUR ${co}` : '', churnLine(s, u) ?? ''].filter(Boolean).join('  ');
+      if (cl) text(g, cl, 10, CARD_Y + 76, { color: SOFT });
+    }
     const pr = s.portal!.promises[`${u}:${e.id}`];
     const focus = s.portal!.focus.includes(e.id) ? 'FOCUS' : s.portal!.drop.includes(e.id) ? 'DROPPED' : '';
     const cl = s.teamState[e.from]?.progress?.[e.id]?.cl;
-    const left = cl?.year === s.year ? `HIS ${cl.role === 'HC' ? 'HEAD COACH' : `${cl.role} COACH`} LEFT${cl.to ? ` FOR ${teamById(cl.to).abbr}` : ''}  ` : '';
+    const left = cl?.year === s.year ? `HIS ${cl.role === 'HC' ? 'HEAD COACH' : cl.role === 'OC' || cl.role === 'DC' ? cl.role : `${cl.role} COACH`} LEFT${cl.to ? ` FOR ${teamById(cl.to).abbr}` : ''}  ` : '';
     // Rivals circling (season/poach.ts): the user's eye on him during the season, or other staffs calling him then.
     const eye = s.teamState[u]?.eye;
     const po = s.teamState[e.from]?.progress?.[e.id]?.po;
@@ -505,8 +515,15 @@ function drawLeaving(g: CanvasRenderingContext2D, s: SeasonState, board: Board, 
     const pa = board.players.get(id)?.a;
     const lines = want && pa ? retentionLines(s, pa, want.ask, want.alt, 60) : [];
     if (odds?.held !== undefined) lines.unshift({ t: `PROJECT OF ${coachName(coach)}: ${Math.round(odds.p * 100)}% TO LEAVE, ${Math.round(odds.held * 100)}% IF HE WEREN'T`, c: GOLD });
+    // A coach of his who left, and what he grew under a coordinator (season/coordDraw.ts).
+    const gone = leftLine(s, s.config.userTeamId, a, s.teamState[s.config.userTeamId]?.progress?.[id]?.cl);
+    if (gone) lines.unshift({ t: gone, c: ORANGE });
+    // An old coach of his at another school pulls him there (season/portal.ts `formerCoaches`).
+    const away = followAway(s, a, s.config.userTeamId, s.teamState[s.config.userTeamId]?.progress?.[id]?.cl?.to);
+    if (away) lines.splice(gone ? 1 : 0, 0, { t: away, c: ORANGE });
     lines.push({ t: 'MEET: AN HONEST TALK, NO PROMISE. IT MAY KEEP HIM.', c: DIM }, { t: 'ENCOURAGE: HE ENTERS THE PORTAL, NO HARD FEELINGS.', c: DIM });
-    lines.slice(0, 11).forEach((l, i) => text(g, l.t, 10, CARD_Y + 28 + i * 10, { color: l.c, shadow: false }));
+    // As many as fit above the hint bar.
+    lines.slice(0, Math.floor((340 - CARD_Y - 28) / 10)).forEach((l, i) => text(g, l.t, 10, CARD_Y + 28 + i * 10, { color: l.c, shadow: false }));
     if (!round && !s.config.delegate.portal && (!e.act || e.act === 'go')) {
       leavingActions(s, id, e.reason).forEach((l, i) => drawButton(g, actionRect(i), `${i + 1} ${l}`, v));
     }

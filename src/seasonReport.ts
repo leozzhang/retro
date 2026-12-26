@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { seasonGameStars } from './season/gameStars';
 import { packSeason } from './season/save';
-import { buildSquad, healthOf, healthy, HEALTH, positionOrder, reorderPosition, starters, teamRatings } from './data/depth';
+import { buildSquad, generatedAthlete, healthOf, healthy, HEALTH, positionOrder, reorderPosition, starters, teamRatings } from './data/depth';
 import { overallRaw, POS_ROLE, POSITIONS } from './data/positions';
 import { CALENDAR } from './data/season/calendar';
 import { teamById, TEAMS } from './data/teams';
@@ -37,7 +37,8 @@ import { START_SLOTS } from './season/confidence';
 import { attentionStanding } from './season/attention';
 import { decide, pendingDecisions } from './season/storylines';
 import { heismanReport, poachReport } from './poachReport';
-import { actOnLeaving, buildBoard, entryOdds, leavingList, MIN_COUNT, PORTAL } from './season/portal';
+import { churnReport, coordAfter, coordBefore, coordRows, newCoordSample } from './coordReport';
+import { actOnLeaving, buildBoard, entryOdds, formerCoaches, leavingList, MIN_COUNT, PORTAL } from './season/portal';
 import { advanceOffseason, startOffseason, startToPortal } from './season/offseason';
 import { baseRoster } from './season/world';
 import { answerMeeting, credOf, judgeMeetingPromises, pendingMeetings, promiseBlock } from './season/meetings';
@@ -850,7 +851,7 @@ function portalReport(n: number): string[] {
   const net = [0, 0, 0, 0, 0];
   const promises = { kept: 0, broken: 0, made: 0 };
   // Players whose coach left (docs/CAROUSEL_PLAN.md step 5): entrants among them, coach-left reasons, followers.
-  const react = { left: 0, followed: 0, reason: 0, shaken: 0, players: 0 };
+  const react = { left: 0, followed: 0, former: 0, reason: 0, shaken: 0, players: 0 };
   let walkOns = 0;
   const dep = { grads: 0, declared: 0, early: 0, earlyR1: 0, redshirts: 0, conf: new Map<string, number>(), tier: [0, 0, 0, 0, 0] };
   const start = tierStarters(s);
@@ -863,6 +864,7 @@ function portalReport(n: number): string[] {
   let gapDrift = 0;
   const market: Market = { heads: 0, chairs: 0, fbs: 0, outside: 0, free: 0, ga: 0, promoted: 0, flows: [0, 0, 0], why: new Map(), teach: [] };
   const rec = newRecruitSample();
+  const coord = newCoordSample();
   const att = newAttSample();
   const offices = new Map<string, OfficeState>(TEAMS.map((t) => [t.id, newOffice()]));
   const officeRun = (st: SeasonState, hooks: OfficeHook[]) => {
@@ -891,7 +893,9 @@ function portalReport(n: number): string[] {
     }
     const attSt = attStart(s, att);
     const chairsBefore = allChairs(s);
+    const drawBefore = coordBefore(s);
     startToPortal(s);
+    const drawMid = coordBefore(s);
     carouselStats(s, chairsBefore, allChairs(s), market);
     if (y > 1) {
       promises.kept += s.offseason!.promises!.kept;
@@ -924,6 +928,7 @@ function portalReport(n: number): string[] {
     old.config.delegate.recruiting = ownRecruiting;
     s.config.delegate.recruiting = ownRecruiting;
     recruitSigned(old, rec);
+    coordAfter(old, drawMid, drawBefore, coord);
     officeRun(old, ['carousel', 'draft', 'signing']);
     const portal = old.portal!;
     attAfter(old, s, attSt, att);
@@ -951,6 +956,9 @@ function portalReport(n: number): string[] {
         react.left++;
         if (cl.to && to === cl.to) react.followed++;
       }
+      // Signed where a coach who coached him at the school he left now works (season/portal.ts `formerCoaches`).
+      const ga = to && to !== e.from ? generatedAthlete(e.id) : undefined;
+      if (ga && formerCoaches(old, { ...ga, pos: e.pos }, e.from, to).length) react.former++;
       count.set(e.from, (count.get(e.from) ?? 0) + 1);
       roles[startersNow.has(e.id) ? 'starter' : 'backup']++;
       outs[e.out as keyof typeof outs]++;
@@ -1012,7 +1020,8 @@ function portalReport(n: number): string[] {
     `  T1-T5 gap change vs control after ${n}: ${gapDrift.toFixed(2)}` + (Math.abs(gapDrift) > 1 ? '  <-- gap drift' : ''),
     `coach departures: ${pctText(react.shaken / react.players)} of players had a coach leave; of them ${pctText(react.reason / Math.max(1, react.shaken))} ` +
       `would give it as the reason to go; ${pctText(react.left / Math.max(1, per.reduce((x, y) => x + y, 0)))} of entrants had a coach leave, ` +
-      `${(react.followed / n).toFixed(1)} a year followed him to his new school`,
+      `${(react.followed / n).toFixed(1)} a year followed him to his new school; ` +
+      `${(react.former / n).toFixed(1)} a year signed where a coach of theirs from the old school now works`,
     `promises (the user's staff promises everyone on the leaving list): ${promises.made} made, ${judged} judged, ` +
       `kept ${pctText(promises.kept / Math.max(1, judged))}, broken ${pctText(promises.broken / Math.max(1, judged))}`,
     '', `DEPARTURES (docs/RECRUITING_PLAN.md, phase 1), the same career. Targets (approximate): about 80-110 early entrants a year,`,
@@ -1030,6 +1039,7 @@ function portalReport(n: number): string[] {
       `rostered players with a past season ${pctText(withRows / rostered.length)}`,
     'story lines per team-season: ' + [...story.keys()].sort().map((k) => `${k} ${perTeam(k)}`).join('  '),
     ...staffReport(s, n, market),
+    ...coordRows(coord),
     ...officeReport(offices, n, officeMs),
   ];
 }
@@ -1933,6 +1943,11 @@ export function portalPart(): void {
 /** Part 8: rivals circling's career and its control (src/poachReport.ts). */
 export function poachPart(): void {
   writePart(8, poachReport(Number(process.env.POACH_SEASONS ?? 3)));
+}
+
+/** Part 9: the coordinator churn check (src/coordReport.ts). */
+export function coordPart(): void {
+  writePart(9, churnReport(Number(process.env.CHURN_CAREERS ?? 2), Number(process.env.CHURN_SEASONS ?? 4)));
 }
 
 /** Part 6: the user's games through the engine against the drive sim. */

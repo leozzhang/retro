@@ -124,6 +124,7 @@ Head coaches, offseason growth, and the coaching carousel (plan: [CAROUSEL_PLAN.
 | SCOUT | everyone | Which report items his section finds (`SCOUT_TIERS`), and how precise his tendencies are (`pctAt`). A position coach's eye for talent: whether he sees a player's hidden upside (PROJECTS, below) and recruiting's MORE IN HIM evaluations |
 | TEACH | position coaches | His group's XP ×(1 + 0.05·z) against his tier (`groupXp`), how hard a project's level-ups are steered, and a second project slot at 75+ |
 | RECRUIT | position coaches | How much interest he builds with a transfer-portal target each round ([PORTAL.md](PORTAL.md)). Drawn on its own stream (`staff-recruit:<team>`), so every other rating is unchanged |
+| RECRUIT | coordinators | His DRAW with recruits and transfers on his side of the ball (Coordinators, below). Drawn on its own stream (`coord-recruit:<id>`), so every other rating is unchanged. A coordinator's overall is now the mean of SCOUT and RECRUIT |
 
 **ADJUST** (`dcAdjust`, `data/coaches.ts`) is the DC's in-game rating:
 - It's his SCOUT plus a spread of his own (SD 0.8 × the rating SD), seeded by his id. Film study and in-game reads are the same skill.
@@ -205,13 +206,33 @@ Each position coach names **projects** for the season: one, two with TEACH `twoA
 - **Transfers:** a player in the portal who was coached by a staff's coach anywhere gets `PORTAL.coached.v` 0.12 of appeal toward that school, fading by `fade` a year, ×`project` 2 for his former projects.
 - **`carry: 0`** and **`coached.v: 0`** are the controls.
 
+## Coordinators (`season/coordDraw.ts`)
+A coordinator runs a whole side of the ball, so recruits and transfers read him more broadly and more weakly than a position coach. Before this his only rating was SCOUT, and nothing in recruiting or the portal read him: a high-OVR coordinator bought nothing.
+
+**His DRAW** (`coordViews`, `COORD`): RECRUIT 0.5, reputation (`repOf`) 0.3 and his side's room credit 0.2 (drafted players, national names and Heisman finalists he coached as coordinator over the last 3 drafts), each a z-score against the coordinators in the program's tier, blended and z-scored again (within ±2.5). By tier, like the head coach's effects: reputation and RECRUIT track the program's level, so a league-wide score would pull talent up the tiers. Centered, so the league and its tiers are unchanged and only programs within a tier spread apart. +1 is about the top sixth of his tier.
+- **Recruiting:** each group on his side gets `COORD.recruit` 0.1 × draw, times the prospect's wants DEV + COACH + half NFL (a new slot in `RSchool.fg`).
+- **Portal:** `COORD.portal` 0.1 × draw × the player's motives DEV + half WIN (0.25 widened the T1-T5 gap against the control by 1.8 in one career; 0.1 held it), in `appeal` and in `entryOdds`'s stay and market. His own players see it too: a strong coordinator keeps his side as well as drawing to it.
+- **A new hire's buzz** (`COORD.fresh` 0.5): in his first cycle, a draw above his tier's average counts 1.5 times (and on the hiring card).
+- **Scheme pull** (`SCHEME_PULL`, `COORD.scheme` 0.03): the OC's style and the DC's style add a little at the positions they feature (air raid QB and WR, power RB, OL and TE, an attacking defense DL...) and take a little where they use least, centered by group across the league.
+- **Staff churn:** coordinator changes over the last 3 seasons (and the chairs as they stand now), past the first, cost `COORD.churn` 0.04 each in every recruit's and transfer's appeal. Shown as STAFF TURNOVER.
+- **He brings his people:** uncommitted prospects on his side carry `COORD.carry` 0.2 of their interest in his old school to his new one; commits on his side react to his leaving at bond `COORD.coachLeft` 0.35 (the decommit and the interest following him); a transfer he coached as coordinator anywhere gets `COORD.coached` 0.06 toward his school, fading like the position coach's.
+
+**His leaving shakes the players who grew under him** (`coordBond`, `reactToDepartures`). A coordinator's bond is 0.4 × seasons together (`bondOf`) plus 0.6 × the overall the player gained in the seasons that coordinator ran his side, over 8. A riser is bonded; a veteran who stood still barely is. The push on portal entry is by chair, `REACT.entryBy` (group 0.9, coordinator 0.7, head coach 0.6) × bond, and when more than one of his coaches left the next biggest adds `REACT.stack` 0.4 of its own; the morale hit stacks the same way. It's stored on `Progress.cl.x`, with the coach in `cl.c` for the leaving list's line (HIS OC J. SMITH LEFT: HE GAINED +7 UNDER HIM).
+
+**Why firing every year doesn't pay:** each new hire's draw is only as good as he is; the risers who trusted the old one are the likeliest to leave; the fired coordinator takes his side's recruits to his new school; and churn costs appeal. The season report's COORDINATOR CHURN part plays the same careers with the user firing both coordinators every offseason against keeping them.
+
+**Shown:** recruit and portal cards (YOUR OC J. SMITH (AIR RAID): DRAW +1.4, SCHEME +1 FOR WR, and STAFF TURNOVER when it costs), the leaving list's line, the STAFF page (RECRUIT's job DRAW +n, DRAW, SCHEME PULL, the side's drafted players, STAFF TURNOVER; HIS ROOM lists his side by bond with GAIN), and the hiring card (DRAW +n, and the line on what follows him).
+
+**`COORD.on` false is the control:** no draw, scheme or churn, no coordinator carry or pull, and the old reaction to a coach leaving (tested).
+
 ## The carousel: hiring and keeping (`season/carousel.ts`, `season/terms.ts`)
 The carousel's rules are in [CAROUSEL_PLAN.md](CAROUSEL_PLAN.md). What the user sees and does:
 
 **The hiring card** (HIRING tab, per candidate):
 - **INTEREST** in your job: EAGER, OPEN, ON THE FENCE, LUKEWARM or COLD. It's his score for your offer, with the terms on it, read through your eval (an error up to `WILL.readSd` 0.8 at eval 0, halved by the first interview, none after the second). Adding a term he wants moves it.
 - **ALSO A CANDIDATE AT:** the open CPU chairs whose pool he's in.
-- His résumé (players drafted from his rooms, projects and the upside they found, his last two stops), what he **BRINGS** (the uncommitted recruits at his school, in his group, that have it in their top three), and pipelines or the OC's book.
+- His résumé (players drafted from his rooms, projects and the upside they found, his last two stops), and pipelines or the OC's book.
+- What follows him, a green line kept at every interview stage (`bringsOf`, `bringsLine` in season/terms.ts), counted by the chair he's leaving (his group; his side for a coordinator; everyone for a head coach), the way the carry and the portal count it: HE IS RECRUITING 3 PROSPECTS HARD (1 4-STAR+) for the uncommitted prospects with his school in their top three, and 18 IOWA PLAYERS HE COACHED COULD FOLLOW HIM IN THE PORTAL for that school's players he coached from that chair (PORTAL.md, "Following a coach"); both together, shortened, when both apply.
 - **First interview:** ratings fog halved, his motive and **what he asks for** (`asksOf`: one or two terms, from his motive and chair).
 - **Second interview:** exact ratings, and his read of your job: **LIKES** and **WORRIED**, the biggest parts of his score in words (a step up, your standing, your record, home, your hot seat, your terms, your word, your tree).
 

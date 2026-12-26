@@ -162,7 +162,8 @@ Season Y recruits the class of Y+1. Every school runs the same code. The user's 
 - **A recruiting lead** (a term the user can give a position coach in the carousel, COACHES.md): his contacts in his strongest pipeline state build ×1.3 interest.
 
 ### Coaches who move (`carriedInterest`, after the carousel)
-- A position coach who moved takes `RECRUITING.carry.group` 0.35 of each uncommitted, unsigned prospect's interest at his old school, in his group, to his new school; a head coach `head` 0.15 of every group's. The old school keeps its own. The carousel's hiring card shows it as BRINGS. `carry: 0` is the control.
+- A position coach who moved takes `RECRUITING.carry.group` 0.35 of each uncommitted, unsigned prospect's interest at his old school, in his group, to his new school; a head coach `head` 0.15 of every group's. The old school keeps its own. A coordinator takes `COORD.carry` 0.2 of his side's, and commits on his side react to his leaving at bond `COORD.coachLeft` 0.35. The carousel's hiring card shows it as HE IS RECRUITING n PROSPECTS HARD (m 4-STAR+), counted by the chair he's leaving. `carry: 0` is the control.
+- The coordinators' draw is in every school's appeal for the groups on their side: `COORD.recruit` 0.1 × draw × the prospect's DEV + COACH + half NFL, plus the schemes' pull and less staff churn (COACHES.md, "Coordinators"). Recruit cards show YOUR OC J. SMITH (AIR RAID): DRAW +1.4.
 - Commits a departing recruiter brought in may decommit (`recruitsReact`). **Fixed in this pass:** `closeCarousel` cleared the record of who sat where before recruiting reacted, so neither ran in real offseasons; it's now cleared after `recruitsReact`.
 - **NFL pull** (`nfl[g]`): half the program's picks, half the position coach's own room credit.
 - **Eye for talent (SCOUT):** a position coach who sees a prospect's hidden upside (COACHES.md, PROJECTS) adds MORE IN HIM THAN HIS RANKING to his evaluation.

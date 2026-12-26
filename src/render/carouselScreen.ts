@@ -1,4 +1,5 @@
 import { newsYears } from '../season/program';
+import { COORD, drawOf } from '../season/coordDraw';
 import { coachName, COACH_ROLES, parseCoachId, type AnyRole, type Coach, type CoachRole, type RatingName } from '../data/coaches';
 import { ocBook, ocStyle, signatures, STYLES } from '../data/offStyles';
 import { teamById } from '../data/teams';
@@ -12,7 +13,7 @@ import { drawHint } from './hud';
 import { inBox } from './teamScreen';
 import { text } from './text';
 import { coachPipe, pipeLabel } from '../season/recruiting';
-import { asksOf, bringsOf, counterTerms, leadState, loyOf, TERM_KINDS, TERM_LABEL, termFits, termOptions, TERMS, termTags } from '../season/terms';
+import { asksOf, bringsLine, bringsOf, counterTerms, leadState, loyOf, TERM_KINDS, TERM_LABEL, termFits, termOptions, TERMS, termTags } from '../season/terms';
 import { resumeLine } from './staffScreen';
 
 /**
@@ -229,7 +230,7 @@ export function termChips(role: AnyRole): TermKind[] {
 }
 
 export function termChipRect(i: number): { x: number; y: number; w: number; h: number } {
-  return { x: 8 + i * 110, y: CARD_Y + 82, w: 106, h: 12 };
+  return { x: 8 + i * 110, y: CARD_Y + 85, w: 106, h: 11 };
 }
 
 const CHIP: Record<TermKind, string> = { ahc: 'ASST HC', heir: 'SUCCESSOR', two: '2 PROJECTS', lead: 'LEAD' };
@@ -252,35 +253,43 @@ function drawCandidate(g: CanvasRenderingContext2D, s: SeasonState, v: CarouselV
   g.fillRect(4, y0, VIEW_W - 8, 340 - y0);
   text(g, `${coach.first.toUpperCase()} ${coach.last.toUpperCase()}, ${coach.age}  FOR ${titleOf(role)}`, 10, y0 + 4);
   const now = c.from === 'outside' ? 'OUTSIDE FBS' : c.from === 'ga' ? 'YOUR GRAD ASSISTANT' : c.from === 'free' ? 'OUT OF A JOB' : `${teamById(splitChair(c.from).team).abbr} ${titleOf(splitChair(c.from).role)}`;
-  text(g, `NOW: ${now}  REP ${Math.round(c.rep)}`, 10, y0 + 15, { color: SOFT });
+  text(g, `NOW: ${now}  REP ${Math.round(c.rep)}`, 10, y0 + 14, { color: SOFT });
   // Interest, with the terms on the offer (a what-if before he has one).
   const it = interestOf(s, c, chair);
-  text(g, 'INTEREST:', 10, y0 + 26, { color: DIM, shadow: false });
-  text(g, it.word, 86, y0 + 26, { color: INTEREST_COLOR[it.word], shadow: false });
+  text(g, 'INTEREST:', 10, y0 + 24, { color: DIM, shadow: false });
+  text(g, it.word, 86, y0 + 24, { color: INTEREST_COLOR[it.word], shadow: false });
   const others = c.from.includes(':') || c.from === 'free' ? suitors(s, c.id, role) : [];
-  if (others.length) text(g, `ALSO A CANDIDATE AT: ${others.slice(0, 3).map((ch) => teamById(splitChair(ch).team).abbr).join(', ')}${others.length > 3 ? ` +${others.length - 3}` : ''}`.slice(0, 48), 190, y0 + 26, { color: SOFT, shadow: false });
+  if (others.length) text(g, `ALSO A CANDIDATE AT: ${others.slice(0, 3).map((ch) => teamById(splitChair(ch).team).abbr).join(', ')}${others.length > 3 ? ` +${others.length - 3}` : ''}`.slice(0, 48), 190, y0 + 24, { color: SOFT, shadow: false });
   // The interviews.
-  if (!talked) text(g, 'INTERVIEW HIM: HIS MOTIVE AND WHAT HE ASKS FOR, THEN WHAT HE THINKS OF YOU', 10, y0 + 37, { color: DIM });
+  if (!talked) text(g, 'INTERVIEW HIM: HIS MOTIVE AND WHAT HE ASKS FOR, THEN WHAT HE THINKS OF YOU', 10, y0 + 34, { color: DIM });
   else {
     const asks = asksOf(c.id, role);
-    text(g, `${MOTIVE_TEXT[motiveOf(c.id)]}`.slice(0, 60), 10, y0 + 37, { color: ACCENT });
-    text(g, `HE ASKS FOR: ${asks.length ? asks.map((k) => TERM_LABEL[k]).join(', ') : 'NOTHING BUT THE JOB'}`, 10, y0 + 48, { color: ACCENT });
+    text(g, `${MOTIVE_TEXT[motiveOf(c.id)]}`.slice(0, 60), 10, y0 + 34, { color: ACCENT });
+    text(g, `HE ASKS FOR: ${asks.length ? asks.map((k) => TERM_LABEL[k]).join(', ') : 'NOTHING BUT THE JOB'}`, 10, y0 + 44, { color: ACCENT });
   }
   if (talked >= 2) {
     const r = readOf(s, c, chair);
-    text(g, `LIKES: ${r.likes.join(', ') || 'NOTHING IN PARTICULAR'}`.slice(0, 76), 10, y0 + 59, { color: GREEN, shadow: false });
-    text(g, `WORRIED: ${r.worried.join(', ') || 'NOTHING'}`.slice(0, 76), 10, y0 + 70, { color: RED, shadow: false });
+    text(g, `LIKES: ${r.likes.join(', ') || 'NOTHING IN PARTICULAR'}`.slice(0, 76), 10, y0 + 54, { color: GREEN, shadow: false });
+    text(g, `WORRIED: ${r.worried.join(', ') || 'NOTHING'}`.slice(0, 76), 10, y0 + 64, { color: RED, shadow: false });
   } else {
-    text(g, resumeLine(s, c.id).slice(0, 76), 10, y0 + 59, { color: '#e6e6e6', shadow: false });
+    text(g, resumeLine(s, c.id).slice(0, 76), 10, y0 + 54, { color: '#e6e6e6', shadow: false });
     const extra: string[] = [];
-    const b = bringsOf(s, c.from, role);
-    if (b.n) extra.push(`BRINGS: ${b.n} RECRUIT${b.n > 1 ? 'S' : ''} HE'S WORKING${b.top ? ` (${b.top} 4-STAR+)` : ''}`);
+    // A coordinator's draw with recruits and transfers, against the league's (season/coordDraw.ts).
+    if ((role === 'OC' || role === 'DC') && COORD.on) {
+      const d = drawOf(s, c.id, role, (coach as Coach).r.recruit ?? 50, teamById(splitChair(chair).team).profile.tier);
+      extra.push(`DRAW ${d >= 0 ? '+' : ''}${d.toFixed(1)}`);
+    }
     if (role === 'OC') {
       const sig = signatures(coach as Coach).map((p) => p.name.toUpperCase()).join(', ');
       extra.push(`RUNS ${STYLES[ocStyle(coach as Coach)].name.toUpperCase()}: ${ocBook(coach as Coach).length} PLAYS${sig ? `, PLUS ${sig}` : ''}`);
     }
     else if (role !== 'HC' && role !== 'DC' && role !== 'TRAINER' && role !== 'ST') extra.push(`PIPELINES: ${pipeLabel(coachPipe(s, c.id))}`);
-    text(g, extra.join('. ').slice(0, 76), 10, y0 + 70, { color: SOFT, shadow: false });
+    text(g, extra.join('. ').slice(0, 76), 10, y0 + 64, { color: SOFT, shadow: false });
+  }
+  // What follows him from the chair he's leaving: the recruits he's working, and his players there if they transfer.
+  if (c.from.includes(':')) {
+    const line = bringsLine(bringsOf(s, c.from, c.id), teamById(splitChair(c.from).team).abbr);
+    if (line) text(g, line.slice(0, 73), 10, y0 + 74, { color: GREEN, shadow: false });
   }
   // Terms: chips 3-6, live once the offer is made.
   const chips = termChips(role);
@@ -300,7 +309,7 @@ function drawCandidate(g: CanvasRenderingContext2D, s: SeasonState, v: CarouselV
       const label = `${i + 3} ${k === 'lead' ? `LEAD${st ? ` ${st}` : ''}` : CHIP[k]}${asks.includes(k) ? '*' : ''}`;
       text(g, label, r.x + 4, r.y + 2, { color: sel ? GREEN : !offered ? DIM : can.includes(k) ? '#ffffff' : RED, shadow: false });
     });
-    text(g, offered ? 'TERMS ARE PROMISES. * HE ASKED FOR IT. RED: SOMEONE HOLDS IT' : 'OFFER FIRST, THEN TERMS: 1 ASST HC, 1 SUCCESSOR, 1 LEAD A STATE', 10, y0 + 97, { color: DIM, shadow: false });
+    text(g, offered ? 'TERMS ARE PROMISES. * HE ASKED FOR IT. RED: SOMEONE HOLDS IT' : 'OFFER FIRST, THEN TERMS: 1 ASST HC, 1 SUCCESSOR, 1 LEAD A STATE', 10, y0 + 98, { color: DIM, shadow: false });
   }
   drawButton(g, carouselActionRect(0), offered ? '1 WITHDRAW' : '1 OFFER', v);
   drawButton(g, carouselActionRect(1), `2 INTERVIEW (${cs.talksLeft})`, v);

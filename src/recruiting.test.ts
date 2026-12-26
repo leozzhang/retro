@@ -176,7 +176,8 @@ describe('signing day and arrival', () => {
     const open = (id: string, m: Record<string, number>) => !rs.commits[id] && !rs.signed[id] && (m[u] ?? 0) > 0;
     const first = Object.entries(rs.interest).find(([id, m]) => open(id, m))!;
     const g = groupOf(prospect(first[0])!.pos);
-    s.carousel = { ...(s.carousel ?? { open: [], offers: {}, declined: {}, talks: {}, talksLeft: 0, moved: [], log: [] }), was: { [`${u}:${g}`]: staffFor(s, 'texas')[g].id } };
+    // No chairs open: an open chair still lists the coach who left it, and doesn't count as his.
+    s.carousel = { ...(s.carousel ?? { offers: {}, declined: {}, talks: {}, talksLeft: 0, moved: [], log: [] }), open: [], was: { [`${u}:${g}`]: staffFor(s, 'texas')[g].id } };
     const worked = Object.entries(rs.interest).filter(([id, m]) => open(id, m) && groupOf(prospect(id)!.pos) === g).map(([id]) => id);
     expect(worked.length).toBeGreaterThan(0);
     const carried = carriedInterest(s);
