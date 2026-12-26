@@ -22,7 +22,7 @@ import { seesUpside } from './projects';
 import { commitPull } from './poach';
 import { temperament } from './morale';
 import { latestPoll, rankIn } from './polls';
-import type { NewsItem, RecruitingState, SeasonGame, SeasonState } from './types';
+import type { NewsItem, RecruitWhy, RecruitingState, SeasonGame, SeasonState } from './types';
 import { baseRoster, headCoachFor, seasonRng, squadFor, staffFor } from './world';
 import { COORD, coordView, recruitCoordTerm, SIDE_OF } from './coordDraw';
 
@@ -444,6 +444,27 @@ export function recruitAppeal(s: RSchool, p: Prospect): number {
   return w.PT * pt + w.WIN * s.win + w.DEV * s.fg[gi] + w.HOME * home + w.NFL * s.fg[gi + 1] + w.COACH * s.fg[gi + 2]
     + (w.DEV + w.COACH + 0.5 * w.NFL) * s.fg[gi + 3] + s.fg[gi + 4]
     + (p.m.dream === s.id ? R.dream : 0) + R.familiar * (s.pipe[st] ?? 0) - aboveCost(s, p.pub, POS_IX.get(p.pos)!) + cultureFit(s, p);
+}
+
+/** Recording why the user's commits and transfers chose him (`noteWhy` here and in season/portal.ts). Off in the test that checks it changes nothing. */
+export const WHY = { on: true };
+
+/** What makes up `recruitAppeal`, by term, for explaining a commitment (season/offseasonReview.ts). Sums to it. */
+export type AppealTerm = 'PT' | 'WIN' | 'DEV' | 'HOME' | 'NFL' | 'COACH' | 'SCHEME' | 'DREAM' | 'PIPE' | 'FIT' | 'ABOVE';
+
+/** `recruitAppeal` term by term (the same math; a test holds the sum to it). Display only. */
+export function appealTerms(s: RSchool, p: Prospect): Record<AppealTerm, number> {
+  const w = p.m.wants;
+  const st = p.a.hometown.state;
+  const bar = s.bar2[POS_IX.get(p.pos)!];
+  const pt = Number.isNaN(bar) ? 1 : sigmoid((p.pub - bar) / R.pt);
+  const home = st === s.home ? R.home.state : REGION[st] && REGION[st] === REGION[s.home] ? R.home.region : R.home.away;
+  const gi = GROUP_IX.get(groupOf(p.pos))! * FG;
+  return {
+    PT: w.PT * pt, WIN: w.WIN * s.win, DEV: w.DEV * s.fg[gi], HOME: w.HOME * home, NFL: w.NFL * s.fg[gi + 1], COACH: w.COACH * s.fg[gi + 2],
+    SCHEME: (w.DEV + w.COACH + 0.5 * w.NFL) * s.fg[gi + 3] + s.fg[gi + 4], DREAM: p.m.dream === s.id ? R.dream : 0,
+    PIPE: R.familiar * (s.pipe[st] ?? 0), FIT: cultureFit(s, p), ABOVE: -aboveCost(s, p.pub, POS_IX.get(p.pos)!),
+  };
 }
 
 const leans = new Map<string, Culture>();
@@ -1142,8 +1163,32 @@ function decide(state: SeasonState, week: number, tag: string | number, final = 
     const lead = best.v - (next?.v ?? 0);
     if (lead < commitBar(week, rs.ov[p.id]?.length ?? 0, final)) continue;
     if (!final && !flipFrom && rng() >= R.commit.odds) continue;
+    // Read before the commit moves his school's chart.
+    if (WHY.on && best.team === userTeam(state)) noteWhy(state, schools.get(best.team)!, p, week, next?.team, flipFrom);
     commitTo(state, p, best.team, flipFrom);
   }
+}
+
+/**
+ * Why a prospect committed to the user (`RecruitingState.why`): the appeal's terms then, and what each
+ * gave the user over the runner-up (`edge`), the position coach who recruited him (`c`). Display only
+ * (season/offseasonReview.ts).
+ */
+function noteWhy(state: SeasonState, s: RSchool, p: Prospect, week: number, runner: string | undefined, flip: string | undefined): void {
+  const rs = state.recruiting!;
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  const pos = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v > 0.005).map(([k, v]) => [k, r2(v)])) as RecruitWhy['terms'];
+  const t: Record<string, number> = { ...appealTerms(s, p), INT: rs.interest[p.id]?.[s.id] ?? 0 };
+  const o = runner ? recruitSchools(state).get(runner) : undefined;
+  let edge: RecruitWhy['terms'] | undefined;
+  if (o) {
+    const u: Record<string, number> = { ...appealTerms(o, p), INT: rs.interest[p.id]?.[o.id] ?? 0 };
+    edge = pos(Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v - (u[k] ?? 0)])));
+  }
+  (rs.why ??= {})[p.id] = {
+    wk: week, terms: pos(t), ...(edge ? { edge } : {}), i: r2(t.INT), c: staffFor(state, s.id)[groupOf(p.pos)].id,
+    ...(runner ? { runner } : {}), ...(flip ? { flip } : {}),
+  };
 }
 
 /** One regular-season or postseason week of recruiting, after the week's results. */

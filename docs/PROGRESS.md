@@ -2,6 +2,33 @@
 
 _Last updated: 2026-12-26_
 
+## The offseason review: THE NEW-LOOK <SCHOOL> and OFFSEASON GROWTH (2026-12-26)
+Why: the offseason ended on two 8-row Week Wrap cards (NEW ARRIVALS, NEW STARTERS), with no scrolling and no reasons. Nothing showed why anyone came, which coach landed him, the pipelines, the rooms that were gutted, the staff's changes, what last season did for recruiting, or the offseason's XP.
+
+Built (docs/OFFSEASON_REVIEW.md):
+- **The why, recorded when decided:**
+  - `RecruitingState.why` and `PortalState.why` (`noteWhy`, the user's only): the appeal or score term by term, and each term's edge over the runner-up.
+  - `appealTerms` mirrors `recruitAppeal`; a test holds their sums equal.
+  - The pre-offseason snapshot `OffseasonState.before`, and growth's rating deltas on `OffseasonGain.d`.
+- **`season/offseasonReview.ts`** builds `SeasonState.review` in `newSeason`: arrivals with reasons, the lead recruiter and credits, visits, pipelines, followers, hooks; losses; rooms with need labels and new starters; the staff and the recruiting board; states; growth; headline stories.
+- **The pages:**
+  - `render/reviewScreen.ts`: OVERVIEW, ROOMS, CLASS, TRANSFERS, STAFF, HOMETOWNS (a tile map).
+  - `render/growthScreen.ts`: OFFSEASON GROWTH.
+  - Flow: signing day, then the review, then growth, then the opener wrap. An unseen review also catches `toSeason`, so a reload still shows it.
+  - Reopen from the TEAM page with O. Names link to the registry, team and staff pages, and Esc comes back.
+- The opener drops NEW ARRIVALS and NEW STARTERS; it keeps THE <YEAR> SEASON, PLAYERS TO WATCH and GAMES CIRCLED, and still opens the `newFace` stories.
+
+Checks:
+- typecheck clean.
+- Tests: new `src/offseasonReview.test.ts` (3). The opener test in `src/moments.test.ts` now checks the review, and it runs the offseason with `REVIEW.on` and `WHY.on` off: identical state.
+- Full suite: 684 pass. The 3 failures were timeouts under load (`coaching.test.ts`, `moments.test.ts`); both files pass alone.
+- `npm run season` against a clean HEAD worktree: only timing lines change, and the opener's cards (texas: opener 5 → 3).
+- Headless Chrome: every tab and the growth page for Georgia, Kansas and Nebraska, the full signing day → review → growth → wrap flow, TEAM → O → review → Esc, and a name link → registry → Esc.
+
+Next:
+- More control before the offseason, and over the staff's recruiting and portal work: the user's next step.
+- Maybe: the review for CPU programs on their program pages; a review item in the office; class-year growth targets on the growth page.
+
 ## A new coach brings players: transfers follow their old coaches (2026-12-26)
 Why: in the NIU save, DC J. Lattimore (from Iowa's DB chair) was hired on a card saying BRINGS 2 4-STAR+, and none came. The card counted prospects by the new chair (the whole defense), but interest carries by the chair he left (Iowa's DBs). It said "brings" for what is a partial carry, and the line disappeared after the second interview. The portal barely followed coaches: 0.15 × bond, only for the one coach whose leaving hit a player hardest.
 

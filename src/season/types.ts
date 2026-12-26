@@ -973,6 +973,32 @@ export interface RecruitingState {
   joined?: boolean;
   /** Each school's planned class at the early signing period: its commits within it hold spots through the portal. */
   plan?: Record<string, number>;
+  /** Why each of the user's commits chose him, when he committed (display only: season/offseasonReview.ts). */
+  why?: Record<string, RecruitWhy>;
+}
+
+/** A prospect's commitment to the user, as it was decided: the appeal's positive terms, the interest built, the runner-up. */
+export interface RecruitWhy {
+  wk: number;
+  terms: Partial<Record<'PT' | 'WIN' | 'DEV' | 'HOME' | 'NFL' | 'COACH' | 'SCHEME' | 'DREAM' | 'PIPE' | 'FIT' | 'INT' | 'ABOVE', number>>;
+  /** What each term gave the user over the runner-up, where it did. */
+  edge?: RecruitWhy['terms'];
+  /** The interest the staff built (contacts, visits, in-homes), and the position coach who recruited him. */
+  i: number;
+  c?: string;
+  runner?: string;
+  flip?: string;
+}
+
+/** A transfer's choice of the user, as it was decided (season/portal.ts `decide`). Display only. */
+export interface PortalWhy {
+  round: number;
+  terms: Partial<Record<'PT' | 'WIN' | 'DEV' | 'HOME' | 'ROOM' | 'SCHEME' | 'FIT' | 'INT' | 'FOLLOW' | 'COACHED', number>>;
+  edge?: PortalWhy['terms'];
+  /** The old coach on the user's staff he followed: id, the chair over him then and now, seasons together. */
+  follow?: { id: string; role: AnyRole; now: AnyRole; n: number };
+  promise?: 'start' | 'snaps';
+  runner?: string;
 }
 
 /** Offseason stages, in order (season/offseason.ts). */
@@ -990,6 +1016,153 @@ export interface OffseasonState {
   promises?: { kept: number; broken: number };
   /** The user's meeting promises, judged then (season/meetings.ts). */
   word?: { kept: number; bent: number; broken: number };
+  /** The user's team as the season ended, for the offseason review (season/offseasonReview.ts). Display only. */
+  before?: OffseasonBefore;
+}
+
+export interface OffseasonBefore {
+  /** Every player: id, name, position, overall, class label, starter slot. */
+  roster: { id: string; name: string; pos: Position; ovr: number; cls: string; slot?: string }[];
+  /** Team overall and units then. */
+  ovr: number;
+  units: Record<string, number>;
+  w: number;
+  l: number;
+  /** Final AP rank (0 unranked), the program's standing. */
+  ap: number;
+  standing: number;
+  /** The program's pipelines then. */
+  pipe: Record<string, number>;
+  /** The user's staff then: chair to coach id. */
+  staff: Record<string, string>;
+}
+
+/** One reason a player came, as a share of what pulled him (0..1). */
+export interface ReviewReason {
+  k: string;
+  v: number;
+}
+
+/** A coach credited with an arrival, and for what. */
+export interface ReviewCredit {
+  id: string;
+  /** The chair he holds (or held, if he's gone). */
+  role: string;
+  what: string;
+}
+
+export interface ReviewArrival {
+  id: string;
+  kind: 'hs' | 'transfer' | 'walkon';
+  name: string;
+  pos: Position;
+  num: number;
+  skin: string;
+  ovr: number;
+  pot: number;
+  dev: string;
+  cls: string;
+  stars: number;
+  rank?: number;
+  posRank?: number;
+  city: string;
+  st: string;
+  /** A transfer's old school, and his overall when he entered. */
+  from?: string;
+  /** Depth spot now ("QB1"), and the starting slot if he starts. */
+  depth: string;
+  slot?: string;
+  reasons: ReviewReason[];
+  recruiter?: ReviewCredit;
+  credits: ReviewCredit[];
+  visit?: { game: string; text: string; verdict: string; won: boolean };
+  inHome?: boolean;
+  /** The pipeline his state is: the program's, or a coach's. */
+  pipe?: { kind: 'program' | 'coach'; id?: string; v: number };
+  followed?: { id: string; role: string; n: number };
+  promise?: string;
+  flip?: string;
+  runner?: string;
+  week?: number;
+  hook: string;
+}
+
+export interface ReviewLoss {
+  id: string;
+  name: string;
+  pos: Position;
+  ovr: number;
+  slot?: string;
+  why: string;
+  /** A transfer's new school. */
+  to?: string;
+}
+
+export interface ReviewRoom {
+  g: string;
+  lost: ReviewLoss[];
+  added: string[];
+  /** New starters: slot, who, whom he replaces and why that one's gone. */
+  fresh: { slot: string; id: string; name: string; who: string; was?: string; wasName?: string; why: string }[];
+  /** Starters' mean overall before the offseason, now (arrivals, before growth), and after growth. */
+  before: number;
+  after: number;
+  grown: number;
+  need: 'GUTTED' | 'THIN' | 'RELOADED' | 'SET';
+  /** The depth chart now: id, name, overall. */
+  depth: { id: string; name: string; ovr: number; pos: Position }[];
+}
+
+export interface ReviewCoach {
+  id: string;
+  role: string;
+  name: string;
+  /** NEW (hired this offseason, from where), or the coach he replaced. */
+  hired?: string;
+  replaced?: string;
+  signees: string[];
+  pts: number;
+  followed: string[];
+  boughtIn: string[];
+}
+
+export interface ReviewGrowth {
+  id: string;
+  name: string;
+  pos: Position;
+  cls: string;
+  from: number;
+  to: number;
+  d: Record<string, number>;
+}
+
+export interface ReviewStory {
+  kind: 'replace' | 'follow' | 'scheme' | 'coach' | 'win' | 'pipeline' | 'hometown' | 'transfer' | 'flip' | 'recruiter';
+  title: string;
+  id?: string;
+  lines: string[];
+}
+
+/** The offseason as the user sees it when the new season opens (season/offseasonReview.ts). Display only. */
+export interface OffseasonReview {
+  year: number;
+  team: string;
+  seen?: boolean;
+  season: {
+    w: number; l: number; ap: number; bowl?: string; standing: [number, number]; classRank: number; classN: number;
+    ovr: [number, number, number]; units: Record<string, [number, number, number]>; back: number; slots: number;
+  };
+  arrivals: ReviewArrival[];
+  rooms: ReviewRoom[];
+  staff: ReviewCoach[];
+  /** Coaches who left the user's staff: chair, id, name, where to. */
+  left: { role: string; id: string; name: string; to?: string }[];
+  /** Signees by home state; pipeline values before and after. */
+  states: Record<string, { n: number; pipe: [number, number]; coach?: string }>;
+  out: ReviewLoss[];
+  growth: ReviewGrowth[];
+  bowl: boolean;
+  stories: ReviewStory[];
 }
 
 /** A player in the portal: where from, and his overall and position when he entered. */
@@ -1040,6 +1213,8 @@ export interface PortalState {
   drop: string[];
   /** Every entrant the user offered, called or visited, so the results show what became of each. */
   mine?: string[];
+  /** Why each transfer chose the user, when he did (display only: season/offseasonReview.ts). */
+  why?: Record<string, PortalWhy>;
   /** The user's offers decided in each round: `[round, id, school]` (school '' for home or out of FBS). */
   log?: [number, string, string][];
 }
@@ -1078,6 +1253,8 @@ export interface SeasonState {
   pcoach?: Record<string, string>;
   /** Every coach's history by coach id. Kept across seasons; nothing in the sim reads it. */
   coachCareers?: Record<string, CoachCareer>;
+  /** The offseason that opened this season, as the user's review shows it (season/offseasonReview.ts). Display only. */
+  review?: OffseasonReview;
   /** Terms the user's coaches hold (season/terms.ts). */
   staffTerms?: StaffTerm[];
   /** The offseason after this season (open-ended seasons only), and its transfer portal. */

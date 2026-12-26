@@ -369,6 +369,8 @@ export interface OffseasonGain {
   /** Overall before and after. */
   from: number;
   to: number;
+  /** The ratings it raised. */
+  d: RatingDelta;
 }
 
 /**
@@ -392,14 +394,18 @@ export function offseasonGrowth(
     const ceil = p.pot ? { ...b, potential: b.potential + p.pot } : b;
     const r = { ...a.r };
     const from = overallRaw(r, a.pos);
+    const d: RatingDelta = {};
     while (xp >= LEVEL_XP[a.pos]) {
       xp -= LEVEL_XP[a.pos];
       const up = levelUp(r, ceil, {}, rng);
       if (!Object.keys(up.d).length) continue;
       p.lvl++;
-      for (const [k, v] of Object.entries(up.d) as [RatingKey, number][]) p.d[k] = (p.d[k] ?? 0) + v;
+      for (const [k, v] of Object.entries(up.d) as [RatingKey, number][]) {
+        p.d[k] = (p.d[k] ?? 0) + v;
+        d[k] = (d[k] ?? 0) + v;
+      }
     }
-    out.push({ athlete: a, from, to: overallRaw(r, a.pos) });
+    out.push({ athlete: a, from, to: overallRaw(r, a.pos), d });
   }
   return out;
 }

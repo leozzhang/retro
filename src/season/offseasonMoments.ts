@@ -235,24 +235,8 @@ export function seasonOpener(prev: SeasonState, state: SeasonState): void {
     lines: [last ? `LAST YEAR: ${recordText(last)}` : '', `${back} OF ${slots.length} STARTERS RETURN`].filter(Boolean),
   });
 
-  // 2. Who arrived: transfers, then the signing class.
-  const tin = Object.entries(prev.portal?.commits ?? {}).filter(([, t]) => t === u).map(([id]) => sq.athletes.find((a) => a.id === id)).filter((a): a is Athlete => !!a);
-  const signees = sq.athletes.filter((a) => joinYear(a.id) === state.year && prospect(a.id)).sort((a, b) => (prospect(a.id)!.rank) - (prospect(b.id)!.rank));
-  if (tin.length || signees.length) {
-    mk('arrivals', {
-      kind: 'arrivals', tier: 2, w: 8, title: 'NEW ARRIVALS', sub: `${tin.length} TRANSFER${tin.length === 1 ? '' : 'S'}, ${signees.length} FRESHM${signees.length === 1 ? 'AN' : 'EN'}`, lines: [],
-      rows: [
-        ...tin.sort((a, b) => overall(b.r, b.pos) - overall(a.r, a.pos)).map((a) => ({ text: withPos({ pos: a.pos, name: athleteName(a) }), val: `${overall(a.r, a.pos)} OVR. TRANSFER FROM ${SCHOOL(prog[a.id]?.tr?.from ?? u)}`, team: prog[a.id]?.tr?.from ?? u, me: true })),
-        ...signees.slice(0, Math.max(0, 8 - tin.length)).map((a) => ({ text: withPos({ pos: a.pos, name: athleteName(a) }), val: `${prospect(a.id)!.stars}-STAR FRESHMAN, NO. ${prospect(a.id)!.rank} NATIONALLY`, team: u })),
-      ],
-    });
-  }
-
-  // 3. Who replaces whom.
-  const draft = new Map((prev.history.find((h) => h.year === prev.year)?.draft ?? []).map((p) => [p.id, p]));
-  const gone = new Map((prev.departures?.gone ?? []).map((d) => [d.id, d]));
-  const left = new Map(Object.entries(prev.portal?.commits ?? {}));
-  const fresh: Moment['rows'] = [];
+  // 2. Who arrived and who replaces whom: the offseason review (season/offseasonReview.ts) shows them now;
+  // the playmakers' first games still open stories here.
   const opened: string[] = [];
   const faces: { now: Athlete; slot: string; tr: string | undefined; who: string; oldA: Athlete | undefined }[] = [];
   for (const slot of slots) {
@@ -260,12 +244,8 @@ export function seasonOpener(prev: SeasonState, state: SeasonState): void {
     const old = was[slot];
     if (!old || old === now.id || Object.values(was).includes(now.id)) continue;
     const oldA = athleteOf(prev, u, old);
-    const pk = draft.get(old);
-    const moved = slots.find((x) => st[x].id === old);
-    const why = moved ? `MOVES TO ${moved}` : pk ? `DRAFTED, RD ${pk.round}` : gone.get(old)?.why === 'grad' ? 'GRADUATED' : gone.get(old) ? 'DECLARED' : left.get(old) ? `TRANSFERRED TO ${ABBR(left.get(old)!)}` : sq.athletes.some((a) => a.id === old) ? 'BEATEN OUT' : 'GONE';
     const tr = prog[now.id]?.tr?.from;
     const who = tr ? `TRANSFER FROM ${ABBR(tr)}` : joinYear(now.id) === state.year ? 'TRUE FRESHMAN' : 'MOVES UP';
-    fresh.push({ text: `${slot}: ${withPos({ pos: now.pos, name: athleteName(now) })}`, val: `${who}. REPLACES ${oldA ? athleteName(oldA).toUpperCase() : 'A STARTER'} (${why})`, team: tr ?? u, me: !!tr });
     // The playmakers' first games are a story (the `NEW_FACES` most important).
     if ((MOMENTS.posW[now.pos] ?? 0) >= MOMENTS.keyW && !opened.includes(now.id)) {
       opened.push(now.id);
@@ -279,10 +259,6 @@ export function seasonOpener(prev: SeasonState, state: SeasonState): void {
       beats: [{ week: 0, text: `${who}. REPLACES ${oldA ? athleteName(oldA).toUpperCase() : 'A STARTER'}`, tone: 'flat' }],
       stakes: `HIS FIRST START: WEEK ${state.games.filter((g) => g.home === u || g.away === u).sort((a, b) => a.week - b.week)[0]?.week ?? 1}`, k: { starts: 0, wins: 0 },
     });
-  }
-  if (fresh.length) {
-    const sorted = fresh.sort((a, b) => Number(b.me) - Number(a.me));
-    mk('starters', { kind: 'arrivals', tier: 2, w: 7, title: 'NEW STARTERS', sub: `${fresh.length} NEW FACE${fresh.length === 1 ? '' : 'S'} IN THE LINEUP`, lines: [], rows: sorted.slice(0, 8) });
   }
 
   // 4. The players to watch, and 5. the games circled.

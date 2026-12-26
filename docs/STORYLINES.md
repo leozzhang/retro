@@ -118,10 +118,8 @@ Each stage ends with a reveal (`stageMoments`, called by `advanceOffseason`). Th
 
 **The season opener** (`seasonOpener`, from `newSeason` with the offseason's state), week 0:
 1. THE <YEAR> SEASON: the preseason rank, last year's record, starters returning.
-2. NEW ARRIVALS: transfers in (from where), then the freshmen.
-3. NEW STARTERS: each changed starting slot, who moved in (transfer, true freshman, moves up) and whom he replaces (drafted, graduated, transferred, moved to another slot, beaten out).
-4. PLAYERS TO WATCH, 5. GAMES CIRCLED (ranked opponents and named rivalries).
-It opens the `newFace` stories.
+2. PLAYERS TO WATCH, 3. GAMES CIRCLED (ranked opponents and named rivalries).
+It opens the `newFace` stories. Who arrived and who replaces whom moved to the offseason review, which comes before the opener (docs/OFFSEASON_REVIEW.md).
 
 **Continuity rules** (`startingRoles`, `challenger`, `injuredStarters`; tested in `src/moments.test.ts`):
 - **Next man up:**

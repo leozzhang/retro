@@ -15,6 +15,7 @@ import { tell } from './career';
 import { athleteName } from '../data/depth';
 import { seasonRng, squadFor } from './world';
 import { stageMoments, userCards } from './offseasonMoments';
+import { snapshotBefore } from './offseasonReview';
 
 /**
  * The offseason, between a complete season and the next (open-ended seasons only). Its stages run in
@@ -39,7 +40,9 @@ export function startOffseason(state: SeasonState): void {
   state.news = state.news.filter((_, i) => years[i] === state.year);
   // The user's meeting promises first (season/meetings.ts): KEPT, BENT or BROKEN, and his word.
   const word = judgeMeetingPromises(state);
-  state.offseason = { stage: OFFSEASON_STAGES[0], round: 1, promises: judgePromises(state) };
+  // The user's team as the season ended, for the review the next season opens with (season/offseasonReview.ts).
+  const before = snapshotBefore(state);
+  state.offseason = { stage: OFFSEASON_STAGES[0], round: 1, promises: judgePromises(state), ...(before ? { before } : {}) };
   if (word.list.length) {
     state.offseason.word = { kept: word.kept, bent: word.bent, broken: word.broken };
     const user = state.config.userTeamId;

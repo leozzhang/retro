@@ -70,10 +70,6 @@ export function galleryMoments(s: SeasonState): Moment[] {
     { ...base, id: 'g20', kind: 'draft', tier: 3, title: 'THE PICK IS IN', sub: `${hb.pos} ${hb.name}`, p: hb, n: [1, 7], os: 'departures', lines: ['ROUND 1, PICK 7: CHICAGO', 'AN UNDERCLASSMAN, DECLARED EARLY'] },
     { ...base, id: 'g21', kind: 'farewell', tier: 2, title: 'FAREWELL', sub: '14 GRADUATE, 3 DECLARE, 1 STAYS', os: 'departures', rows: sq.athletes.slice(0, 9).map((a, i) => ({ text: `${a.first} ${a.last} ${a.pos}`.toUpperCase(), val: i ? (i % 3 ? 'GRAD' : 'NFL') : 'BACK', me: !i })) },
     { ...base, id: 'g22', kind: 'signing', tier: 3, title: 'SIGNED', sub: `5* ${qb2.pos} ${qb2.name}`, p: { ...qb2, stars: 5, rank: 6, cls: 'RECRUIT' }, os: 'signing', lines: ['NO. 6 NATIONALLY, NO. 1 QB', `FROM ${qb2.home}`] },
-    { ...base, id: 'g23', kind: 'arrivals', tier: 2, title: 'NEW STARTERS', sub: '3 NEW FACES IN THE LINEUP', os: 'opener', rows: [
-      { text: `QB: ${qb2.pos} ${qb2.name}`, val: `TRANSFER FROM ${TEAMS[20].abbr}. REPLACES ${qb.name} (DRAFTED, RD 1)`, team: TEAMS[20].id, me: true },
-      { text: `RB: ${hb.pos} ${hb.name}`, val: 'MOVES UP. REPLACES A STARTER (GRADUATED)', team: u },
-    ] },
     { ...base, id: 'g24', kind: 'opener', tier: 3, title: `THE ${s.year + 1} SEASON`, sub: 'PRESEASON NO. 8', os: 'opener', lines: ['LAST YEAR: 10-3', '15 OF 24 STARTERS RETURN'] },
   ];
 }

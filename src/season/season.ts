@@ -26,7 +26,8 @@ import { storyStep } from './storylines';
 import { carryMorale, moraleOf, moraleStep } from './morale';
 import { gradeGame, type GameGrade } from './grades';
 import { healWeek, injureGame, outText } from './injuries';
-import { deltaText, offseasonGrowth, progressTeam, type LevelUpEvent, type ProjectUnlock } from './progression';
+import { deltaText, offseasonGrowth, progressTeam, type LevelUpEvent, type OffseasonGain, type ProjectUnlock } from './progression';
+import { buildReview } from './offseasonReview';
 import { projectFocus } from './projects';
 import { joinYear } from '../data/rosterGen';
 import { GAME_SIM, settleTie, simGame, winOdds } from './simGame';
@@ -82,7 +83,7 @@ export function newSeason(config: SeasonConfig, seed: number, year: number = CAL
     carryMorale(next, baseRoster(prev!, id));
     state.teamState[id] = next;
   }
-  if (prev?.phase === 'offseason') growOffseason(prev, state);
+  const gains = prev?.phase === 'offseason' ? growOffseason(prev, state) : [];
   if (prev) archiveChronicle(prev, state);
   state.games = generateSchedule(TEAMS, year, seasonRng(state, 'schedule'));
   const pre = apPoll(state, 0).poll;
@@ -91,7 +92,11 @@ export function newSeason(config: SeasonConfig, seed: number, year: number = CAL
   // A class only matters with a next season to enroll in.
   if (config.length === 'open') openRecruiting(state);
   // The new year's opener: who arrived, who replaces whom (season/offseasonMoments.ts).
-  if (prev?.phase === 'offseason') seasonOpener(prev, state);
+  if (prev?.phase === 'offseason') {
+    seasonOpener(prev, state);
+    // The offseason review: who came and why, the rooms, the staff, the growth (season/offseasonReview.ts).
+    buildReview(prev, state, gains);
+  }
   // The opener's facts for the programs' stories (season/programStory.ts).
   openWhy(prev?.phase === 'offseason' ? prev : undefined, state);
   if (prev) state.news.push(...spotlights(state));
@@ -108,8 +113,9 @@ const OFFSEASON_NEWS = 3;
  * roster and staff as last season's offseason left them; the incoming freshmen arrive as they are.
  * Only after a real offseason: a season rolled straight over skips it.
  */
-function growOffseason(prev: SeasonState, state: SeasonState): void {
+function growOffseason(prev: SeasonState, state: SeasonState): OffseasonGain[] {
   const user = state.config.userTeamId;
+  let mine: OffseasonGain[] = [];
   // Bowl practices (`OFFSEASON.bowlXp`): every team that played a bowl or playoff game.
   const bowl = new Set(prev.games.filter((g) => (g.kind === 'bowl' || g.kind === 'cfp') && g.result).flatMap((g) => [g.home, g.away]));
   for (const t of TEAMS) {
@@ -121,6 +127,7 @@ function growOffseason(prev: SeasonState, state: SeasonState): void {
       (id) => joinYear(id) === state.year, bowl.has(t.id),
     );
     if (t.id !== user) continue;
+    mine = gains;
     for (const g of gains.filter((x) => x.to > x.from).sort((a, b) => b.to - b.from - (a.to - a.from)).slice(0, OFFSEASON_NEWS)) {
       state.news.push({
         week: 0, kind: 'progress', teams: [user],
@@ -128,6 +135,7 @@ function growOffseason(prev: SeasonState, state: SeasonState): void {
       });
     }
   }
+  return mine;
 }
 
 /** The user's game this week, if any is still to be played. */

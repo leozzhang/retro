@@ -60,6 +60,8 @@ import { drawMeetings, MEETING_BTNS, meetingLabels, newMeetingView, type Meeting
 import { CONFIRM_BTN, drawRedshirts, newRedshirtView, REDSHIRT_ROWS, redshirtRowRect, type RedshirtView } from '../render/redshirtScreen';
 import { careerList, careerRowAt as careerRowAt0, careerTabAt as careerTabAt0, modeAt as modeAt0, newCareerView } from '../render/careerScreen';
 import { beginLinks, linkAt as linkAt0, overLink, type Link } from '../render/links';
+import { drawReview, newReviewView, updateReview, type ReviewView } from '../render/reviewScreen';
+import { drawGrowth, newGrowthView, updateGrowth, type GrowthView } from '../render/growthScreen';
 import { drawProgram, programScrollMax, programTabAt as programTabAt0, programTabCount, PROGRAM_TABS, type ProgramView } from '../render/programScreen';
 import { alumniCaptures, newAlumniView, updateAlumni } from '../render/alumniScreen';
 import { drawOffice, OFFICE_TABS, officeScrollMax, officeTabAt as officeTabAt0, type OfficeView } from '../render/officeScreen';
@@ -71,7 +73,7 @@ import { drawPrep, maxScroll, PREP_TABS, prepCardRect, prepTabAt as prepTabAt0, 
 import { buildStaff, coachName, dcAdjust, GROUPS, ocAdjust, type Coach, type Group } from '../data/coaches';
 import { scoutReport } from '../season/scouting';
 import { BUILDS } from '../season/culture';
-import { DEPTH_BTN, depthView, drawTeam, dropIndex, fullMove, inBox as inBox0, rowAt as rowAt0, tabAt as tabAt0, type TeamView } from '../render/teamScreen';
+import { DEPTH_BTN, REVIEW_BTN, depthView, drawTeam, dropIndex, fullMove, inBox as inBox0, rowAt as rowAt0, tabAt as tabAt0, type TeamView } from '../render/teamScreen';
 import { deleteSlot, freeSlot, latestSlot, loadSlot, saveSlot, slotMeta, SLOTS } from '../season/save';
 import { advanceWeek, defaultConfig, engineTeam, newSeason, seasonOver, simSeason, userGameThisWeek } from '../season/season';
 import { lastWeekMoments, markSeen, unseenWrap } from '../season/moments';
@@ -139,7 +141,7 @@ import {
 } from './rules';
 import { newWind, nextQuarterWind, windLabel } from './wind';
 
-type Screen = 'title' | 'exhibition' | 'slots' | 'newTeam' | 'newSettings' | 'settings' | 'roster' | 'season' | 'team' | 'program' | 'office' | 'playbook' | 'prep' | 'portal' | 'carousel' | 'departures' | 'recruit' | 'redshirts' | 'meetings' | 'call' | 'play' | 'kick' | 'defense' | 'notice' | 'final' | 'game' | 'wrap' | 'audio';
+type Screen = 'title' | 'exhibition' | 'slots' | 'newTeam' | 'newSettings' | 'settings' | 'roster' | 'season' | 'team' | 'program' | 'office' | 'playbook' | 'prep' | 'portal' | 'carousel' | 'departures' | 'recruit' | 'redshirts' | 'meetings' | 'call' | 'play' | 'kick' | 'defense' | 'notice' | 'final' | 'game' | 'wrap' | 'audio' | 'review' | 'growth';
 
 /**
  * What the call screen offers: the full playbook, the choice after a touchdown,
@@ -735,6 +737,9 @@ export class Game {
   private portalView: PortalView = { tab: 0, chip: 0, sel: 0, top: 0, mx: 0, my: 0, note: '' };
   private carouselView: CarouselView = newCarouselView();
   private departuresView: DeparturesView = { tab: 0, sel: 0, top: 0, mx: 0, my: 0, note: '' };
+  /** The offseason review and its growth page (render/reviewScreen.ts, render/growthScreen.ts). */
+  private reviewView: ReviewView = newReviewView();
+  private growthView: GrowthView = newGrowthView();
   private recruitView: RecruitView = { tab: 0, chip: 0, filter: 1, sel: 0, top: 0, mx: 0, my: 0, note: '' };
   private redshirtView: RedshirtView = newRedshirtView();
   private meetingView: MeetingView = newMeetingView();
@@ -855,6 +860,12 @@ export class Game {
         break;
       case 'departures':
         this.updateDepartures(input);
+        break;
+      case 'review':
+        this.reviewAction(updateReview(this.season!, this.reviewView, input, dt), 'growth');
+        break;
+      case 'growth':
+        this.reviewAction(updateGrowth(this.season!, this.growthView, input, dt), 'season');
         break;
       case 'recruit':
         this.updateRecruit(input);
@@ -1628,6 +1639,11 @@ export class Game {
   // ------------------------------------------------------------ season hub
 
   private toSeason(): void {
+    // A new season out of the offseason opens on its review, before the hub (render/reviewScreen.ts).
+    if (this.season?.review && !this.season.review.seen) {
+      this.toReview(false);
+      return;
+    }
     this.screen = 'season';
     this.seasonView = newSeasonView();
     // A week just played: its moments first (season/moments.ts). With the wrap off they're just marked seen.
@@ -2104,6 +2120,10 @@ export class Game {
     if (input.hit('KeyA', 'ArrowLeft')) this.setTeamPos((v.pos + n - 1) % n);
     if (input.hit('KeyD', 'ArrowRight')) this.setTeamPos((v.pos + 1) % n);
     if (input.hit('KeyG')) this.toggleStaffDepth();
+    if (s.review && (input.hit('KeyO') || (input.mouse.pressed && inBox(REVIEW_BTN, x, y)))) {
+      this.toReview(true);
+      return;
+    }
     const squad = squadFor(s, s.config.userTeamId);
     const pos = POSITIONS[v.pos];
     const view = depthView(squad, pos);
@@ -2836,6 +2856,63 @@ export class Game {
     const screen = this.screen;
     this.openWrap(list, false, () => (screen === 'portal' && s!.offseason?.stage === 'portal' ? (this.screen = 'portal') : this.toOffseason()));
     return true;
+  }
+
+  /** The offseason review; `again` from the TEAM page, once it's been seen. */
+  toReview(again = true): void {
+    if (!this.season?.review) return;
+    this.reviewView = newReviewView(again);
+    this.screen = 'review';
+  }
+
+  /**
+   * What the review or growth page asked for: a link (the user's players open in the registry, so Esc
+   * comes back here), the next page, or back. The first time through, growth goes on to the hub (the
+   * opener's wrap); seen again, both go back where they came from.
+   */
+  private reviewAction(a: 'done' | 'back' | Link | undefined, next: 'growth' | 'season'): void {
+    const s = this.season!;
+    if (!a) return;
+    if (typeof a === 'object') {
+      if (a.kind === 'player' && a.team === s.config.userTeamId && !s.alumni?.[a.id]?.exit) this.toProgram(a.team, PROGRAM_TABS.indexOf('REGISTRY'), a.id);
+      else this.followLink(a);
+      return;
+    }
+    const again = next === 'growth' ? this.reviewView.again : this.growthView.again;
+    if (a === 'back') {
+      this.screen = again ? 'team' : 'season';
+      return;
+    }
+    if (next === 'growth') {
+      this.growthView = newGrowthView(again);
+      this.screen = 'growth';
+      sfx('select');
+      return;
+    }
+    sfx('select');
+    if (again) {
+      this.screen = 'team';
+      return;
+    }
+    if (s.review) s.review.seen = true;
+    this.save();
+    this.toSeason();
+  }
+
+  /**
+   * Dev: `n` open seasons and their offseasons simmed (staff on every side), then the new season's
+   * offseason review, from the console (`game.devReview('kansas', 2)`). Not saved.
+   */
+  devReview(team = TEAMS[this.userIdx].id, seed = 1, n = 1): void {
+    const cfg = { ...defaultConfig(team), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true, recruiting: true, carousel: true, departures: true } };
+    let s = newSeason(cfg, seed);
+    for (let i = 0; i < n; i++) {
+      simSeason(s);
+      s = simOffseason(s);
+    }
+    this.season = s;
+    this.slot = 0;
+    this.toReview(false);
   }
 
   private toOffseason(): void {
@@ -5889,6 +5966,14 @@ export class Game {
     }
     if (this.screen === 'departures') {
       drawDepartures(g, this.season!, this.departuresView);
+      return;
+    }
+    if (this.screen === 'review') {
+      drawReview(g, this.season!, this.reviewView);
+      return;
+    }
+    if (this.screen === 'growth') {
+      drawGrowth(g, this.season!, this.growthView);
       return;
     }
     if (this.screen === 'recruit') {

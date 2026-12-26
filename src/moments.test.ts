@@ -7,7 +7,8 @@ import type { Moment, SeasonState } from './season/types';
 import { squadFor } from './season/world';
 import { advanceOffseason, startOffseason } from './season/offseason';
 import { STAGE_MOMENTS } from './season/offseasonMoments';
-import { nextHomeGame, openRecruiting } from './season/recruiting';
+import { REVIEW } from './season/offseasonReview';
+import { nextHomeGame, openRecruiting, WHY } from './season/recruiting';
 import { RSTORY } from './season/recruitStories';
 import { seasonAfter } from './testSeasons';
 
@@ -165,6 +166,8 @@ const openRun = (team: string, seed: number, delegate = false) => openAfter(team
 /** A season, its offseason and the next season's start, with the stage reveals and the opener on or off. */
 const throughOffseason = (on: boolean) => {
   STAGE_MOMENTS.on = on;
+  REVIEW.on = on;
+  WHY.on = on;
   try {
     const s = openRun('georgia', 3);
     startOffseason(s);
@@ -175,10 +178,20 @@ const throughOffseason = (on: boolean) => {
     throw new Error('the offseason never ended');
   } finally {
     STAGE_MOMENTS.on = true;
+    REVIEW.on = true;
+    WHY.on = true;
   }
 };
 
-const stripAll = (s: SeasonState) => JSON.stringify({ ...s, moments: undefined, buzz: undefined, stories: undefined, seenMoments: undefined, lineup: undefined });
+/** Everything the reveals, the opener and the offseason review write, taken out. */
+const stripAll = (s: SeasonState) => {
+  const c = structuredClone(s);
+  delete c.review;
+  if (c.recruiting) delete c.recruiting.why;
+  if (c.portal) delete c.portal.why;
+  if (c.offseason) delete c.offseason.before;
+  return JSON.stringify({ ...c, moments: undefined, buzz: undefined, stories: undefined, seenMoments: undefined, lineup: undefined });
+};
 
 describe('recruiting, races and the offseason as storylines', () => {
   it('change nothing in a season with user recruiting, and follow the user recruits', { timeout: 120000 }, () => {
@@ -238,15 +251,13 @@ describe('recruiting, races and the offseason as storylines', () => {
     for (const st of ['carousel', 'departures', 'signing'] as const) expect(stages.has(st)).toBe(true);
     // A draft card reads his class as it was this season (three seasons out of high school at least), not his generated freshman self.
     for (const m of on.prev.moments!.filter((x) => x.kind === 'draft' && x.p)) expect(m.p!.cls).not.toMatch(/^(RS )?FR/);
-    // The opener lists every transfer in, and every new starter says whom he replaces.
-    const arrivals = on.next.moments!.find((m) => m.title === 'NEW ARRIVALS');
-    const tin = Object.entries(on.prev.portal?.commits ?? {}).filter(([, t]) => t === u).length;
-    if (tin) expect(arrivals!.rows!.filter((r) => r.val?.includes('TRANSFER')).length).toBe(Math.min(tin, 8));
+    // The review lists every transfer in, with a reason, and every new starter says whom he replaces.
+    const rev = on.next.review!;
+    const tin = Object.entries(on.prev.portal?.commits ?? {}).filter(([id, t]) => t === u && on.prev.portal!.entrants.find((e) => e.id === id)?.from !== u).map(([id]) => id);
+    for (const id of tin) expect(rev.arrivals.find((a) => a.id === id)?.kind).toBe('transfer');
     const st = starters(squadFor(on.next, u));
     const was = on.prev.lineup ?? {};
-    const newQb = was.QB && was.QB !== st.QB.id;
-    const rows = on.next.moments!.find((m) => m.title === 'NEW STARTERS')?.rows ?? [];
-    if (newQb) expect(rows.some((r) => r.text.startsWith('QB:') && r.val!.includes('REPLACES'))).toBe(true);
+    if (was.QB && was.QB !== st.QB.id && !Object.values(was).includes(st.QB.id)) expect(rev.rooms.find((r) => r.g === 'QB')!.fresh.some((f) => f.slot === 'QB' && f.was === was.QB)).toBe(true);
     // A transfer risk closes with the portal: entered if he's an entrant, stayed if not.
     const entrants = new Set((on.prev.portal?.entrants ?? []).filter((e) => e.from === u).map((e) => e.id));
     for (const s of on.prev.stories!.filter((x) => x.kind === 'transferRisk')) {

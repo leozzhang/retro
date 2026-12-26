@@ -72,6 +72,8 @@ const WK_X = CARD_R - 50;
 const GRID_W = 72;
 /** The DEPTH: YOURS / STAFF toggle in the header. */
 export const DEPTH_BTN = { x: VIEW_W - 136, y: 17, w: 130, h: 11 };
+/** The offseason review again (render/reviewScreen.ts), while this season has one. */
+export const REVIEW_BTN = { x: VIEW_W - 250, y: 17, w: 108, h: 11 };
 
 export function tabAt(x: number, y: number): number {
   if (y < TAB_Y || y >= TAB_Y + TAB_H) return -1;
@@ -183,6 +185,7 @@ export function drawTeam(g: CanvasRenderingContext2D, s: SeasonState, squad: Squ
   text(g, `OVR ${tr.ovr}  OFF ${tr.off}  DEF ${tr.def}  ST ${tr.st}`, VIEW_W - 10, 6, { align: 'right', color: GOLD });
   const hover = inBox(DEPTH_BTN, v.mx, v.my);
   text(g, `DEPTH: ${userDepth ? 'YOURS' : 'STAFF'}`, VIEW_W - 10, 18, { align: 'right', color: hover ? '#ffffff' : userDepth ? GREEN : '#e6e6e6' });
+  if (s.review) text(g, 'O: OFFSEASON', REVIEW_BTN.x + REVIEW_BTN.w, 18, { align: 'right', color: inBox(REVIEW_BTN, v.mx, v.my) ? '#ffffff' : GOLD });
 
   // Position tabs; red when someone at the position is hurt.
   const st = starters(squad);
@@ -206,7 +209,7 @@ export function drawTeam(g: CanvasRenderingContext2D, s: SeasonState, squad: Squ
   const sel = view.rows[Math.min(v.sel, view.rows.length - 1)];
   if (sel) drawCard(g, s, sel, prog[sel.id], slotOf.get(sel.id), mc, v);
 
-  drawHint(g, 'DRAG: REORDER  A/D: POS  W/S: PLAYER  G: STAFF/YOURS  C: REGISTRY  ESC: BACK');
+  drawHint(g, `DRAG: REORDER  A/D: POS  W/S: PLAYER  G: STAFF/YOURS  C: REGISTRY${s.review ? '  O: OFFSEASON' : ''}  ESC: BACK`);
 }
 
 function drawDepth(

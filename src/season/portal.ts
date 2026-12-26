@@ -21,8 +21,8 @@ import { CONFIDENCE } from './confidence';
 import { groupOf } from './emphasis';
 import { moraleOf, temperament, type Temperament } from './morale';
 import { latestPoll, rankIn } from './polls';
-import { heldSpots, portalHold, releaseCommit } from './recruiting';
-import type { LeavingEntry, NewsItem, PortalEntrant, PortalReason, PortalState, Progress, PromiseKind, SeasonState, TeamState } from './types';
+import { heldSpots, portalHold, releaseCommit, WHY } from './recruiting';
+import type { LeavingEntry, NewsItem, PortalEntrant, PortalReason, PortalState, PortalWhy, Progress, PromiseKind, SeasonState, TeamState } from './types';
 import { baseRoster, headCoachFor, seasonRng, squadFor, staffFor } from './world';
 
 /**
@@ -1215,13 +1215,55 @@ export function signEarly(state: SeasonState, id: string, team: string): void {
   if (!e || e.out) return;
   const board = buildBoard(state);
   (portal.offers[team] ??= []).push(id);
-  if (team === state.config.userTeamId) track(portal, id);
+  if (team === state.config.userTeamId) {
+    track(portal, id);
+    if (WHY.on && e.from !== team) noteWhy(state, board, e, 0, undefined);
+  }
   sign(state, board, e, team);
   (portal.log ??= []).push([0, id, team]);
   dropBoard(state);
 }
 
 /** Each player with offers picks his best if it clears his bar; stars first, so a filled roster closes. */
+/** `score` term by term for a school (what `noteWhy` keeps). */
+function scoreTerms(state: SeasonState, board: Board, e: PortalEntrant, team: string): Record<string, number> {
+  const portal = state.portal!;
+  const pl = board.players.get(e.id)!;
+  const s = board.schools.get(team)!;
+  const ref = board.schools.get(e.from)?.win;
+  const m = motives(pl.a);
+  const f = factors(s, pl.a, pl.ovr, undefined, portal.promises[`${team}:${e.id}`], ref);
+  const follow = formerPull(state, pl.a, e.from, team);
+  return {
+    PT: m.PT * f.PT, WIN: m.WIN * f.WIN, DEV: m.DEV * f.DEV, HOME: m.HOME * f.HOME, ROOM: s.room + s.extra, SCHEME: portalCoordTerm(s.cv, pl.a.pos, m),
+    FIT: portalFit(s, pl.a), INT: portal.interest[e.id]?.[team] ?? 0, FOLLOW: follow, COACHED: follow ? 0 : coachedPull(state, pl.a, team),
+  };
+}
+
+/**
+ * Why a transfer chose the user (`PortalState.why`): `score`'s terms for the user, and what each gave
+ * over the runner-up (`edge`). Display only (season/offseasonReview.ts).
+ */
+function noteWhy(state: SeasonState, board: Board, e: PortalEntrant, round: number, runner: string | undefined): void {
+  const portal = state.portal!;
+  const user = state.config.userTeamId;
+  const pl = board.players.get(e.id)!;
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  const pos = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v > 0.005).map(([k, v]) => [k, r2(v)])) as PortalWhy['terms'];
+  const t = scoreTerms(state, board, e, user);
+  let edge: PortalWhy['terms'] | undefined;
+  if (runner && board.schools.has(runner)) {
+    const o = scoreTerms(state, board, e, runner);
+    edge = pos(Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v - (o[k] ?? 0)])));
+  }
+  const top = formerCoaches(state, pl.a, e.from, user)[0];
+  const promise = portal.promises[`${user}:${e.id}`];
+  (portal.why ??= {})[e.id] = {
+    round, terms: pos(t), ...(edge ? { edge } : {}), ...(top ? { follow: { id: top.id, role: top.role, now: top.now, n: top.n } } : {}),
+    ...(promise ? { promise } : {}), ...(runner ? { runner } : {}),
+  };
+}
+
 export function decide(state: SeasonState, round: number): void {
   const portal = state.portal!;
   const user = state.config.userTeamId;
@@ -1233,6 +1275,8 @@ export function decide(state: SeasonState, round: number): void {
     const best = teams.map((t) => ({ t, v: score(state, board, e.id, t) })).sort((a, b) => b.v - a.v)[0];
     if (best.v < signBar(round, e.ovr, teams.length)) continue;
     const mine = portal.offers[user]?.includes(e.id);
+    // Why he chose the user, read before the signing moves the chart (display only).
+    if (WHY.on && best.t === user && e.from !== user) noteWhy(state, board, e, round, teams.map((t) => ({ t, v: t === best.t ? -Infinity : score(state, board, e.id, t) })).sort((a, b) => b.v - a.v)[0]?.t);
     sign(state, board, e, best.t);
     if (mine) (portal.log ??= []).push([round, e.id, best.t]);
   }
