@@ -147,7 +147,7 @@ export function drawGrowth(g: CanvasRenderingContext2D, s: SeasonState, v: Growt
   const lw = 400;
   g.fillStyle = PANEL;
   g.fillRect(lx, LIST_Y - 16, lw, 340 - LIST_Y + 16);
-  const cols = { pos: lx + 6, name: lx + 36, cls: lx + 150, ovr: lx + 196, gain: lx + 252, d: lx + 284 };
+  const cols = { pos: lx + 6, name: lx + 36, cls: lx + 146, ovr: lx + 200, gain: lx + 254, d: lx + 286 };
   for (const [k, x] of Object.entries({ pos: 'POS', name: 'NAME', cls: 'CLASS', ovr: 'OVR', gain: '+', d: 'RAISED' })) {
     text(g, x, cols[k as keyof typeof cols], LIST_Y - 12, { color: DIM, shadow: false, size: 6 });
   }

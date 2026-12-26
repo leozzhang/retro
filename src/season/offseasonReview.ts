@@ -2,7 +2,9 @@ import type { Athlete } from '../data/athletes';
 import { classLabel } from '../data/athletes';
 import { anyCoach, coachName, GROUPS, type AnyRole, type Group } from '../data/coaches';
 import { athleteName, generatedAthlete, positionOrders, starters, teamRatingsRaw } from '../data/depth';
-import { overall, SLOT_POS, type Position } from '../data/positions';
+import { overall, OVR_WEIGHTS, SLOT_POS, type Position } from '../data/positions';
+import type { RatingKey } from '../data/ratings';
+import { TEAM_STATE } from '../data/fbs/geo';
 import { prospect } from '../data/recruits';
 import { joinYear } from '../data/rosterGen';
 import { teamById } from '../data/teams';
@@ -32,30 +34,17 @@ import { headCoachFor, squadFor, staffFor } from './world';
 /** Off in the tests that check the capture changes nothing. */
 export const REVIEW = { on: true, starStar: 80, pipeMin: 0.3, storyMax: 7 };
 
-/** Reasons as the cards read them. A coordinator's scheme reads OC or DC by the player's side. */
-export const REASON_LABEL: Record<string, string> = {
-  PT: 'EARLY PLAYING TIME', WIN: 'A WINNER', DEV: 'DEVELOPMENT', HOME: 'CLOSE TO HOME', NFL: 'THE NFL PATH', COACH: 'HIS RECRUITER',
-  SCHEME: 'THE SCHEME', DREAM: 'HIS DREAM SCHOOL', PIPE: 'THE PIPELINE', FIT: 'THE CULTURE', INT: "THE STAFF'S PITCH",
-  ROOM: 'THE LOCKER ROOM', FOLLOW: 'HIS OLD COACH', COACHED: 'A COACH WHO KNEW HIM', ABOVE: 'THE BIGGER STAGE',
-};
-
-/** The same, short enough for a table column (14). */
-export const REASON_SHORT: Record<string, string> = {
-  PT: 'PLAYING TIME', WIN: 'A WINNER', DEV: 'DEVELOPMENT', HOME: 'HOME', NFL: 'THE NFL PATH', COACH: 'HIS RECRUITER', SCHEME: 'THE SCHEME',
-  DREAM: 'DREAM SCHOOL', PIPE: 'THE PIPELINE', FIT: 'THE CULTURE', INT: 'THE PITCH', ROOM: 'LOCKER ROOM', FOLLOW: 'HIS OLD COACH',
-  COACHED: 'KNEW A COACH', ABOVE: 'BIGGER STAGE',
-};
-
-/** A transfer's PT reads as playing time, not early playing time. */
-export const reasonLabel = (k: string, kind: ReviewArrival['kind'], side?: string): string =>
-  k === 'PT' && kind === 'transfer' ? 'PLAYING TIME' : k === 'WIN' && kind === 'transfer' ? 'A CONTENDER' : k === 'SCHEME' && side ? `THE ${side}'S SCHEME` : REASON_LABEL[k] ?? k;
+/** A story card's line fits this many characters (render/reviewScreen.ts). */
+export const STORY_CHARS = 43;
 
 const STAR_POINTS: Record<number, number> = { 5: 100, 4: 60, 3: 30, 2: 12, 1: 5 };
 const ROLES: AnyRole[] = ['HC', 'OC', 'DC', ...GROUPS];
 const ABBR = (id: string) => teamById(id).abbr;
 const SCHOOL = (id: string) => teamById(id).school.toUpperCase();
 const roleWord = (r: string) => (r === 'HC' ? 'HEAD COACH' : r === 'OC' || r === 'DC' ? r : `${r} COACH`);
-export const coachLabel = (id: string): string => {
+/** A coach's name; YOU for the user (`you`: the review's, or its head coach id). */
+export const coachLabel = (id: string, you?: string | { you?: string }): string => {
+  if (id && id === (typeof you === 'string' ? you : you?.you)) return 'YOU';
   const c = anyCoach(id);
   return c ? coachName(c) : 'A COACH';
 };
@@ -107,22 +96,22 @@ export function buildReview(prev: SeasonState, state: SeasonState, gains: Offsea
   if (!REVIEW.on || !before) return;
   const u = state.config.userTeamId;
   if (u !== prev.config.userTeamId) return;
-  const sq = squadFor(state, u);
+  const grownSq = squadFor(state, u);
+  // The review is a briefing before the offseason's growth: every rating with its gain taken back out.
+  const grown = new Map(gains.map((g) => [g.athlete.id, g]));
+  const sq = { ...grownSq, athletes: grownSq.athletes.map((a) => withoutGain(a, grown.get(a.id))) };
   const prog = state.teamState[u]?.progress ?? {};
   const rs = prev.recruiting;
   const portal = prev.portal;
   const was = new Map(before.roster.map((r) => [r.id, r]));
   const nowStaff = staffIds(state, u);
+  const you = nowStaff.HC;
+  const label = (id: string) => coachLabel(id, you);
   const st = starters(sq);
   const slotOf = new Map<string, string>();
   for (const s of START_SLOTS) if (st[s] && !slotOf.has(st[s].id)) slotOf.set(st[s].id, s);
   const depth = new Map<string, string>();
   for (const [pos, list] of positionOrders(sq)) list.forEach((a, i) => depth.set(a.id, `${pos}${i + 1}`));
-  const grown = new Map(gains.map((g) => [g.athlete.id, g]));
-  const gainOf = (id: string) => {
-    const g = grown.get(id);
-    return g ? Math.round(g.to) - Math.round(g.from) : 0;
-  };
   const rng = (k: string) => mulberry32(hashString(`review:${state.seed}:${state.year}:${k}`));
 
   // ---- the staff: chairs that changed, and who left
@@ -134,7 +123,7 @@ export function buildReview(prev: SeasonState, state: SeasonState, gains: Offsea
     const h = hires.get(role);
     const changed = old && old !== id;
     const from = h?.from && h.from.includes(':') ? `${roleWord(h.from.slice(h.from.indexOf(':') + 1))} AT ${ABBR(h.from.slice(0, h.from.indexOf(':')))}` : h?.from === 'outside' ? 'OUTSIDE FBS' : h?.from === 'free' ? 'OUT OF COACHING' : changed ? 'A PROMOTION' : undefined;
-    return { id, role, name: coachLabel(id), ...(changed ? { hired: from ?? 'NEW', replaced: old } : {}), signees: [], pts: 0, followed: [], boughtIn: [] };
+    return { id, role, name: label(id), ...(changed && role !== 'HC' ? { hired: from ?? 'NEW', replaced: old } : {}), signees: [], pts: 0, followed: [], boughtIn: [] };
   });
   const coachBy = new Map(coaches.map((c) => [c.id, c]));
   const nowIds = new Set(Object.values(nowStaff));
@@ -142,7 +131,7 @@ export function buildReview(prev: SeasonState, state: SeasonState, gains: Offsea
     .filter(([, id]) => !nowIds.has(id))
     .map(([role, id]) => {
       const to = log.find((h) => h.id === id)?.chair;
-      return { role, id, name: coachLabel(id), ...(to ? { to: `${roleWord(to.slice(to.indexOf(':') + 1))} AT ${ABBR(to.slice(0, to.indexOf(':')))}` } : {}) };
+      return { role, id, name: label(id), ...(to ? { to: `${roleWord(to.slice(to.indexOf(':') + 1))} AT ${ABBR(to.slice(0, to.indexOf(':')))}` } : {}) };
     });
   // A coach's role on the user's staff now, or the chair he held before (he has left).
   const roleOf = (id: string) => Object.entries(nowStaff).find(([, x]) => x === id)?.[0] ?? Object.entries(before.staff).find(([, x]) => x === id)?.[0] ?? '';
@@ -179,7 +168,7 @@ export function buildReview(prev: SeasonState, state: SeasonState, gains: Offsea
       runner = why?.runner;
       week = why?.wk;
       const rid = why?.c ?? before.staff[g];
-      if (rid) recruiter = { id: rid, role: roleOf(rid) || g, what: nowIds.has(rid) ? 'LEAD RECRUITER' : 'LEAD RECRUITER, SINCE LEFT' };
+      if (rid) recruiter = { id: rid, role: roleOf(rid) || g, what: nowIds.has(rid) ? 'LEAD RECRUITER' : 'LEAD RECRUITER, GONE' };
       if (homes.has(a.id)) credit(nowStaff.HC, 'IN-HOME VISIT');
       // Pipelines: the program's in his state, and a coach's (the strongest on the staff).
       const progPipe = before.pipe[stt] ?? 0;
@@ -204,15 +193,17 @@ export function buildReview(prev: SeasonState, state: SeasonState, gains: Offsea
         const won = gm.result.home > gm.result.away;
         const vibe = rs.vibe[a.id] ?? 0;
         const verdict = vibe >= 0.25 ? 'LOVED IT' : vibe >= -0.05 ? 'LIKED IT' : vibe >= -0.4 ? 'LUKEWARM' : 'LEFT COLD';
-        visit = { game: gid, won, verdict, text: `${won ? 'THE' : 'A'} ${gm.result.home}-${gm.result.away} ${won ? 'WIN' : 'LOSS'} VS ${rank ? `#${rank} ` : ''}${SCHOOL(opp)}, WEEK ${gm.week}` };
+        visit = { game: gid, won, verdict, text: `${won ? 'WON' : 'LOST'} ${Math.max(gm.result.home, gm.result.away)}-${Math.min(gm.result.home, gm.result.away)} VS ${rank ? `#${rank} ` : ''}${ABBR(opp)}` };
       }
       // Flavor: a second voice in the recruitment when no fact names one (seeded, about half the time).
       if (!credits.length && side && nowStaff[side] !== rid && rng(`second:${a.id}`)() < 0.5) {
-        credit(nowStaff[side], ['STAYED IN TOUCH ALL FALL', 'SAT IN ON THE OFFICIAL VISIT', 'WATCHED HIS FILM FIRST'][Math.floor(rng(`line:${a.id}`)() * 3)]);
+        credit(nowStaff[side], ['STAYED IN TOUCH ALL FALL', 'AT HIS OFFICIAL VISIT', 'WATCHED HIS FILM FIRST'][Math.floor(rng(`line:${a.id}`)() * 3)]);
       }
     }
+    let round: number | undefined;
     if (kind === 'transfer' && portal) {
       const why = portal.why?.[a.id];
+      round = why?.round;
       reasons = shares(why?.edge && Object.keys(why.edge).length ? why.edge : why?.terms);
       runner = why?.runner;
       promise = why?.promise === 'start' ? 'PROMISED A START' : why?.promise === 'snaps' ? 'PROMISED SNAPS' : undefined;
@@ -225,15 +216,16 @@ export function buildReview(prev: SeasonState, state: SeasonState, gains: Offsea
     }
     if (kind === 'walkon') recruiter = undefined;
     const ovr = overall(a.r, a.pos);
+    const rt = (Object.entries(OVR_WEIGHTS[a.pos]) as [RatingKey, number][]).sort((x, y) => y[1] - x[1]).slice(0, 6).map(([k]): [string, number] => [k, a.r[k]]);
     const ar: ReviewArrival = {
       id: a.id, kind, name: athleteName(a).toUpperCase(), pos: a.pos, num: a.num, skin: a.skin, ovr, pot: a.potential, dev: a.dev, cls: classLabel(a),
       stars: a.stars, ...(p ? { rank: p.rank, posRank: p.posRank } : {}), city: a.hometown.city.toUpperCase(), st: stt,
-      ...(kind === 'transfer' ? { from: tr } : {}), depth: depth.get(a.id) ?? a.pos, ...(slotOf.has(a.id) ? { slot: slotOf.get(a.id)! } : {}),
+      ...(kind === 'transfer' ? { from: tr } : {}), depth: depth.get(a.id) ?? a.pos, ...(slotOf.has(a.id) ? { slot: slotOf.get(a.id)! } : {}), rt,
       reasons, ...(recruiter ? { recruiter } : {}), credits, ...(visit ? { visit } : {}), ...(homes.has(a.id) ? { inHome: true } : {}),
       ...(pipe ? { pipe } : {}), ...(followed ? { followed } : {}), ...(promise ? { promise } : {}), ...(flip ? { flip } : {}), ...(runner ? { runner } : {}),
-      ...(week !== undefined ? { week } : {}), hook: '',
+      ...(week !== undefined ? { week } : {}), ...(round !== undefined ? { round } : {}), ...(kind !== 'walkon' && stt === TEAM_STATE[u] ? { inState: true } : {}), hook: '',
     };
-    ar.hook = hookOf(ar, side);
+    ar.hook = hookOf(ar, label);
     arrivals.push(ar);
     // The board: the lead recruiter's signees and star points; who followed whom; who bought into a scheme.
     const lead = recruiter && coachBy.get(recruiter.id);
@@ -258,8 +250,9 @@ export function buildReview(prev: SeasonState, state: SeasonState, gains: Offsea
     const d = gone.get(r.id);
     const to = portal?.commits[r.id];
     const e = portal?.entrants.find((x) => x.id === r.id);
-    const why = pk ? `DRAFTED RD ${pk.round}, ${pk.city.toUpperCase()}` : d?.why === 'grad' ? 'GRADUATED' : d ? 'DECLARED, UNDRAFTED' : to && to !== u ? `TRANSFERRED TO ${ABBR(to)}` : e ? 'LEFT FBS' : 'LEFT THE ROSTER';
-    out.push({ id: r.id, name: r.name, pos: r.pos, ovr: r.ovr, ...(r.slot ? { slot: r.slot } : {}), why, ...(to && to !== u ? { to } : {}) });
+    const why = pk ? `DRAFTED RD ${pk.round}, ${pk.city.toUpperCase()}` : d?.why === 'grad' ? 'GRADUATED' : d ? 'DECLARED, UNDRAFTED' : to && to !== u ? `TRANSFERRED TO ${ABBR(to)}` : e ? 'ENTERED THE PORTAL, NO FBS SCHOOL' : 'LEFT THE ROSTER';
+    const viaPortal = !pk && !d && (!!(to && to !== u) || !!e);
+    out.push({ id: r.id, name: r.name, pos: r.pos, ovr: r.ovr, ...(r.slot ? { slot: r.slot } : {}), why, ...(to && to !== u ? { to } : {}), ...(viaPortal ? { portal: true } : {}) });
   }
   out.sort((a, b) => b.ovr - a.ovr);
 
@@ -272,8 +265,8 @@ export function buildReview(prev: SeasonState, state: SeasonState, gains: Offsea
     const nowSt = slots.map((s) => st[s]).filter((a, i, all): a is Athlete => !!a && all.findIndex((x) => x?.id === a.id) === i);
     const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
     const bef = mean(beforeSt.map((r) => r.ovr));
-    const grownNow = mean(nowSt.map((a) => overall(a.r, a.pos)));
-    const aft = mean(nowSt.map((a) => overall(a.r, a.pos) - gainOf(a.id)));
+    const aft = mean(nowSt.map((a) => overall(a.r, a.pos)));
+    const grownNow = mean(nowSt.map((a) => overall(grownSq.athletes.find((x) => x.id === a.id)?.r ?? a.r, a.pos)));
     const lost = out.filter((x) => groupOf(x.pos) === g);
     const fresh: ReviewRoom['fresh'] = [];
     for (const s of slots) {
@@ -314,20 +307,21 @@ export function buildReview(prev: SeasonState, state: SeasonState, gains: Offsea
   const growth: ReviewGrowth[] = gains
     .filter((g) => here.has(g.athlete.id))
     .map((g) => {
-      const a = sq.athletes.find((x) => x.id === g.athlete.id)!;
+      const a = grownSq.athletes.find((x) => x.id === g.athlete.id)!;
       return { id: a.id, name: athleteName(a).toUpperCase(), pos: a.pos, cls: classLabel(g.athlete), from: Math.round(g.from), to: Math.round(g.to), d: { ...g.d } as Record<string, number> };
     })
     .sort((a, b) => b.to - b.from - (a.to - a.from) || b.to - a.to);
   const bowl = prev.games.some((g) => (g.kind === 'bowl' || g.kind === 'cfp') && g.result && (g.home === u || g.away === u));
 
   // ---- the season behind it
-  const trNow = teamRatingsRaw(sq);
+  const trPre = teamRatingsRaw(sq);
+  const trNow = teamRatingsRaw(grownSq);
   const units: OffseasonReview['season']['units'] = {
-    OFF: [before.units.OFF, r1(trNow.off - unitGain(st, gainOf, 'off')), r1(trNow.off)],
-    DEF: [before.units.DEF, r1(trNow.def - unitGain(st, gainOf, 'def')), r1(trNow.def)],
-    ST: [before.units.ST, r1(trNow.st), r1(trNow.st)],
+    OFF: [before.units.OFF, r1(trPre.off), r1(trNow.off)],
+    DEF: [before.units.DEF, r1(trPre.def), r1(trNow.def)],
+    ST: [before.units.ST, r1(trPre.st), r1(trNow.st)],
   };
-  const preGrowth = r1(trNow.ovr - (0.45 * (trNow.off - units.OFF[1]) + 0.45 * (trNow.def - units.DEF[1])));
+  const preGrowth = r1(trPre.ovr);
   const post = prev.games.filter((g) => (g.kind === 'bowl' || g.kind === 'cfp') && g.result && (g.home === u || g.away === u)).sort((a, b) => a.week - b.week).pop();
   let bowlText: string | undefined;
   if (post?.result) {
@@ -342,7 +336,7 @@ export function buildReview(prev: SeasonState, state: SeasonState, gains: Offsea
   const slots = START_SLOTS.filter((x) => st[x]);
   const startersBack = slots.filter((x) => before.roster.some((r) => r.id === st[x].id && r.slot)).length;
   const review: OffseasonReview = {
-    year: state.year, team: u,
+    year: state.year, team: u, you,
     season: {
       w: before.w, l: before.l, ap: before.ap, ...(bowlText ? { bowl: bowlText } : {}), standing: [r1(priorStanding), r1(standingOf(prev, u))],
       classRank: ranks.findIndex((r) => r.team === u) + 1, classN, ovr: [before.ovr, preGrowth, r1(trNow.ovr)], units, back: startersBack, slots: slots.length,
@@ -354,13 +348,15 @@ export function buildReview(prev: SeasonState, state: SeasonState, gains: Offsea
 }
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
-const mean2 = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
-/** A unit's growth: its starters' mean gain, weighted like the unit (close enough for the review's line). */
-function unitGain(st: Record<string, Athlete>, gainOf: (id: string) => number, unit: 'off' | 'def'): number {
-  const slots = START_SLOTS.filter((s) => s !== 'K' && s !== 'P' && st[s] && (['QB', 'RB', 'WR', 'TE', 'OL'].includes(groupOf(SLOT_POS[s])) === (unit === 'off')));
-  return mean2(slots.map((s) => gainOf(st[s].id)));
+/** An athlete with his offseason gain taken back out (growth only adds `d`). */
+function withoutGain(a: Athlete, g: OffseasonGain | undefined): Athlete {
+  if (!g || !Object.keys(g.d).length) return a;
+  const r = { ...a.r };
+  for (const [k, v] of Object.entries(g.d) as [RatingKey, number][]) r[k] -= v;
+  return { ...a, r };
 }
+
 
 /** A coach id's chair word when he's on no staff the review knows. */
 function roleWordShort(id: string): string {
@@ -368,96 +364,118 @@ function roleWordShort(id: string): string {
   return c && 'role' in c ? String((c as { role: string }).role) : '';
 }
 
-/** One line on why he's here, most telling fact first. */
-function hookOf(a: ReviewArrival, side: string | undefined): string {
-  if (a.followed) return `FOLLOWED ${roleWord(a.followed.role === 'HC' ? 'HC' : a.followed.role)} ${coachLabel(a.followed.id)} FROM ${ABBR(a.from!)}`;
-  if (a.flip) return `FLIPPED FROM ${SCHOOL(a.flip)}`;
-  if (a.visit?.won && a.visit.verdict === 'LOVED IT') return `SOLD ON ${a.visit.text}`;
-  if (a.slot) return a.kind === 'transfer' ? `STARTS AT ${a.slot} RIGHT AWAY` : `A TRUE FRESHMAN STARTER AT ${a.slot}`;
-  if (a.pipe?.kind === 'coach' && a.pipe.id) return `${coachLabel(a.pipe.id)}'S ${a.st} PIPELINE`;
-  const top = a.reasons[0];
-  if (a.kind === 'walkon') return 'A WALK-ON. FILLS OUT THE ROOM';
-  if (top) return `CAME FOR ${reasonLabel(top.k, a.kind, side)}`;
-  return a.kind === 'transfer' ? `TRANSFER FROM ${ABBR(a.from!)}` : 'SIGNED ON SIGNING DAY';
+/** "MARCUS HENDERSON" as "M. HENDERSON". */
+const initial = (name: string): string => {
+  const parts = name.split(' ');
+  return parts.length > 1 ? `${parts[0][0]}. ${parts.slice(1).join(' ')}` : name;
+};
+
+/** The first of the candidates that fits a story card's line; the last one is cut if none does. */
+function fits(...cands: (string | false | 0 | undefined)[]): string {
+  const ok = cands.filter((c): c is string => !!c);
+  return ok.find((c) => c.length <= STORY_CHARS) ?? ok[ok.length - 1].slice(0, STORY_CHARS);
 }
 
-/** The headline cards, most important first. */
+/** One line on how he got here, the most telling fact first. Facts only. */
+function hookOf(a: ReviewArrival, label: (id: string) => string): string {
+  if (a.followed) return `FOLLOWED ${label(a.followed.id)} FROM ${ABBR(a.from!)}`;
+  if (a.flip) return `FLIPPED FROM ${SCHOOL(a.flip)}`;
+  if (a.slot) return a.kind === 'transfer' ? `STARTS AT ${a.slot} RIGHT AWAY` : `A TRUE FRESHMAN STARTER AT ${a.slot}`;
+  if (a.visit?.won) return `VISITED: ${a.visit.text}`;
+  if (a.pipe?.kind === 'coach' && a.pipe.id) return `${label(a.pipe.id)}'S ${a.st} PIPELINE`;
+  if (a.kind === 'walkon') return 'A WALK-ON';
+  if (a.runner) return `BEAT OUT ${SCHOOL(a.runner)}`;
+  if (a.kind === 'transfer') return `TRANSFER FROM ${ABBR(a.from!)}`;
+  return a.week !== undefined ? `COMMITTED IN WEEK ${a.week}` : 'SIGNED ON SIGNING DAY';
+}
+
+/** The headline cards, most important first. Each is a title and one fact line, both short enough for the card. */
 function storiesOf(r: OffseasonReview): ReviewStory[] {
   const out: (ReviewStory & { w: number })[] = [];
-  const name = (id: string) => r.arrivals.find((a) => a.id === id)?.name ?? r.rooms.flatMap((x) => x.depth).find((d) => d.id === id)?.name ?? '';
+  const label = (id: string) => coachLabel(id, r.you);
   const byId = new Map(r.arrivals.map((a) => [a.id, a]));
+  const ovrOf = (id: string) => byId.get(id)?.ovr ?? r.rooms.flatMap((x) => x.depth).find((d) => d.id === id)?.ovr;
   // Replacing a star: a starter of `starStar`+ gone, and who has his slot now.
   for (const room of r.rooms) {
     for (const f of room.fresh) {
       const lost = room.lost.find((l) => l.id === f.was);
       if (!lost || lost.ovr < REVIEW.starStar - 8) continue;
-      const now = room.depth.find((d) => d.id === f.id);
+      const o = ovrOf(f.id);
       out.push({
-        kind: 'replace', title: `REPLACING ${lost.pos} ${lost.name}`, id: f.id, w: 10 + (lost.ovr - 70) / 5 + (lost.pos === 'QB' ? 4 : 0),
-        lines: [`HE WAS ${lost.ovr} OVR. ${lost.why}`, `NOW: ${f.name}${now ? ` (${now.ovr})` : ''}, ${f.who}`],
+        kind: 'replace', title: fits(`REPLACING ${lost.pos} ${lost.name}`, `REPLACING ${lost.pos} ${initial(lost.name)}`), id: f.id,
+        w: 10 + (lost.ovr - 70) / 5 + (lost.pos === 'QB' ? 4 : 0),
+        line: fits(`${initial(f.name)}${o ? `, ${o} OVR` : ''}, ${f.who}`, `${initial(f.name)}, ${f.who}`, initial(f.name)),
       });
     }
   }
   for (const a of r.arrivals) {
     if (a.followed) {
-      out.push({ kind: 'follow', title: 'FOLLOWED HIS COACH', id: a.id, w: 9 + (a.ovr - 70) / 10, lines: [`${a.pos} ${a.name}, ${a.ovr} OVR, FROM ${ABBR(a.from!)}`, `${a.followed.n} SEASON${a.followed.n > 1 ? 'S' : ''} UNDER ${coachLabel(a.followed.id)} THERE`] });
+      out.push({
+        kind: 'follow', title: fits(`FOLLOWED ${label(a.followed.id)} FROM ${ABBR(a.from!)}`, 'FOLLOWED HIS COACH'), id: a.id, w: 9 + (a.ovr - 70) / 10,
+        line: fits(`${a.pos} ${initial(a.name)}, ${a.ovr} OVR, ${a.followed.n} YR${a.followed.n > 1 ? 'S' : ''} WITH HIM`, `${a.pos} ${initial(a.name)}, ${a.ovr} OVR`),
+      });
     }
-    if (a.flip) out.push({ kind: 'flip', title: `FLIPPED FROM ${ABBR(a.flip)}`, id: a.id, w: 6 + a.stars, lines: [`${a.stars}-STAR ${a.pos} ${a.name}`, a.recruiter ? `${coachLabel(a.recruiter.id)} KEPT AFTER HIM` : 'HE CHANGED HIS MIND'] });
+    if (a.flip) out.push({ kind: 'flip', title: `FLIPPED FROM ${ABBR(a.flip)}`, id: a.id, w: 6 + a.stars, line: fits(`${a.stars}-STAR ${a.pos} ${a.name}`, `${a.stars}-STAR ${a.pos} ${initial(a.name)}`) });
   }
-  // A new coordinator, and the players who came for his scheme.
+  // New coaches: where from, and who came with them or for them.
   for (const c of r.staff) {
     if (!c.hired) continue;
+    const chair = c.role === 'OC' || c.role === 'DC' ? c.role : roleWord(c.role);
+    const title = fits(`THE NEW ${chair}: ${c.name}`, `THE NEW ${chair}`);
     if (c.role !== 'OC' && c.role !== 'DC') {
-      // A new position coach (or head coach): where he came from, and what he's done already.
-      const got = c.followed.length ? `${c.followed.length} FOLLOWED HIM: ${c.followed.slice(0, 2).map(name).join(', ')}` : c.signees.length ? `${c.signees.length} ARRIVAL${c.signees.length > 1 ? 'S' : ''} ALREADY HIS` : 'HIS ROOM IS HIS TO BUILD NOW';
-      out.push({ kind: 'coach', title: `THE NEW ${roleWord(c.role)}: ${c.name}`, w: (c.role === 'HC' ? 9 : 6.5) + c.followed.length * 2, lines: [`HIRED FROM ${c.hired}`, got] });
+      const k = c.followed.length;
+      out.push({
+        kind: 'coach', title, coach: c.id, w: 6.5 + k * 2,
+        line: fits(k && `FROM ${c.hired}. ${k} FOLLOWED HIM`, k && `${k} FOLLOWED HIM FROM ${c.hired}`, `FROM ${c.hired}`),
+      });
       continue;
     }
-    const n = c.boughtIn.length + c.followed.length + c.signees.length;
+    const k = c.boughtIn.length;
     out.push({
-      kind: 'scheme', title: `THE NEW ${c.role}: ${c.name}`, w: 8 + c.boughtIn.length,
-      lines: [`HIRED FROM ${c.hired}`, c.boughtIn.length ? `${c.boughtIn.length} CAME FOR HIS SCHEME: ${c.boughtIn.slice(0, 2).map(name).join(', ')}` : n ? `${n} ARRIVAL${n > 1 ? 'S' : ''} TIED TO HIM` : 'HIS FIRST CLASS COMES NEXT YEAR'],
+      kind: 'scheme', title, coach: c.id, w: 8 + k,
+      line: fits(k && `FROM ${c.hired}. ${k} CAME FOR HIS SCHEME`, k && `${k} CAME FOR HIS SCHEME`, `FROM ${c.hired}`),
     });
   }
-  // Last season on the trail: a winner sells, a loser has to sell something else.
+  // Last season on the trail.
   const hs = r.arrivals.filter((a) => a.kind === 'hs');
-  const forWin = hs.filter((a) => a.reasons.slice(0, 2).some((x) => x.k === 'WIN'));
   const visited = hs.filter((a) => a.visit?.won);
   const winning = r.season.w >= r.season.l + 3 || r.season.ap > 0;
-  if (hs.length && (forWin.length || visited.length) && winning) {
+  const rank = r.season.classRank ? `NO. ${r.season.classRank} CLASS` : `${hs.length} SIGNED`;
+  if (hs.length && winning && (visited.length || (r.season.classRank && r.season.classRank <= 30))) {
+    const v0 = visited[0];
     out.push({
-      kind: 'win', title: `${r.season.w}-${r.season.l} SOLD THE CLASS`, w: 9 + forWin.length / 2,
-      lines: [`${forWin.length} OF ${hs.length} SIGNEES CAME FOR A WINNER`, visited.length ? `${visited.length} VISITED FOR A WIN: ${visited.slice(0, 2).map((a) => a.name).join(', ')}` : `STANDING ${r.season.standing[0]} TO ${r.season.standing[1]}`],
+      kind: 'win', title: `${r.season.w}-${r.season.l} SOLD THE CLASS`, w: 9 + visited.length / 2, ...(v0 ? { id: v0.id } : {}),
+      line: fits(
+        visited.length > 1 && `${rank}. ${visited.length} SIGNED AFTER A WIN VISIT`,
+        v0 && `${rank}. ${initial(v0.name)} SIGNED AFTER A WIN VISIT`, rank,
+      ),
     });
   } else if (hs.length && !winning) {
-    const tally = new Map<string, number>();
-    for (const a of hs) if (a.reasons[0]) tally.set(a.reasons[0].k, (tally.get(a.reasons[0].k) ?? 0) + 1);
-    const top = [...tally.entries()].sort((a, b) => b[1] - a[1])[0];
-    out.push({
-      kind: 'win', title: `${hs.length} SIGNED AFTER ${r.season.w}-${r.season.l}`, w: 7,
-      lines: [top ? `TOP REASON: ${REASON_LABEL[top[0]]} (${top[1]} OF ${hs.length})` : 'THE STAFF KEPT THE CLASS TOGETHER', `CLASS RANK NO. ${r.season.classRank}`],
-    });
+    out.push({ kind: 'win', title: `${hs.length} SIGNED AFTER ${r.season.w}-${r.season.l}`, w: 7, line: rank });
   }
   // A pipeline that delivered.
   const best = Object.entries(r.states).sort((a, b) => b[1].n - a[1].n)[0];
   if (best && best[1].n >= 3) {
     out.push({
-      kind: 'pipeline', title: `THE ${best[0]} PIPELINE`, w: 6 + best[1].n,
-      lines: [`${best[1].n} SIGNEES FROM ${best[0]}`, best[1].coach ? `${coachLabel(best[1].coach)}'S TERRITORY` : `PROGRAM PIPELINE ${Math.round(best[1].pipe[0] * 100)} TO ${Math.round(best[1].pipe[1] * 100)}`],
+      kind: 'pipeline', title: `THE ${best[0]} PIPELINE`, w: 6 + best[1].n, ...(best[1].coach ? { coach: best[1].coach } : {}),
+      line: fits(best[1].coach && `${best[1].n} SIGNEES, ${label(best[1].coach)}'S TERRITORY`, `${best[1].n} SIGNEES FROM ${best[0]}`),
     });
   }
   // The best in-state signee.
-  const local = hs.filter((a) => a.stars >= 4 && a.reasons.some((x) => x.k === 'HOME')).sort((a, b) => (a.rank ?? 9999) - (b.rank ?? 9999))[0];
-  if (local) out.push({ kind: 'hometown', title: 'KEPT HIM HOME', id: local.id, w: 7 + local.stars, lines: [`${local.stars}-STAR ${local.pos} ${local.name}`, `FROM ${local.city}, ${local.st}. NO. ${local.rank} NATIONALLY`] });
+  const local = hs.filter((a) => a.stars >= 4 && a.inState).sort((a, b) => (a.rank ?? 9999) - (b.rank ?? 9999))[0];
+  if (local) out.push({ kind: 'hometown', title: 'KEPT HIM HOME', id: local.id, w: 7 + local.stars, line: fits(`${local.stars}-STAR ${local.pos} ${initial(local.name)}, ${local.city}`, `${local.stars}-STAR ${local.pos} ${initial(local.name)}`) });
   // The biggest transfer.
   const featured = new Set(out.map((x) => x.id).filter(Boolean));
   const big = r.arrivals.filter((a) => a.kind === 'transfer' && !a.followed && !featured.has(a.id)).sort((a, b) => b.ovr - a.ovr)[0];
-  if (big) out.push({ kind: 'transfer', title: 'THE BIG GET', id: big.id, w: 6 + (big.ovr - 70) / 4, lines: [`${big.pos} ${big.name}, ${big.ovr} OVR, FROM ${ABBR(big.from!)}`, big.hook] });
+  if (big) out.push({ kind: 'transfer', title: 'THE BIG GET', id: big.id, w: 6 + (big.ovr - 70) / 4, line: fits(`${big.pos} ${big.name}, ${big.ovr} OVR, FROM ${ABBR(big.from!)}`, `${big.pos} ${initial(big.name)}, ${big.ovr} OVR, FROM ${ABBR(big.from!)}`) });
   // The recruiter of the year.
   const rec = [...r.staff].sort((a, b) => b.pts - a.pts)[0];
   if (rec && rec.signees.length >= 2) {
     const top = rec.signees.map((id) => byId.get(id)!).filter(Boolean).sort((a, b) => b.stars - a.stars || (a.rank ?? 9999) - (b.rank ?? 9999))[0];
-    out.push({ kind: 'recruiter', title: 'TOP RECRUITER', w: 6.5, lines: [`${roleWord(rec.role)} ${rec.name}: ${rec.signees.length} SIGNEES, ${rec.pts} POINTS`, top ? `BEST GET: ${top.stars}-STAR ${top.pos} ${top.name}` : ''] });
+    out.push({
+      kind: 'recruiter', title: fits(`TOP RECRUITER: ${rec.role} ${rec.name}`, `TOP RECRUITER: ${rec.name}`), coach: rec.id, w: 6.5,
+      line: fits(top && `${rec.signees.length} SIGNED. BEST: ${top.stars}-STAR ${top.pos} ${initial(top.name)}`, `${rec.signees.length} SIGNED`),
+    });
   }
   // The best of each kind first, then the rest by weight.
   out.sort((a, b) => b.w - a.w);

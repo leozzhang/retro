@@ -1069,9 +1069,12 @@ export interface ReviewArrival {
   st: string;
   /** A transfer's old school, and his overall when he entered. */
   from?: string;
-  /** Depth spot now ("QB1"), and the starting slot if he starts. */
+  /** Depth spot now ("QB1"), and the starting slot if he starts (before the offseason's growth). */
   depth: string;
   slot?: string;
+  /** His position's key ratings (the six `OVR_WEIGHTS` weighs most) before the offseason's growth. */
+  rt: [string, number][];
+  /** The edge terms of his choice, kept only for a coordinator's "came for his scheme" list; never shown. */
   reasons: ReviewReason[];
   recruiter?: ReviewCredit;
   credits: ReviewCredit[];
@@ -1084,6 +1087,10 @@ export interface ReviewArrival {
   flip?: string;
   runner?: string;
   week?: number;
+  /** A transfer's portal round (0: signed before the rounds). */
+  round?: number;
+  /** His hometown is in the school's state. */
+  inState?: boolean;
   hook: string;
 }
 
@@ -1096,6 +1103,8 @@ export interface ReviewLoss {
   why: string;
   /** A transfer's new school. */
   to?: string;
+  /** He left through the portal (landed somewhere or not). */
+  portal?: boolean;
 }
 
 export interface ReviewRoom {
@@ -1117,7 +1126,7 @@ export interface ReviewCoach {
   id: string;
   role: string;
   name: string;
-  /** NEW (hired this offseason, from where), or the coach he replaced. */
+  /** Hired this offseason: where from ("WR COACH AT TEX"); the coach he replaced. */
   hired?: string;
   replaced?: string;
   signees: string[];
@@ -1139,14 +1148,18 @@ export interface ReviewGrowth {
 export interface ReviewStory {
   kind: 'replace' | 'follow' | 'scheme' | 'coach' | 'win' | 'pipeline' | 'hometown' | 'transfer' | 'flip' | 'recruiter';
   title: string;
+  /** The player it's about (a click opens his card), or the coach (STAFF). */
   id?: string;
-  lines: string[];
+  coach?: string;
+  line: string;
 }
 
 /** The offseason as the user sees it when the new season opens (season/offseasonReview.ts). Display only. */
 export interface OffseasonReview {
   year: number;
   team: string;
+  /** The user's head coach id: YOU wherever he's named. */
+  you?: string;
   seen?: boolean;
   season: {
     w: number; l: number; ap: number; bowl?: string; standing: [number, number]; classRank: number; classN: number;

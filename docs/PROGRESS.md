@@ -2,6 +2,25 @@
 
 _Last updated: 2026-12-26_
 
+## The offseason review, cleanup pass (2026-12-26)
+From playing the first build:
+- **A briefing before growth.** Every number on the review (players, depth, starters, rooms, key ratings, team and units) is before the offseason's growth: `buildReview` takes each gain back out of the ratings. Team and unit OVR are exact now; the old approximation is gone. The gains appear on OFFSEASON GROWTH only.
+- **YOU.** The head coach reads YOU everywhere on the review (`review.you`, `coachLabel(id, you)`).
+- **No more reason shares.** WHY THEY CAME and each card's WHY HE SIGNED are gone. In their place:
+  - HOW THEY WERE WON: counts only, with names on hover;
+  - BEAT OUT: the runner-up schools;
+  - on each card, HOW WE GOT HIM: when he committed, the visit, the in-home, the pipeline, the flip or the school he picked you over.
+
+  The appeal terms are still recorded, and only name a coordinator's CAME FOR HIS SCHEME players.
+- **TRANSFERS OUT** lists only portal departures (`ReviewLoss.portal`).
+- **STAFF:** the FOLLOW, SCHEME and PTS columns are gone, and THIS OFFSEASON says only where a hire came from. Hover or select a coach for whom he replaced, his followers, his scheme's players, and his recruits.
+- **Layout:**
+  - Story cards have a title and one line, built to fit, and a click opens what each is about.
+  - Hooks and stories use facts only.
+  - Long credit tags are shortened; the portal and growth list columns are spaced out; the list tabs' click hit the row above and now hits the right one.
+  - A cut audit (`globalThis.__reviewCuts`) is empty on every tab for Georgia, Kansas and Nebraska.
+- Tests: `src/offseasonReview.test.ts` checks the arrivals' OVRs are before growth, YOU, the portal flags and the story lengths (4 tests).
+
 ## The offseason review: THE NEW-LOOK <SCHOOL> and OFFSEASON GROWTH (2026-12-26)
 Why: the offseason ended on two 8-row Week Wrap cards (NEW ARRIVALS, NEW STARTERS), with no scrolling and no reasons. Nothing showed why anyone came, which coach landed him, the pipelines, the rooms that were gutted, the staff's changes, what last season did for recruiting, or the offseason's XP.
 

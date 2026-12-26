@@ -1,13 +1,9 @@
 import { teamById, type Team } from '../data/teams';
 import { DEV_LABEL, type Athlete, type DevTrait } from '../data/athletes';
-import { OVR_WEIGHTS } from '../data/positions';
 import { TEAM_STATE } from '../data/fbs/geo';
-import type { RatingKey } from '../data/ratings';
 import { VIEW_W } from '../engine/constants';
 import type { Input } from '../engine/input';
-import { coachLabel, reasonLabel, REASON_LABEL, REASON_SHORT } from '../season/offseasonReview';
-import { SIDE_OF } from '../season/coordDraw';
-import { groupOf } from '../season/emphasis';
+import { coachLabel as coachLabel0 } from '../season/offseasonReview';
 import type { OffseasonReview, ReviewArrival, ReviewLoss, ReviewRoom, ReviewStory, SeasonState } from '../season/types';
 import { drawHint } from './hud';
 import { coachLink, linkAt as linkAt0, linkText, playerLink, teamLink, type Link } from './links';
@@ -48,6 +44,8 @@ export interface ReviewView {
   t: number;
   /** Opened again from the TEAM page: CONTINUE reads BACK. */
   again: boolean;
+  /** STAFF: the row under the mouse, previewed in the detail panel. */
+  hover?: number;
 }
 
 export const newReviewView = (again = false): ReviewView => ({ tab: 0, sel: 0, top: 0, room: 0, scroll: 0, sort: 0, mx: 0, my: 0, t: 0, again });
@@ -74,14 +72,23 @@ const abbr = (id: string) => teamById(id).abbr;
 export const short = (name: string, n = 14): string => {
   const parts = name.split(' ');
   const s = parts.length > 1 ? `${parts[0][0]}. ${parts.slice(1).join(' ')}` : name;
-  return s.length > n ? s.slice(0, n) : s;
+  return fit(s, n);
 };
-const fit = (s: string, n: number) => (s.length > n ? s.slice(0, n) : s);
+/**
+ * Cut to `n` characters. Every cut is recorded on `globalThis.__reviewCuts` when that array exists (the
+ * browser audit sets it): the pages are laid out so that nothing should need cutting.
+ */
+export function fit(s: string, n: number): string {
+  if (s.length <= n) return s;
+  (globalThis as { __reviewCuts?: string[] }).__reviewCuts?.push(s);
+  return s.slice(0, n);
+}
+/** A coach's name in this review: YOU for the user. */
+let youId: string | undefined;
+const coachLabel = (id: string) => coachLabel0(id, youId);
 /** His last name (everything after the first), cut to `n`. */
 const last = (name: string, n: number) => fit(name.includes(' ') ? name.slice(name.indexOf(' ') + 1) : name, n);
 const NEED_COLOR: Record<ReviewRoom['need'], string> = { GUTTED: RED, THIN: ORANGE, RELOADED: GREEN, SET: SOFT };
-const sideOf = (a: Pick<ReviewArrival, 'pos'>) => SIDE_OF[groupOf(a.pos)];
-const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 /** The arrivals a list tab shows, in its order. */
 export function classRows(r: OffseasonReview, sort: number): ReviewArrival[] {
@@ -99,10 +106,13 @@ type TRow = { in: ReviewArrival } | { out: ReviewLoss } | { head: string };
 export function transferRows(r: OffseasonReview): TRow[] {
   const tin = r.arrivals.filter((a) => a.kind === 'transfer').sort((a, b) => b.ovr - a.ovr);
   return [
-    { head: `IN: ${tin.length} TRANSFER${tin.length === 1 ? '' : 'S'}` }, ...tin.map((a) => ({ in: a })),
-    { head: `OUT: ${r.out.length} GONE` }, ...r.out.map((o) => ({ out: o })),
+    { head: tin.length ? `IN: ${tin.length} TRANSFER${tin.length === 1 ? '' : 'S'}` : 'IN: NONE' }, ...tin.map((a) => ({ in: a })),
+    { head: portalOut(r).length ? `OUT: ${portalOut(r).length} TO THE PORTAL` : 'OUT: NONE TO THE PORTAL' }, ...portalOut(r).map((o) => ({ out: o })),
   ];
 }
+
+/** The players who left through the portal (not graduates, the draft or early entrants). */
+export const portalOut = (r: OffseasonReview): ReviewLoss[] => r.out.filter((o) => o.portal);
 
 const rowCount = (r: OffseasonReview, v: ReviewView): number => {
   const tab = REVIEW_TABS[v.tab];
@@ -139,6 +149,14 @@ export function updateReview(s: SeasonState, v: ReviewView, input: Input, dt: nu
     if (link) return link;
   }
   const name = REVIEW_TABS[v.tab];
+  youId = r.you;
+  if (name === 'OVERVIEW') {
+    if (pressed) {
+      const i = r.stories.slice(0, STORY_N).findIndex((_, k) => inBox(storyRect(k), x, y));
+      if (i >= 0) openStory(r, v, r.stories[i]);
+    }
+    return undefined;
+  }
   const step = (input.hit('KeyS', 'ArrowDown') ? 1 : 0) - (input.hit('KeyW', 'ArrowUp') ? 1 : 0);
   const wheel = Math.sign(input.mouse.wheel);
   if (name === 'ROOMS') {
@@ -146,7 +164,7 @@ export function updateReview(s: SeasonState, v: ReviewView, input: Input, dt: nu
     if (step) Object.assign(v, { room: (v.room + step * 3 + 9) % 9, scroll: 0 });
     if (input.hit('KeyQ')) Object.assign(v, { room: (v.room + 8) % 9, scroll: 0 });
     if (input.hit('KeyE')) Object.assign(v, { room: (v.room + 1) % 9, scroll: 0 });
-    if (wheel) v.scroll = Math.max(0, Math.min(roomLines(r, r.rooms[v.room]).length - 20, v.scroll + wheel * 2));
+    if (wheel) v.scroll = Math.max(0, Math.min(roomLines(r, r.rooms[v.room]).length - 24, v.scroll + wheel * 2));
     return undefined;
   }
   if (name === 'HOMETOWNS') {
@@ -163,10 +181,11 @@ export function updateReview(s: SeasonState, v: ReviewView, input: Input, dt: nu
   const count = rowCount(r, v);
   if (!count) return undefined;
   const shown = name === 'STAFF' ? r.staff.length : LIST_ROWS;
+  if (name === 'STAFF') v.hover = staffRowAt(r, x, y);
   const move = step + (x < DETAIL_X || name === 'STAFF' ? wheel : 0);
   if (move) v.sel = Math.max(0, Math.min(count - 1, v.sel + move));
   if (pressed) {
-    const listY = name === 'STAFF' ? STAFF_Y : LIST_Y;
+    const listY = name === 'STAFF' ? STAFF_Y + 4 : LIST_Y + 8;
     const i = Math.floor((y - listY + 2) / ROW);
     if (noteHit(x, y, i >= 0 && i < shown && x < (name === 'STAFF' ? VIEW_W : DETAIL_X) && v.top + i < count)) v.sel = v.top + i;
   }
@@ -188,6 +207,7 @@ export function drawReview(g: CanvasRenderingContext2D, s: SeasonState, v: Revie
   g.fillStyle = BG;
   g.fillRect(0, 0, VIEW_W, 360);
   if (!r) return;
+  youId = r.you;
   const team = teamById(r.team);
   g.fillStyle = team.colors.primary;
   g.fillRect(0, 0, VIEW_W, 30);
@@ -199,7 +219,7 @@ export function drawReview(g: CanvasRenderingContext2D, s: SeasonState, v: Revie
   const wo = r.arrivals.filter((a) => a.kind === 'walkon').length;
   const sub = `IN: ${hs} SIGNED, ${tin} TRANSFERS${wo ? `, ${wo} WALK-ONS` : ''}. OUT: ${r.out.length}`;
   const back = `. ${r.season.back}/${r.season.slots} STARTERS BACK`;
-  text(g, (sub + back).length <= 64 ? sub + back : sub, 10, 18, { color: '#e6e6e6', size: 8 });
+  text(g, (sub + back).length <= 64 ? sub + back : fit(sub, 64), 10, 18, { color: '#e6e6e6', size: 8 });
   const hot = inBox(REVIEW_CONTINUE, v.mx, v.my);
   g.fillStyle = hot ? '#2a3a52' : LINE_BG;
   g.fillRect(REVIEW_CONTINUE.x, REVIEW_CONTINUE.y, REVIEW_CONTINUE.w, REVIEW_CONTINUE.h);
@@ -224,11 +244,11 @@ export function drawReview(g: CanvasRenderingContext2D, s: SeasonState, v: Revie
     case 'HOMETOWNS': drawMap(g, s, r, team, v); break;
   }
   const keys: Record<string, string> = {
-    OVERVIEW: 'A/D TABS',
+    OVERVIEW: 'A/D TABS  CLICK A STORY',
     ROOMS: 'A/D TABS  CLICK OR W/S/Q/E A ROOM  WHEEL SCROLLS',
     CLASS: 'A/D TABS  W/S SELECT  R SORT',
     TRANSFERS: 'A/D TABS  W/S SELECT',
-    STAFF: 'A/D TABS  W/S SELECT A COACH',
+    STAFF: 'A/D TABS  HOVER OR W/S A COACH',
     HOMETOWNS: 'A/D TABS  CLICK A STATE',
   };
   drawHint(g, `${keys[REVIEW_TABS[v.tab]]}  NAMES ARE LINKS  SPACE: GROWTH${v.again ? '  ESC: BACK' : ''}`);
@@ -265,17 +285,75 @@ const ease = (f: number) => 1 - (1 - Math.max(0, Math.min(1, f))) ** 3;
 
 // ---- OVERVIEW
 
+const STORY_Y = TOP + 58;
+const STORY_N = 6;
+const CARD_W = 398;
+const CARD_H = 36;
+const storyRect = (i: number) => ({ x: 6, y: STORY_Y + i * (CARD_H + 3), w: CARD_W, h: CARD_H });
+const COL_X = 412;
+const COL_W = VIEW_W - COL_X - 6;
+
+/** A story's card opens what it's about: the player's card, or the coach on STAFF. */
+function openStory(r: OffseasonReview, v: ReviewView, st: ReviewStory): void {
+  const a = st.id ? r.arrivals.find((x) => x.id === st.id) : undefined;
+  if (a) {
+    const tab = a.kind === 'transfer' ? 'TRANSFERS' : 'CLASS';
+    const sel = tab === 'CLASS' ? classRows(r, 0).findIndex((x) => x.id === a.id) : transferRows(r).findIndex((x) => 'in' in x && x.in.id === a.id);
+    Object.assign(v, { tab: REVIEW_TABS.indexOf(tab), sort: 0, sel: Math.max(0, sel), top: Math.max(0, sel - 8), scroll: 0 });
+    return;
+  }
+  if (st.id) {
+    // A player who was already here (a replacement): his room.
+    const room = r.rooms.findIndex((rm) => rm.depth.some((d) => d.id === st.id));
+    if (room >= 0) Object.assign(v, { tab: REVIEW_TABS.indexOf('ROOMS'), room, scroll: 0 });
+    return;
+  }
+  const c = st.coach ? r.staff.findIndex((x) => x.id === st.coach) : -1;
+  if (c >= 0) Object.assign(v, { tab: REVIEW_TABS.indexOf('STAFF'), sel: c, top: 0 });
+}
+
+/** HOW THEY WERE WON: what happened on the trail, counted. Rows with nobody are left out. */
+function wonRows(r: OffseasonReview): [string, ReviewArrival[]][] {
+  const came = r.arrivals.filter((a) => a.kind !== 'walkon');
+  const hs = came.filter((a) => a.kind === 'hs');
+  const rows: [string, ReviewArrival[]][] = [
+    ['OFFICIAL VISITS', hs.filter((a) => a.visit)],
+    ['IN-HOMES BY YOU', hs.filter((a) => a.inHome)],
+    ['IN-STATE', hs.filter((a) => a.inState)],
+    ['FROM PIPELINES', hs.filter((a) => a.pipe)],
+    ['FLIPPED', hs.filter((a) => a.flip)],
+    ['FOLLOWED A COACH', came.filter((a) => a.followed)],
+    ['PROMISED A START', came.filter((a) => a.promise)],
+  ];
+  return rows.filter(([, xs]) => xs.length);
+}
+
+/** BEAT OUT: the schools that finished second for the arrivals, by count. */
+function beatOut(r: OffseasonReview): [string, number][] {
+  const n = new Map<string, number>();
+  for (const a of r.arrivals) {
+    const t = a.flip ?? a.runner;
+    if (t && t !== r.team) n.set(t, (n.get(t) ?? 0) + 1);
+  }
+  return [...n.entries()].sort((a, b) => b[1] - a[1] || abbr(a[0]).localeCompare(abbr(b[0])));
+}
+
+const WON_Y = TOP + 46;
+const wonRowY = (i: number) => WON_Y + 18 + i * 12;
+
 function drawOverview(g: CanvasRenderingContext2D, s: SeasonState, r: OffseasonReview, team: Team, v: ReviewView): void {
   // The strip: the numbers that say what the offseason did.
   const f = ease(v.t / 0.9);
   const [o0, o1] = r.season.ovr;
   const st = r.season.standing;
+  const tin = r.arrivals.filter((a) => a.kind === 'transfer').length;
+  const pout = portalOut(r).length;
   const cells: [string, string, string][] = [
     ['SIGNING CLASS', r.season.classRank ? `NO. ${r.season.classRank}` : '-', `${r.season.classN} SIGNED`],
-    ['TRANSFERS IN', `${r.arrivals.filter((a) => a.kind === 'transfer').length}`, `${r.out.filter((o) => o.to).length} WENT OUT`],
+    ['TRANSFERS IN', `${tin}`, `${pout} LEFT`],
     ['DEPARTURES', `${r.out.length}`, `${r.out.filter((o) => o.slot).length} STARTERS`],
     ['TEAM OVR', `${Math.round(o0 + (o1 - o0) * f)}`, `WAS ${Math.round(o0)}`],
-    ['STANDING', `${Math.round(st[0] + (st[1] - st[0]) * f)}`, `${st[1] >= st[0] ? '+' : ''}${(st[1] - st[0]).toFixed(1)} THIS YEAR`],
+    ['STANDING', `${Math.round(st[0] + (st[1] - st[0]) * f)}`, `WAS ${Math.round(st[0])}`],
   ];
   const cw = (VIEW_W - 12) / cells.length;
   cells.forEach(([label, big, sub], i) => {
@@ -288,85 +366,92 @@ function drawOverview(g: CanvasRenderingContext2D, s: SeasonState, r: OffseasonR
   });
 
   // The headlines.
-  const y0 = TOP + 46;
-  head(g, 'THE STORIES OF THE OFFSEASON', 8, y0);
-  const cardW = 398;
-  r.stories.slice(0, 6).forEach((st, i) => {
-    const y = y0 + 12 + i * 39;
+  head(g, 'THE STORIES OF THE OFFSEASON', 8, WON_Y);
+  r.stories.slice(0, STORY_N).forEach((st2, i) => {
     const fi = ease((v.t - 0.15 * i) / 0.4);
     if (fi <= 0) return;
+    const b = storyRect(i);
     g.save();
     g.globalAlpha = fi;
-    storyCard(g, s, r, team, st, 6 - (1 - fi) * 20, y, cardW);
+    storyCard(g, s, r, team, st2, b.x - (1 - fi) * 20, b.y, b.w, inBox(b, v.mx, v.my));
     g.restore();
   });
+  if (!r.stories.length) text(g, 'A QUIET OFFSEASON', 8, STORY_Y + 4, { color: DIM, shadow: false });
 
-  // Why they came, over every arrival.
-  const x = 412;
-  const w = VIEW_W - x - 6;
-  panel(g, x, y0, w, 118);
-  head(g, 'WHY THEY CAME', x + 6, y0 + 4);
-  const tally = new Map<string, number>();
-  const came = r.arrivals.filter((a) => a.kind !== 'walkon');
-  for (const a of came) for (const re of a.reasons) tally.set(re.k, (tally.get(re.k) ?? 0) + re.v);
-  const tot = [...tally.values()].reduce((a, b) => a + b, 0) || 1;
-  const rows = [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
-  rows.forEach(([k, val], i) => {
-    const yy = y0 + 17 + i * 16;
-    text(g, fit(REASON_LABEL[k] ?? k, 20), x + 6, yy, { color: '#e6e6e6', shadow: false });
-    text(g, pct(val / tot), x + w - 6, yy, { align: 'right', color: SOFT, shadow: false });
-    bar(g, x + 6, yy + 9, w - 12, (val / tot / (rows[0][1] / tot)) * ease(v.t / 1.2), k === 'WIN' ? GOLD : GREEN);
+  // How they were won: things that happened, counted.
+  const x = COL_X;
+  const w = COL_W;
+  const rows = wonRows(r);
+  const beat = beatOut(r).slice(0, 6);
+  const beatRows = Math.ceil(beat.length / 3);
+  const h1 = 18 + Math.max(1, rows.length) * 12 + (beat.length ? 16 + beatRows * 11 : 0) + 2;
+  panel(g, x, WON_Y, w, h1);
+  head(g, 'HOW THEY WERE WON', x + 6, WON_Y + 4);
+  let hover: [string, ReviewArrival[]] | undefined;
+  rows.forEach(([label, xs], i) => {
+    const y = wonRowY(i);
+    const on = v.mx >= x && v.mx < x + w && v.my >= y - 2 && v.my < y + 10;
+    if (on) {
+      hover = [label, xs];
+      g.fillStyle = LINE_BG;
+      g.fillRect(x + 2, y - 2, w - 4, 12);
+    }
+    text(g, label, x + 6, y, { color: '#e6e6e6', shadow: false });
+    text(g, `${xs.length}`, x + w - 6, y, { align: 'right', color: GOLD, shadow: false });
   });
-  if (!rows.length) text(g, 'NO ARRIVALS', x + 6, y0 + 20, { color: DIM, shadow: false });
+  if (!rows.length) text(g, 'NO ARRIVALS', x + 6, wonRowY(0), { color: DIM, shadow: false });
+  if (beat.length) {
+    const by = wonRowY(Math.max(1, rows.length)) + 4;
+    head(g, 'BEAT OUT', x + 6, by);
+    beat.forEach(([t, n], i) => {
+      const bx = x + 6 + (i % 3) * 72;
+      const yy = by + 13 + Math.floor(i / 3) * 11;
+      linkText(g, abbr(t), bx, yy, { color: '#e6e6e6', shadow: false }, teamLink(t));
+      text(g, `${n}`, bx + abbr(t).length * 8 + 6, yy, { color: GOLD, shadow: false });
+    });
+  }
 
-  // The season behind the class.
-  const y1 = y0 + 124;
+  // Last season, the year that sold this class.
+  const y1 = WON_Y + h1 + 6;
   panel(g, x, y1, w, 340 - y1);
-  head(g, 'THE SEASON BEHIND IT', x + 6, y1 + 4);
-  const hs = r.arrivals.filter((a) => a.kind === 'hs');
-  const forWin = hs.filter((a) => a.reasons.slice(0, 2).some((re) => re.k === 'WIN')).length;
-  const visited = hs.filter((a) => a.visit).length;
-  const visitedWin = hs.filter((a) => a.visit?.won).length;
+  head(g, 'LAST SEASON', x + 6, y1 + 4);
   const chars = Math.floor((w - 12) / 8);
   let yy = y1 + 18;
-  yy = para(g, `${r.season.w}-${r.season.l}${r.season.ap ? `, FINAL AP NO. ${r.season.ap}` : ', UNRANKED'}`, x + 6, yy, chars, '#ffffff');
+  yy = para(g, `${r.season.w}-${r.season.l}${r.season.ap ? `, AP NO. ${r.season.ap}` : ', UNRANKED'}`, x + 6, yy, chars, '#ffffff');
   if (r.season.bowl) yy = para(g, r.season.bowl, x + 6, yy, chars, SOFT);
-  yy += 3;
-  yy = para(g, `${forWin} OF ${hs.length} SIGNEES CAME FOR A WINNER`, x + 6, yy, chars, forWin ? GOLD : SOFT);
-  // After a losing year, what sold them instead.
-  if (r.season.w < r.season.l + 3 && !r.season.ap) {
-    const t2 = new Map<string, number>();
-    for (const a of hs) {
-      const k = a.reasons.find((re) => re.k !== 'WIN')?.k;
-      if (k) t2.set(k, (t2.get(k) ?? 0) + 1);
-    }
-    const top = [...t2.entries()].sort((p, q) => q[1] - p[1])[0];
-    if (top) yy = para(g, `WHAT SOLD THEM: ${REASON_LABEL[top[0]] ?? top[0]} (${top[1]})`, x + 6, yy, chars, '#cfd6df');
+  para(g, `STANDING ${Math.round(st[0])} > ${Math.round(st[1])}`, x + 6, yy, chars, st[1] >= st[0] ? GREEN : RED);
+
+  if (hover) {
+    const names = hover[1].slice(0, 8).map((a) => `${a.pos} ${short(a.name, 16)}`);
+    drawTooltip(g, v.mx, v.my, { title: hover[0], body: names.join('\n') + (hover[1].length > 8 ? `\n${hover[1].length - 8} MORE` : '') }, 190);
   }
-  if (visited) yy = para(g, `${visited} VISITED FOR A GAME, ${visitedWin} SAW A WIN`, x + 6, yy, chars, SOFT);
-  const flips = hs.filter((a) => a.flip).length;
-  if (flips) para(g, `${flips} FLIPPED TO YOU`, x + 6, yy, chars, SOFT);
 }
 
-/** One headline: his sprite (or a badge), the title, two lines. */
-function storyCard(g: CanvasRenderingContext2D, s: SeasonState, r: OffseasonReview, team: Team, st: ReviewStory, x: number, y: number, w: number): void {
-  panel(g, x, y, w, 36);
+/** One headline: his sprite (or a badge), the title, one line. */
+function storyCard(g: CanvasRenderingContext2D, s: SeasonState, r: OffseasonReview, team: Team, st: ReviewStory, x: number, y: number, w: number, hot: boolean): void {
+  panel(g, x, y, w, CARD_H);
+  if (hot) {
+    g.fillStyle = '#18202c';
+    g.fillRect(x, y, w, CARD_H);
+  }
   const color = st.kind === 'replace' ? ORANGE : st.kind === 'win' || st.kind === 'recruiter' ? GOLD : GREEN;
   g.fillStyle = color;
-  g.fillRect(x, y, 2, 36);
+  g.fillRect(x, y, 2, CARD_H);
   const a = st.id ? r.arrivals.find((x2) => x2.id === st.id) : undefined;
   const skin = a?.skin ?? (st.id ? skinOf(s, st.id) : undefined);
   if (skin) hero(g, team, skin, x + 20, y + 34, 1.4, 'stand', 1);
   else {
     g.fillStyle = team.colors.primary;
     g.fillRect(x + 8, y + 7, 24, 24);
-    const badge = st.kind === 'scheme' ? st.title.slice(8, 10) : st.kind === 'coach' ? st.title.slice(8, 10) : st.kind === 'pipeline' ? st.title.slice(4, 6) : st.kind === 'win' ? 'W' : st.kind === 'recruiter' ? '*' : '+';
+    const badge = st.kind === 'scheme' || st.kind === 'coach' ? (r.staff.find((c) => c.id === st.coach)?.role ?? '').slice(0, 2) : st.kind === 'pipeline' ? st.title.slice(4, 6) : st.kind === 'win' ? 'W' : st.kind === 'recruiter' ? '*' : '+';
     text(g, badge, x + 20, y + 15, { align: 'center', color: '#ffffff' });
   }
   const chars = Math.floor((w - 48) / 8);
-  if (st.id) linkText(g, fit(st.title, chars), x + 40, y + 4, { color, shadow: false }, playerLink(r.team, st.id));
-  else text(g, fit(st.title, chars), x + 40, y + 4, { color, shadow: false });
-  st.lines.slice(0, 2).forEach((l, i) => text(g, fit(l, chars), x + 40, y + 15 + i * 10, { color: i ? SOFT : '#e6e6e6', shadow: false }));
+  text(g, fit(st.title, chars), x + 40, y + 7, { color, shadow: false });
+  // A review saved by the first build has `lines`.
+  const ln = st.line ?? (st as { lines?: string[] }).lines?.[0] ?? '';
+  text(g, fit(ln, chars), x + 40, y + 20, { color: '#e6e6e6', shadow: false });
+  if (hot) text(g, '>', x + w - 8, y + 14, { color: DIM, shadow: false });
 }
 
 /** The user's players now, by id (memoized per state; render only): skins for sprites, ratings for the card. */
@@ -423,10 +508,7 @@ function drawRooms(g: CanvasRenderingContext2D, s: SeasonState, r: OffseasonRevi
     if (!lines.length) lines.push(['NO CHANGES', DIM]);
     lines.slice(0, 4).forEach(([t, c], j) => text(g, fit(t, 15), b.x + 6, b.y + 33 + j * 11, { color: c, shadow: false }));
     const fresh = room.fresh[0];
-    if (fresh) {
-      text(g, 'NEW', b.x + 6, b.y + b.h - 11, { color: SOFT, shadow: false, size: 6 });
-      text(g, fit(`${fresh.slot} ${last(fresh.name, 12)}`, 12), b.x + 28, b.y + b.h - 12, { color: GOLD, shadow: false });
-    }
+    if (fresh) text(g, `${fresh.slot} ${last(fresh.name, 14 - fresh.slot.length)}`, b.x + 6, b.y + b.h - 12, { color: GOLD, shadow: false });
   });
 
   // The room's detail.
@@ -436,14 +518,14 @@ function drawRooms(g: CanvasRenderingContext2D, s: SeasonState, r: OffseasonRevi
   text(g, `THE ${room.g} ROOM`, x + 6, TOP + 4, { color: GOLD, shadow: false });
   text(g, room.need, x + DETAIL_W - 6, TOP + 4, { align: 'right', color: NEED_COLOR[room.need], shadow: false });
   const lines = roomLines(r, room);
-  const shown = lines.slice(v.scroll, v.scroll + 25);
+  const shown = lines.slice(v.scroll, v.scroll + 24);
   shown.forEach((l, i) => {
     const yy = TOP + 18 + i * ROW;
     if (l.link) linkText(g, l.t, x + 6 + (l.indent ?? 0), yy, { color: l.c, shadow: false }, l.link);
     else text(g, l.t, x + 6 + (l.indent ?? 0), yy, { color: l.c, shadow: false });
     if (l.r) text(g, l.r, x + DETAIL_W - 6, yy, { align: 'right', color: l.rc ?? SOFT, shadow: false });
   });
-  if (lines.length > 25) text(g, `${v.scroll + 1}-${Math.min(lines.length, v.scroll + 25)}/${lines.length}`, x + DETAIL_W - 6, 334, { align: 'right', color: DIM, shadow: false, size: 6 });
+  if (lines.length > 24) text(g, `${v.scroll + 1}-${Math.min(lines.length, v.scroll + 24)}/${lines.length}`, x + DETAIL_W - 6, 334, { align: 'right', color: DIM, shadow: false, size: 6 });
   void s;
 }
 
@@ -464,7 +546,6 @@ function roomLines(r: OffseasonReview, room: ReviewRoom): DLine[] {
 function roomLines0(r: OffseasonReview, room: ReviewRoom, out: { push: (...ls: DLine[]) => void }): void {
   const d = room.after - room.before;
   out.push({ t: `STARTERS ${room.before} > ${room.after}`, c: '#e6e6e6', r: `${d >= 0 ? '+' : ''}${d.toFixed(1)}`, rc: d >= 0 ? GREEN : RED });
-  if (room.grown !== room.after) out.push({ t: `AFTER GROWTH ${room.grown}`, c: SOFT });
   if (room.fresh.length) {
     out.push({ t: '', c: DIM }, { t: 'NEW STARTERS', c: GOLD });
     for (const f of room.fresh) {
@@ -511,7 +592,7 @@ function drawClass(g: CanvasRenderingContext2D, s: SeasonState, r: OffseasonRevi
     text(g, a.st, cols.home, y, { color: a.pipe ? GOLD : SOFT, shadow: false });
     text(g, a.rank && a.kind === 'hs' ? `${a.rank}` : '-', cols.rank, y, { color: SOFT, shadow: false });
     text(g, `${a.ovr}`, cols.ovr, y, { color: ovrColor(a.ovr), shadow: false });
-    text(g, a.recruiter ? fit(coachLabel(a.recruiter.id).replace(/^.\. /, ''), 10) : '-', cols.rec, y, { color: a.recruiter && a.recruiter.what.includes('LEFT') ? DIM : '#cfd6df', shadow: false });
+    text(g, a.recruiter ? a.recruiter.id === r.you ? 'YOU' : fit(coachLabel(a.recruiter.id).replace(/^.\. /, ''), 11) : '-', cols.rec, y, { color: a.recruiter && a.recruiter.what.includes('LEFT') ? DIM : '#cfd6df', shadow: false });
     text(g, a.depth, cols.dep, y, { color: a.slot ? GREEN : SOFT, shadow: false });
   });
   if (!rows.length) text(g, 'NO SIGNEES THIS YEAR', 200, 120, { align: 'center', color: SOFT });
@@ -531,34 +612,34 @@ function rowBg(g: CanvasRenderingContext2D, v: ReviewView, i: number, y: number)
 
 function drawTransfers(g: CanvasRenderingContext2D, s: SeasonState, r: OffseasonReview, team: Team, v: ReviewView): void {
   const rows = transferRows(r);
-  const cols = { pos: 8, name: 40, from: 162, ovr: 210, dep: 240, why: 282 };
-  const labels = { pos: 'POS', name: 'NAME', from: 'FROM', ovr: 'OVR', dep: 'SPOT', why: 'CAME FOR' };
+  const cols = { pos: 8, name: 40, from: 200, ovr: 256, dep: 290 };
   head(g, 'THE PORTAL', 8, TOP + 2);
-  for (const [k, x] of Object.entries(cols)) text(g, labels[k as keyof typeof labels], x, LIST_Y - 2, { color: DIM, shadow: false, size: 6 });
   rows.slice(v.top, v.top + LIST_ROWS).forEach((row, i) => {
     const y = LIST_Y + 8 + i * ROW;
     if ('head' in row) {
-      text(g, row.head, 8, y, { color: row.head.startsWith('IN') ? GREEN : RED, shadow: false });
+      const isIn = row.head.startsWith('IN');
+      text(g, row.head, 8, y, { color: isIn ? GREEN : RED, shadow: false });
+      if (row.head.includes('NONE')) return;
+      const labels = { pos: '', name: '', from: isIn ? 'FROM' : 'TO', ovr: 'OVR', dep: isIn ? 'SPOT' : 'WAS' };
+      for (const [k, x] of Object.entries(labels)) if (x) text(g, x, cols[k as keyof typeof cols], y + 1, { color: DIM, shadow: false, size: 6 });
       return;
     }
     rowBg(g, v, v.top + i, y);
     if ('in' in row) {
       const a = row.in;
       text(g, a.pos, cols.pos, y, { color: SOFT, shadow: false });
-      linkText(g, short(a.name, 14), cols.name, y, { color: '#ffffff', shadow: false }, playerLink(r.team, a.id));
+      linkText(g, short(a.name, 16), cols.name, y, { color: '#ffffff', shadow: false }, playerLink(r.team, a.id));
       linkText(g, abbr(a.from!), cols.from, y, { color: SOFT, shadow: false }, teamLink(a.from!));
       text(g, `${a.ovr}`, cols.ovr, y, { color: ovrColor(a.ovr), shadow: false });
       text(g, a.depth, cols.dep, y, { color: a.slot ? GREEN : SOFT, shadow: false });
-      const top = a.followed ? 'HIS OLD COACH' : a.reasons[0] ? REASON_SHORT[a.reasons[0].k] ?? a.reasons[0].k : '';
-      text(g, fit(top, 14), cols.why, y, { color: '#cfd6df', shadow: false });
     } else {
       const o = row.out;
       text(g, o.pos, cols.pos, y, { color: DIM, shadow: false });
-      text(g, short(o.name, 14), cols.name, y, { color: o.slot ? '#cfd6df' : SOFT, shadow: false });
+      text(g, short(o.name, 16), cols.name, y, { color: o.slot ? '#cfd6df' : SOFT, shadow: false });
       if (o.to) linkText(g, abbr(o.to), cols.from, y, { color: RED, shadow: false }, teamLink(o.to));
+      else text(g, 'NONE', cols.from, y, { color: DIM, shadow: false });
       text(g, `${o.ovr}`, cols.ovr, y, { color: ovrColor(o.ovr), shadow: false });
-      text(g, o.slot ?? '', cols.dep, y, { color: ORANGE, shadow: false });
-      text(g, fit(o.to ? 'TRANSFERRED' : o.why.replace(/,.*$/, ''), 14), cols.why, y, { color: SOFT, shadow: false });
+      text(g, o.slot ? `${o.slot} STARTER` : 'BACKUP', cols.dep, y, { color: o.slot ? ORANGE : DIM, shadow: false });
     }
   });
   const sel = rows[v.sel];
@@ -570,21 +651,39 @@ function drawTransfers(g: CanvasRenderingContext2D, s: SeasonState, r: Offseason
 function lossCard(g: CanvasRenderingContext2D, r: OffseasonReview, o: ReviewLoss): void {
   const x = DETAIL_X;
   panel(g, x, TOP, DETAIL_W, 340 - TOP);
-  text(g, `${o.pos} ${short(o.name, 20)}`, x + 8, TOP + 8, { color: '#ffffff' });
+  text(g, `${o.pos} ${short(o.name, 24)}`, x + 8, TOP + 8, { color: '#ffffff' });
   text(g, `${o.ovr} OVR${o.slot ? `, STARTED AT ${o.slot}` : ''}`, x + 8, TOP + 22, { color: SOFT, shadow: false });
-  let y = para(g, o.why, x + 8, TOP + 40, 27, RED);
-  if (o.to) linkText(g, `NOW AT ${teamById(o.to).school.toUpperCase()}`.slice(0, 27), x + 8, y + 4, { color: '#cfd6df', shadow: false }, teamLink(o.to));
+  let y = TOP + 40;
+  if (o.to) {
+    text(g, 'TRANSFERRED TO', x + 8, y, { color: RED, shadow: false });
+    linkText(g, fit(teamById(o.to).school.toUpperCase(), 26), x + 8, y + 12, { color: '#ffffff', shadow: false }, teamLink(o.to));
+    y += 28;
+  } else y = para(g, o.why, x + 8, y, 26, RED) + 6;
   const room = r.rooms.find((rm) => rm.lost.some((l) => l.id === o.id));
   const f = room?.fresh.find((x2) => x2.was === o.id);
-  y += 22;
   if (f) {
     text(g, 'HIS SPOT NOW', x + 8, y, { color: GOLD, shadow: false });
-    linkText(g, short(f.name, 24), x + 8, y + 12, { color: '#ffffff', shadow: false }, playerLink(r.team, f.id));
-    para(g, f.who, x + 8, y + 24, 27, GREEN);
+    linkText(g, short(f.name, 26), x + 8, y + 12, { color: '#ffffff', shadow: false }, playerLink(r.team, f.id));
+    para(g, f.who, x + 8, y + 24, 26, GREEN);
   }
 }
 
-/** The arrival's card: who he is, why he came, who landed him, how it happened, where he fits. */
+/** HOW WE GOT HIM: the things that happened in his recruitment, one short line each. */
+function howLines(r: OffseasonReview, a: ReviewArrival): [string, string][] {
+  const out: [string, string][] = [];
+  if (a.kind === 'transfer') out.push([a.round ? `PORTAL ROUND ${a.round}` : 'SIGNED BEFORE THE ROUNDS', SOFT]);
+  else if (a.kind === 'hs') out.push([a.week !== undefined ? `COMMITTED IN WEEK ${a.week}` : 'SIGNED ON SIGNING DAY', SOFT]);
+  if (a.followed) out.push([`FOLLOWED ${a.followed.role} ${coachLabel(a.followed.id)}`, GREEN]);
+  if (a.visit) out.push([`VISIT: ${a.visit.text}`, a.visit.won ? '#e6e6e6' : SOFT]);
+  if (a.inHome) out.push(['IN-HOME VISIT: YOU', '#e6e6e6']);
+  if (a.pipe) out.push([a.pipe.kind === 'coach' && a.pipe.id ? `${coachLabel(a.pipe.id)}'S PIPELINE` : `PIPELINE STATE: ${a.st}`, GOLD]);
+  if (a.promise) out.push([a.promise, ORANGE]);
+  if (a.flip) out.push([`FLIPPED FROM ${abbr(a.flip)}`, ORANGE]);
+  else if (a.runner && a.runner !== r.team) out.push([`BEAT OUT ${teamById(a.runner).school.toUpperCase()}`, '#cfd6df']);
+  return out;
+}
+
+/** The arrival's card: who he is, what he brings, how he was won, who landed him. */
 function arrivalCard(g: CanvasRenderingContext2D, s: SeasonState, r: OffseasonReview, team: Team, a: ReviewArrival): void {
   const x = DETAIL_X;
   const w = DETAIL_W;
@@ -605,58 +704,50 @@ function arrivalCard(g: CanvasRenderingContext2D, s: SeasonState, r: OffseasonRe
   const line = (t: string, c = SOFT) => {
     y = para(g, t, x + 7, y, chars, c, 334);
   };
-  if (a.kind === 'hs' && a.rank) line(`NO. ${a.rank} NATIONALLY, NO. ${a.posRank} ${a.pos}`, '#e6e6e6');
+  if (a.kind === 'hs' && a.rank) line(`NO. ${a.rank} OVERALL, NO. ${a.posRank} ${a.pos}`, '#e6e6e6');
   if (a.kind === 'transfer') {
     g.fillStyle = teamById(a.from!).colors.primary;
     g.fillRect(x + 7, y + 1, 6, 6);
     linkText(g, fit(`FROM ${teamById(a.from!).school.toUpperCase()}`, chars - 2), x + 17, y, { color: '#e6e6e6', shadow: false }, teamLink(a.from!));
     y += ROW;
   }
-  line(`${a.city}, ${a.st}${a.pipe ? (a.pipe.kind === 'coach' && a.pipe.id ? `: ${coachLabel(a.pipe.id)}'S PIPELINE` : ': A PROGRAM PIPELINE') : ''}`, a.pipe ? GOLD : SOFT);
+  line(`${a.city}, ${a.st}`, SOFT);
   line(`${a.slot ? `STARTS AT ${a.slot}` : `DEPTH: ${a.depth}`}. ${DEV_LABEL[a.dev as DevTrait].toUpperCase()} DEV`, a.slot ? GREEN : SOFT);
-  // What he brings: the ratings his position weighs most, at their values now.
-  const ath = athleteOf(s, a.id);
-  if (ath) {
-    const keys = (Object.entries(OVR_WEIGHTS[a.pos]) as [RatingKey, number][]).sort((p, q) => q[1] - p[1]).slice(0, 6).map(([k]) => k);
-    keys.forEach((k, i) => {
-      const cx = x + 7 + (i % 3) * Math.floor((w - 14) / 3);
-      const cy = y + 2 + Math.floor(i / 3) * 11;
-      text(g, k.toUpperCase(), cx, cy, { color: DIM, shadow: false });
-      text(g, `${ath.r[k]}`, cx + 30, cy, { color: ovrColor(ath.r[k]), shadow: false });
-    });
-    y += 26;
-  }
-  y += 2;
-  if (a.reasons.length) {
-    text(g, a.kind === 'transfer' ? 'WHY HE CAME' : 'WHY HE SIGNED', x + 7, y, { color: GOLD, shadow: false });
+  // What he brings: the ratings his position weighs most, before the offseason's work.
+  const rt = a.rt ?? [];
+  rt.forEach(([k, val], i) => {
+    const cx = x + 7 + (i % 3) * Math.floor((w - 14) / 3);
+    const cy = y + 2 + Math.floor(i / 3) * 11;
+    text(g, k.toUpperCase(), cx, cy, { color: DIM, shadow: false });
+    text(g, `${val}`, cx + 30, cy, { color: ovrColor(val), shadow: false });
+  });
+  y += rt.length ? 28 : 2;
+  const how = howLines(r, a);
+  if (how.length) {
+    text(g, 'HOW WE GOT HIM', x + 7, y, { color: GOLD, shadow: false });
     y += 12;
-    for (const re of a.reasons) {
-      text(g, fit(reasonLabel(re.k, a.kind, sideOf(a)), chars - 5), x + 7, y, { color: '#e6e6e6', shadow: false });
-      text(g, pct(re.v), x + w - 7, y, { align: 'right', color: SOFT, shadow: false });
-      bar(g, x + 7, y + 9, w - 14, re.v, re.k === 'WIN' ? GOLD : GREEN);
-      y += 15;
-    }
-  } else if (a.kind === 'walkon') line('A PREFERRED WALK-ON. HE FILLS OUT THE ROOM AND EARNS HIS WAY.');
-  y += 2;
-  if (a.recruiter || a.credits.length) {
+    for (const [t, c] of how) line(t, c);
+    y += 3;
+  }
+  const who = [...(a.recruiter ? [a.recruiter] : []), ...a.credits];
+  if (who.length && y < 318) {
     text(g, a.kind === 'transfer' ? 'WHO GOT HIM' : 'WHO RECRUITED HIM', x + 7, y, { color: GOLD, shadow: false });
     y += 12;
-    for (const c of [...(a.recruiter ? [a.recruiter] : []), ...a.credits]) {
+    for (const c of who) {
       if (y > 326) break;
-      const role = c.role === 'HC' ? 'HC' : c.role;
-      linkText(g, fit(`${role} ${coachLabel(c.id)}`, chars), x + 7, y, { color: '#ffffff', shadow: false }, coachLink(r.team, c.id));
+      const nm = c.id === r.you ? 'YOU' : `${c.role} ${coachLabel(c.id)}`;
+      linkText(g, fit(nm, chars), x + 7, y, { color: '#ffffff', shadow: false }, coachLink(r.team, c.id));
+      // What he did, beside the name when it fits, else under it.
+      const tag = c.what;
+      if (nm.length + 1 + tag.length <= chars) text(g, tag, x + w - 7, y, { align: 'right', color: c.what.includes('LEFT') ? DIM : SOFT, shadow: false });
+      else if (y <= 314) {
+        y += ROW;
+        text(g, fit(tag, chars - 1), x + 15, y, { color: c.what.includes('LEFT') ? DIM : SOFT, shadow: false });
+      }
       y += ROW;
-      line(`  ${c.what}`, c.what.includes('LEFT') ? DIM : SOFT);
     }
   }
-  if (a.visit && y < 316) {
-    y += 2;
-    line(`VISIT: ${a.visit.text}. ${a.visit.verdict}`, a.visit.won ? '#cfd6df' : SOFT);
-  }
-  if (a.followed && y < 316) line(`PLAYED ${a.followed.n} SEASON${a.followed.n > 1 ? 'S' : ''} FOR ${coachLabel(a.followed.id)} AT ${abbr(a.from!)}`, GREEN);
-  if (a.promise && y < 316) line(a.promise, ORANGE);
-  if (a.flip && y < 316) line(`FLIPPED FROM ${teamById(a.flip).school.toUpperCase()}`, ORANGE);
-  else if (a.runner && y < 316) line(`RUNNER-UP: ${teamById(a.runner).school.toUpperCase()}`, DIM);
+  if (a.kind === 'walkon' && !how.length) line('A PREFERRED WALK-ON. HE EARNS HIS WAY.');
   void s;
 }
 
@@ -664,31 +755,35 @@ function arrivalCard(g: CanvasRenderingContext2D, s: SeasonState, r: OffseasonRe
 
 const STAFF_Y = TOP + 24;
 
+/** The staff row under the mouse. */
+function staffRowAt(r: OffseasonReview, x: number, y: number): number | undefined {
+  const i = Math.floor((y - STAFF_Y - 2) / ROW);
+  return x >= 4 && x < VIEW_W - 4 && i >= 0 && i < r.staff.length ? i : undefined;
+}
+
 function drawStaff(g: CanvasRenderingContext2D, s: SeasonState, r: OffseasonReview, v: ReviewView): void {
   const changed = r.staff.filter((c) => c.hired).length;
   head(g, changed ? `${changed} NEW ON YOUR STAFF, ${r.left.length} LEFT` : 'YOUR STAFF STAYED TOGETHER', 8, TOP + 2);
-  const cols = { role: 8, name: 44, st: 148, sg: 432, pts: 478, fo: 526, bi: 580 };
-  const labels = { role: 'ROLE', name: 'COACH', st: 'THIS OFFSEASON', sg: 'SIGNED', pts: 'PTS', fo: 'FOLLOW', bi: 'SCHEME' };
+  const cols = { role: 8, name: 44, st: 160, sg: 470 };
+  const labels = { role: 'ROLE', name: 'COACH', st: 'THIS OFFSEASON', sg: 'SIGNED' };
   for (const [k, x] of Object.entries(cols)) text(g, labels[k as keyof typeof labels], x, STAFF_Y - 6, { color: DIM, shadow: false, size: 6 });
+  const shown = v.hover ?? v.sel;
   r.staff.forEach((c, i) => {
     const y = STAFF_Y + 4 + i * ROW;
-    if (i === v.sel) {
-      g.fillStyle = LINE_BG;
+    if (i === v.sel || i === v.hover) {
+      g.fillStyle = i === v.sel ? LINE_BG : '#151c27';
       g.fillRect(4, y - 2, VIEW_W - 8, ROW);
     }
     text(g, c.role, cols.role, y, { color: SOFT, shadow: false });
-    linkText(g, fit(c.name, 12), cols.name, y, { color: '#ffffff', shadow: false }, coachLink(r.team, c.id));
-    const replaced = c.replaced ? coachLabel(c.replaced) : '';
-    text(g, fit(c.hired ? `NEW: FROM ${c.hired}${replaced ? `, FOR ${replaced}` : ''}` : 'BACK', 34), cols.st, y, { color: c.hired ? GREEN : DIM, shadow: false });
+    if (c.id === r.you) text(g, 'YOU', cols.name, y, { color: GOLD, shadow: false });
+    else linkText(g, short(c.name, 13), cols.name, y, { color: '#ffffff', shadow: false }, coachLink(r.team, c.id));
+    text(g, c.hired ? fit(`NEW: FROM ${c.hired}`, 37) : 'BACK', cols.st, y, { color: c.hired ? GREEN : DIM, shadow: false });
     text(g, c.signees.length ? `${c.signees.length}` : '-', cols.sg, y, { color: '#cfd6df', shadow: false });
-    text(g, c.pts ? `${c.pts}` : '-', cols.pts, y, { color: '#cfd6df', shadow: false });
-    text(g, c.followed.length ? `${c.followed.length}` : '-', cols.fo, y, { color: c.followed.length ? GREEN : DIM, shadow: false });
-    text(g, c.boughtIn.length ? `${c.boughtIn.length}` : '-', cols.bi, y, { color: c.boughtIn.length ? GREEN : DIM, shadow: false });
   });
 
-  // The recruiting board, and the selected coach's arrivals.
+  // The recruiting board, and the coach's detail.
   const y0 = STAFF_Y + 4 + r.staff.length * ROW + 8;
-  const w0 = 310;
+  const w0 = 300;
   panel(g, 6, y0, w0, 340 - y0);
   head(g, 'THE RECRUITING BOARD', 12, y0 + 4);
   const board = [...r.staff].filter((c) => c.pts).sort((a, b) => b.pts - a.pts);
@@ -696,35 +791,46 @@ function drawStaff(g: CanvasRenderingContext2D, s: SeasonState, r: OffseasonRevi
   board.slice(0, Math.floor((340 - y0 - 18) / 14)).forEach((c, i) => {
     const y = y0 + 17 + i * 14;
     text(g, `${c.role}`, 12, y, { color: SOFT, shadow: false });
-    text(g, fit(c.name.replace(/^.\. /, ''), 11), 44, y, { color: '#ffffff', shadow: false });
-    bar(g, 140, y + 1, 110, c.pts / max, i === 0 ? GOLD : GREEN);
-    text(g, `${c.signees.length}/${c.pts}`, w0, y, { align: 'right', color: SOFT, shadow: false });
+    text(g, c.id === r.you ? 'YOU' : fit(c.name.replace(/^.\. /, ''), 11), 44, y, { color: '#ffffff', shadow: false });
+    bar(g, 140, y + 1, 90, c.pts / max, i === 0 ? GOLD : GREEN);
+    text(g, `${c.signees.length} SIGNED`, w0, y, { align: 'right', color: SOFT, shadow: false });
   });
   if (!board.length) text(g, 'NO SIGNEES CREDITED', 12, y0 + 20, { color: DIM, shadow: false });
 
   const x1 = 6 + w0 + 6;
   const w1 = VIEW_W - x1 - 6;
   panel(g, x1, y0, w1, 340 - y0);
-  const c = r.staff[v.sel];
+  const c = r.staff[shown ?? 0];
   if (!c) return;
   const chars = Math.floor((w1 - 12) / 8);
-  text(g, fit(`${c.role} ${c.name}`, chars), x1 + 6, y0 + 4, { color: GOLD, shadow: false });
+  text(g, c.id === r.you ? 'YOU' : fit(`${c.role} ${c.name}`, chars), x1 + 6, y0 + 4, { color: GOLD, shadow: false });
   let y = y0 + 17;
-  const helped = r.arrivals.filter((a) => a.credits.some((x2) => x2.id === c.id)).map((a) => a.id);
-  const ids = [...new Set([...c.followed, ...c.boughtIn, ...c.signees, ...helped])];
-  const left = r.left.filter((l) => l.role === c.role);
-  for (const l of left) y = para(g, `REPLACED ${l.name}${l.to ? `, NOW ${l.to}` : ''}`, x1 + 6, y, chars, SOFT, 334);
-  if (!ids.length) para(g, c.hired ? 'HIS FIRST FULL CYCLE COMES NEXT YEAR' : 'NO ARRIVALS CREDITED TO HIM THIS YEAR', x1 + 6, y, chars, DIM, 334);
-  for (const id of ids) {
-    if (y > 326) break;
-    const a = r.arrivals.find((x2) => x2.id === id);
-    if (!a) continue;
-    const help = a.credits.find((x2) => x2.id === c.id);
-    const tag = c.followed.includes(id) ? 'FOLLOWED HIM' : c.boughtIn.includes(id) ? 'HIS SCHEME' : c.signees.includes(id) ? (a.kind === 'transfer' ? 'TRANSFER' : `${a.stars}-STAR`) : fit((help?.what ?? '').replace(/^HIS /, ''), 13);
-    linkText(g, fit(`${a.pos} ${short(a.name, 14)}`, chars - 13), x1 + 6, y, { color: '#ffffff', shadow: false }, playerLink(r.team, a.id));
-    text(g, tag, x1 + w1 - 6, y, { align: 'right', color: c.followed.includes(id) || c.boughtIn.includes(id) ? GREEN : SOFT, shadow: false });
-    y += ROW;
+  const sect = (title: string, ids: string[], tag?: (a: ReviewArrival) => string) => {
+    const list = ids.map((id) => r.arrivals.find((a) => a.id === id)).filter((a): a is ReviewArrival => !!a);
+    if (!list.length || y > 318) return;
+    text(g, title, x1 + 6, y, { color: SOFT, shadow: false, size: 6 });
+    y += 9;
+    for (const a of list) {
+      if (y > 326) break;
+      linkText(g, `${a.pos} ${short(a.name, 14)}`, x1 + 6, y, { color: '#ffffff', shadow: false }, playerLink(r.team, a.id));
+      if (tag) text(g, tag(a), x1 + w1 - 6, y, { align: 'right', color: SOFT, shadow: false });
+      y += ROW;
+    }
+    y += 2;
+  };
+  if (c.replaced) {
+    text(g, 'REPLACED', x1 + 6, y, { color: SOFT, shadow: false, size: 6 });
+    linkText(g, short(coachLabel(c.replaced), 16), x1 + 70, y - 1, { color: '#cfd6df', shadow: false }, coachLink(r.team, c.replaced));
+    y += 13;
   }
+  const star = (a: ReviewArrival) => (a.kind === 'transfer' ? 'TRANSFER' : `${a.stars}-STAR`);
+  sect('FOLLOWED HIM', c.followed, star);
+  if (c.role === 'OC' || c.role === 'DC') sect('CAME FOR HIS SCHEME', c.boughtIn.filter((id) => !c.followed.includes(id)), star);
+  sect('RECRUITED', c.signees.filter((id) => !c.followed.includes(id)), star);
+  const listed = new Set([...c.signees, ...c.followed, ...(c.role === 'OC' || c.role === 'DC' ? c.boughtIn : [])]);
+  const helped = r.arrivals.filter((a) => a.credits.some((x2) => x2.id === c.id) && !listed.has(a.id)).map((a) => a.id);
+  sect('HELPED ON', helped, star);
+  if (y === y0 + 17) para(g, c.hired ? 'HIS FIRST FULL CYCLE COMES NEXT YEAR' : 'NO ARRIVALS CREDITED TO HIM', x1 + 6, y, chars, DIM, 334);
   void s;
 }
 

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { prospect } from './data/recruits';
+import { overall } from './data/positions';
+import { headCoachFor } from './season/world';
+import { STORY_CHARS } from './season/offseasonReview';
 import { simOffseason } from './season/offseason';
 import { appealTerms, openRecruiting, recruitAppeal, recruitClass, recruitSchools } from './season/recruiting';
 import { defaultConfig, newSeason, simSeason } from './season/season';
@@ -40,8 +43,8 @@ describe('the offseason review', () => {
     const fresh = now.filter((a) => !was.has(a.id)).map((a) => a.id).sort();
     expect(r.arrivals.map((a) => a.id).sort()).toEqual(fresh);
     for (const a of r.arrivals.filter((x) => x.kind !== 'walkon')) {
-      expect(a.reasons.length).toBeGreaterThan(0);
       expect(a.recruiter).toBeDefined();
+      expect(a.rt.length).toBeGreaterThan(0);
       expect(a.hook).not.toBe('');
     }
     for (const a of r.arrivals.filter((x) => x.kind === 'hs')) expect(prospect(a.id)).toBeDefined();
@@ -61,6 +64,39 @@ describe('the offseason review', () => {
     for (const a of r.arrivals.filter((x) => x.kind === 'hs')) expect(r.growth.some((g) => g.id === a.id)).toBe(false);
     expect(r.growth.length).toBeGreaterThan(40);
     expect(r.stories.length).toBeGreaterThan(2);
+  });
+
+  it('reads as a briefing before the growth: pre-growth numbers, YOU, the portal flagged, lines that fit', { timeout: 120000 }, () => {
+    const { prev, next } = run() as { prev: SeasonState; next: SeasonState };
+    const r = next.review!;
+    const u = config.userTeamId;
+    const now = new Map(squadFor(next, u).athletes.map((a) => [a.id, a]));
+    const gain = new Map(r.growth.map((g) => [g.id, g]));
+    // Every arrival's overall is his overall before the growth: now, less the ratings it raised.
+    for (const a of r.arrivals) {
+      const ath = now.get(a.id)!;
+      const d = gain.get(a.id)?.d ?? {};
+      const rr = { ...ath.r };
+      for (const [k, v] of Object.entries(d)) (rr as Record<string, number>)[k] -= v;
+      expect(a.ovr).toBe(overall(rr, ath.pos));
+    }
+    expect(r.growth.some((g) => g.to > g.from)).toBe(true);
+    expect(r.season.ovr[2]).toBeGreaterThanOrEqual(r.season.ovr[1]);
+    // The head coach is the user.
+    expect(r.you).toBe(headCoachFor(next, u).id);
+    expect(r.staff.find((c) => c.role === 'HC')!.name).toBe('YOU');
+    // Portal losses are portal entrants; graduates and draft picks are not.
+    const entrants = new Set(prev.portal!.entrants.map((e) => e.id));
+    const gone = new Set((prev.departures?.gone ?? []).map((d) => d.id));
+    for (const o of r.out) {
+      if (o.portal) expect(entrants.has(o.id)).toBe(true);
+      if (gone.has(o.id)) expect(o.portal).toBeFalsy();
+    }
+    // Story cards fit without cutting.
+    for (const st of r.stories) {
+      expect(st.title.length).toBeLessThanOrEqual(STORY_CHARS);
+      expect(st.line.length).toBeLessThanOrEqual(STORY_CHARS);
+    }
   });
 
   it('is plain JSON and small', { timeout: 120000 }, () => {
