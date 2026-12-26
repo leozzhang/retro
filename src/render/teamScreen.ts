@@ -22,7 +22,7 @@ import { text } from './text';
 
 /**
  * The team page: a depth chart per position on the left (player tabs you drag to reorder, with the
- * injured below them in their own OUT section) and the selected player's card on the right (bio,
+ * injured below them in their own OUT section, and redshirts in a REDSHIRT section under that) and the selected player's card on the right (bio,
  * health or injury, level and XP, confidence, morale, what makes up his overall and how each rating has grown,
  * what each rating does).
  */
@@ -78,15 +78,27 @@ export function tabAt(x: number, y: number): number {
   return Math.min(POSITIONS.length - 1, Math.floor(x / TAB_W));
 }
 
+/** Redshirting for the year (season/redshirts.ts): not hurt, just not playing. A one-game sit (`'call'`) is not one. */
+export function redshirting(a: Athlete): boolean {
+  return a.sitting === true;
+}
+
+/** Out hurt or sitting a game: what turns a position tab orange and fills the OUT section. */
+function outNow(a: Athlete): boolean {
+  return !healthy(a) && !redshirting(a);
+}
+
 /**
- * A position's list as the page shows it: everyone who can play, in depth order, then the injured.
- * `full` maps each row to its index in `positionOrder`, which keeps the injured in their spots for
- * when they come back.
+ * A position's list as the page shows it: everyone who can play, in depth order, then the injured,
+ * then the redshirts. `full` maps each row to its index in `positionOrder`, which keeps the injured
+ * in their spots for when they come back.
  */
 export interface DepthView {
   rows: Athlete[];
   /** Rows before the OUT section. */
   avail: number;
+  /** Rows in the OUT section; the REDSHIRT section starts at `avail + out`. */
+  out: number;
   full: number[];
 }
 
@@ -94,20 +106,26 @@ export function depthView(squad: Squad, pos: Position): DepthView {
   const order = positionOrder(squad, pos);
   const idx = order.map((_, i) => i);
   const up = idx.filter((i) => healthy(order[i]));
-  const full = [...up, ...idx.filter((i) => !healthy(order[i]))];
-  return { rows: full.map((i) => order[i]), avail: up.length, full };
+  const hurt = idx.filter((i) => outNow(order[i]));
+  const rs = idx.filter((i) => redshirting(order[i]));
+  const full = [...up, ...hurt, ...rs];
+  return { rows: full.map((i) => order[i]), avail: up.length, out: hurt.length, full };
 }
 
-/** The top of row `i`. */
-export function rowY(i: number, avail: number): number {
-  return LIST_TOP + i * ROW_H + (i >= avail ? OUT_GAP : 0);
+/** The top of row `i`: each section below the available players starts after a header gap. */
+export function rowY(i: number, view: DepthView): number {
+  const { avail, out } = view;
+  let y = LIST_TOP + i * ROW_H;
+  if (out > 0 && i >= avail) y += OUT_GAP;
+  if (i >= avail + out) y += OUT_GAP;
+  return y;
 }
 
 /** The depth row under the mouse, or -1. */
 export function rowAt(x: number, y: number, view: DepthView): number {
   if (x < LIST_X || x >= LIST_X + LIST_W || y < LIST_TOP) return -1;
   for (let i = 0; i < view.rows.length; i++) {
-    const top = rowY(i, view.avail);
+    const top = rowY(i, view);
     if (y >= top && y < top + ROW_H) return i;
   }
   return -1;
@@ -175,7 +193,7 @@ export function drawTeam(g: CanvasRenderingContext2D, s: SeasonState, squad: Squ
       g.fillStyle = '#1f2a3a';
       g.fillRect(i * TAB_W, TAB_Y, TAB_W, TAB_H);
     }
-    const hurt = squad.athletes.some((a) => a.pos === p && !healthy(a));
+    const hurt = squad.athletes.some((a) => a.pos === p && outNow(a));
     text(g, p, i * TAB_W + TAB_W / 2, TAB_Y + 3, { align: 'center', color: on ? GOLD : hurt ? ORANGE : SOFT, shadow: false });
   });
 
@@ -201,9 +219,9 @@ function drawDepth(
   text(g, 'POS', LIST_X + 190, hy, { color: DIM, shadow: false });
   text(g, 'OVR', LIST_X + LIST_W - 6, hy, { align: 'right', color: DIM, shadow: false });
   const dragging = v.drag?.moved ? v.drag : null;
-  const { rows, avail } = view;
+  const { rows, avail, out } = view;
   rows.forEach((a, i) => {
-    drawPlayerTab(g, a, i, slotOf.get(a.id), LIST_X, rowY(i, avail), {
+    drawPlayerTab(g, a, i, slotOf.get(a.id), LIST_X, rowY(i, view), {
       up: upped.has(a.id),
       unhappy: unhappy.has(a.id),
       selected: i === v.sel,
@@ -211,11 +229,17 @@ function drawDepth(
       hover: !v.drag && rowAt(v.mx, v.my, view) === i,
     });
   });
-  if (avail < rows.length) {
-    const y = rowY(avail, avail) - OUT_GAP + 3;
+  if (out > 0) {
+    const y = rowY(avail, view) - OUT_GAP + 3;
     g.fillStyle = '#3a2228';
     g.fillRect(LIST_X + 104, y + 3, LIST_W - 104, 1);
     text(g, 'INJURED: OUT', LIST_X + 8, y, { color: RED, shadow: false });
+  }
+  if (avail + out < rows.length) {
+    const y = rowY(avail + out, view) - OUT_GAP + 3;
+    g.fillStyle = '#232a35';
+    g.fillRect(LIST_X + 88, y + 3, LIST_W - 88, 1);
+    text(g, 'REDSHIRTING', LIST_X + 8, y, { color: DIM, shadow: false });
   }
   if (!dragging) return;
   // The insertion line, then the lifted tab under the mouse.
@@ -257,13 +281,14 @@ function drawPlayerTab(
   const ty = y + 5;
   const hurt = !healthy(a);
   const hp = healthOf(a);
-  // A redshirt he elected sits with the injured, marked RS (season/redshirts.ts).
+  // A redshirt sits in his own section at the bottom, marked RS (season/redshirts.ts).
   const label = a.sitting === 'call' ? 'OUT' : a.sitting ? 'RS' : hurt ? (a.injury!.season ? 'SZN' : `${a.injury!.weeks}W`) : slot ?? String(rank + 1);
   text(g, label, x + 8, ty, { color: a.sitting ? SOFT : hurt ? RED : slot ? GOLD : DIM, shadow: false });
   text(g, `#${a.num}`, x + 46, ty, { color: SOFT, shadow: false });
   // Unhappy: a small frown between his number and his name.
   if (o.unhappy) face(g, x + 71, ty + 1, -1, 5);
-  text(g, shortName(a, 13), x + 78, ty, { color: hurt ? RED : a.real ? GOLD : '#ffffff' });
+  const rs = redshirting(a);
+  text(g, shortName(a, 13), x + 78, ty, { color: rs ? SOFT : hurt ? RED : a.real ? GOLD : '#ffffff' });
   // Banged up: his health where his position goes.
   if (!hurt && hp < 100) text(g, `${hp}%`, x + 190, ty, { color: ORANGE, shadow: false });
   else text(g, a.pos, x + 190, ty, { color: SOFT, shadow: false });

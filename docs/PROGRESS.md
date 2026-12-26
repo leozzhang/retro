@@ -12,6 +12,7 @@ Built:
 - **Former players as coaches** (`season/playerCoaches.ts`): at graduation an undrafted senior with a coach's mind may stay on as a GA in a slot that opened this offseason (35% a program a year for its best candidate). His coach id keeps his athlete id (`playerCoachId`), so he has his own name and playing career (STAFF card: STAYED ON TO COACH, HIS PLAYER CARD). His LETTERMEN plaque shows `NOW: GA, KU`, the user gets a news line, and the office's COACHING TREE counts him. `PLAYER_COACH.on` false is the control.
 
 Fixed:
+- Team page: redshirts sat in the INJURED: OUT section with red names and turned their position tab orange. They now have their own REDSHIRTING section below OUT, in grey, and the tab only lights for the injured and one-game sits (`depthView`'s `out`, `redshirting` in `render/teamScreen.ts`).
 - `SeasonState.pcoach` wasn't carried into the next season (found in the app); `newSeason` carries it now, tested.
 
 Results (`npm run season` against step 4's report):
