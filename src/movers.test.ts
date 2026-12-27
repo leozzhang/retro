@@ -109,7 +109,7 @@ interface TY {
 }
 
 function career(c: number, n: number, seed: number, riser?: Riser): TY[] {
-  const cfg = { ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true, recruiting: true, carousel: true, departures: true } };
+  const cfg = { ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, carousel: true, departures: true } };
   let s = newSeason(cfg, seed);
   const rows: TY[] = [];
   const prevHc = new Map<string, { id: string; years: number }>();

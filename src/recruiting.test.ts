@@ -17,12 +17,11 @@ import { groupOf } from './season/emphasis';
 /** One played-out open season, shared; each test takes a copy. */
 let done: string;
 const copy = (): SeasonState => JSON.parse(done);
-const config = () => ({ ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true, carousel: true, departures: true } });
+const config = () => ({ ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, carousel: true, departures: true } });
 
 /** Through the offseason to the stage given (signing day not yet run). */
 function toStage(s: SeasonState, stage: 'signing' | 'portal'): SeasonState {
   startOffseason(s);
-  s.config.delegate.recruiting = true;
   while (s.offseason?.stage !== stage) advanceOffseason(s);
   return s;
 }
@@ -96,8 +95,11 @@ describe('the cycle', () => {
     const rs = s.recruiting!;
     const u = s.config.userTeamId;
     const open = recruitPool(rs.cls, rs.salt).list.filter((p) => !rs.commits[p.id] && !(rs.offers[u] ?? []).includes(p.id));
+    // His offers take the staff's places at the cap; once they're all his, he's full.
     let i = 0;
-    while ((rs.offers[u] ?? []).filter((id) => !rs.commits[id] || rs.commits[id] === u).length < offerCap(s)) expect(toggleOffer(s, open[i++].id)).toBe('offered');
+    const live = () => (rs.offers[u] ?? []).filter((id) => !rs.commits[id] || rs.commits[id] === u);
+    while (live().some((id) => !rs.hc?.offers?.includes(id) && !rs.commits[id]) || live().length < offerCap(s)) expect(toggleOffer(s, open[i++].id)).toBe('offered');
+    expect(live().length).toBeLessThanOrEqual(offerCap(s));
     expect(toggleOffer(s, open[i].id)).toBe('full');
     // An offer still standing (an offer can land a commit, or lose him to another school, at once).
     expect(toggleOffer(s, rs.offers[u]!.find((id) => rs.commits[id] !== u)!)).toBe('withdrawn');
@@ -312,7 +314,6 @@ describe('the portal before signing day', () => {
   it('an old save at signing day, before the portal, opens the portal first and signs once', () => {
     const s = copy();
     startOffseason(s);
-    s.config.delegate.recruiting = true;
     while (s.offseason?.stage !== 'portal') advanceOffseason(s);
     // Wind it back to how the old order saved it: signing day open, no portal yet.
     s.portal = undefined;

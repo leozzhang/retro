@@ -1,3 +1,4 @@
+import { makeupScore, PLAN, planOf, staffTime, traitFor, traitScore } from './recruitPlan';
 import { credPortal, makePromise, portalPull, offseasonHonest, promiseBlock, retentionAsk, retentionHold } from './meetings';
 import { CULTURE, fitScore, simCulture, transferLean, type Culture } from './culture';
 import { standingOf as programStanding } from './standing';
@@ -29,11 +30,12 @@ import { baseRoster, headCoachFor, seasonRng, squadFor, staffFor } from './world
  * The transfer portal, the first offseason system (docs/PORTAL.md). No currency: a school's pull is
  * its reputation, the chance to play, its development record and closeness to home, weighed by each
  * player's hidden motives. The same comparison decides who enters and where he goes. Every team runs
- * the same functions; the user's staff can run the user's side (`Delegation.portal`).
+ * the same functions; the user's staff runs the user's side too, and the user is the head coach on top of
+ * it (his offers, calls, visits, priorities and passes: `PortalState.hc`, `focus`, `drop`).
  *
  * Rounds: 0 is the leaving list (the user meets players before anyone enters); advancing it rolls the
- * entries and the position coaches work the board. Rounds 1 and 2 are the head coaches': offers, calls,
- * visits and promises, then each player decides. After round 2 the unplaced go home or leave FBS, and
+ * entries and the position coaches work the board. Rounds 1 to 3 are the head coaches': offers, calls
+ * and visits, then each player decides. After round 2 the unplaced go home or leave FBS, and
  * walk-ons refill short rosters (a placeholder until graduation and HS recruiting).
  */
 
@@ -57,8 +59,8 @@ import { baseRoster, headCoachFor, seasonRng, squadFor, staffFor } from './world
  * - `entry`: the logistic on entering. `k` per point of market over stay; `morale`, `loyal` (the team
  *   trait), `again` (already transferred), `broken` (a broken promise), and class.
  * - `considering`/`leaningOut`: entry odds for the user's leaving list and its LEANING OUT tag.
- * - `meet`, `promise`: the leaving list's meetings and promises; `promise.pt` the PT factor a promise
- *   with an offer guarantees, `kept`/`broken` the morale they leave, `startShare`/`snapsShare` the
+ * - `meet`, `promise`: the leaving list's meetings and promises (old saves: promises once made with an
+ *   offer, judged the same way); `kept`/`broken` the morale they leave, `startShare`/`snapsShare` the
  *   share of games he must start for it to be kept.
  * - `coach`, `call`, `visit`: interest per action (scaled by the school's appeal; the coach's by his
  *   `recruit` too). `coachTargets` per position coach a round; `headCoach` the head coach's recruit's share of a position coach's pull; `calls`/`visits` per head coach a round.
@@ -90,7 +92,7 @@ export const PORTAL = {
   considering: 0.2,
   leaningOut: 0.5,
   meet: { n: 4, base: 0.55, loyal: 0.5, gap: 1.5, lift: 1.5, reason: { buried: -0.15, contender: 0, home: -0.1, develop: 0, morale: 0.05, coach: 0 } as Record<PortalReason, number> },
-  promise: { start: 2.5, snaps: 1.5, pt: { start: 0.9, snaps: 0.65 }, kept: 0.15, broken: 0.4, startShare: 0.6, snapsShare: 0.2 },
+  promise: { start: 2.5, snaps: 1.5, kept: 0.15, broken: 0.4, startShare: 0.6, snapsShare: 0.2 },
   freshStart: 0.15,
   returnHit: 0.25,
   coachTargets: 4,
@@ -128,6 +130,8 @@ export const PORTAL = {
   /** CPU staffs: at-risk starters they meet, and offers per position beyond the first. */
   cpuMeets: 4,
   posOffers: 2,
+  /** What one of the user's head-coach offers counts for in his staff's position counts when he isn't leading the race. */
+  longShot: 0.35,
 };
 
 /** The head coaches' rounds: advancing the last one closes the portal (its results show as round `LAST_ROUND + 1`). */
@@ -144,8 +148,6 @@ export const MIN_COUNT: Record<Position, number> = {
   QB: 2, HB: 2, FB: 1, WR: 4, TE: 2, OT: 3, OG: 3, C: 2, DE: 3, DT: 3, OLB: 2, MLB: 2, CB: 4, FS: 1, SS: 1, K: 1, P: 1,
 };
 
-/** The promises that go with a portal offer or the old leaving list: a start or snaps. */
-export type PortalPromise = 'start' | 'snaps';
 export type Motive = 'PT' | 'WIN' | 'DEV' | 'HOME';
 export const MOTIVES: Motive[] = ['PT', 'WIN', 'DEV', 'HOME'];
 export const MOTIVE_LABEL: Record<Motive, string> = { PT: 'PLAYING TIME', WIN: 'A CONTENDER', DEV: 'DEVELOPMENT', HOME: 'CLOSE TO HOME' };
@@ -353,9 +355,9 @@ export function buildBoard(state: SeasonState): Board {
 /**
  * PT: where his overall projects on the school's chart at his position. A logistic on his overall
  * against the bar, the overall of the last starter he'd have to beat (`self`: he's on this chart, so
- * skip him). A promise of snaps or a starting shot sets a floor.
+ * skip him).
  */
-export function ptFactor(s: School, pos: Position, ovr: number, self?: number, promise?: PortalPromise): number {
+export function ptFactor(s: School, pos: Position, ovr: number, self?: number): number {
   const chart = s.chart.get(pos) ?? [];
   const n = STARTERS[pos];
   let bar: number | undefined;
@@ -371,8 +373,7 @@ export function ptFactor(s: School, pos: Position, ovr: number, self?: number, p
       break;
     }
   }
-  const f = bar === undefined ? 1 : sigmoid((ovr - bar) / PORTAL.ptScale);
-  return promise ? Math.max(f, PORTAL.promise.pt[promise]) : f;
+  return bar === undefined ? 1 : sigmoid((ovr - bar) / PORTAL.ptScale);
 }
 
 function homeFactor(a: Athlete, s: School): number {
@@ -385,18 +386,18 @@ function homeFactor(a: Athlete, s: School): number {
  * `ref`: his current program's WIN, so a step down from it costs extra (`lossAversion`), and a step up
  * pays extra (`stage`) if he'd make the school's two-deep.
  */
-export function factors(s: School, a: Athlete, ovr: number, self?: number, promise?: PortalPromise, ref?: number): Record<Motive, number> {
+export function factors(s: School, a: Athlete, ovr: number, self?: number, ref?: number): Record<Motive, number> {
   const up = ref !== undefined && s.win > ref && ovr >= depthBar(s.chart.get(a.pos), STARTERS[a.pos] * 2) ? PORTAL.stage * (s.win - ref) : 0;
   const win = ref === undefined ? s.win : s.win - PORTAL.lossAversion * Math.max(0, ref - s.win) + up;
-  return { PT: ptFactor(s, a.pos, ovr, self, promise), WIN: win, DEV: s.dev[groupOf(a.pos)], HOME: homeFactor(a, s) };
+  return { PT: ptFactor(s, a.pos, ovr, self), WIN: win, DEV: s.dev[groupOf(a.pos)], HOME: homeFactor(a, s) };
 }
 
 /** A school's appeal to him: his motives times its factors, plus the room's mood and the coach's security. */
 export function appeal(
-  s: School, a: Athlete, ovr: number, opts: { self?: number; promise?: PortalPromise; familiar?: boolean; ref?: number } = {},
+  s: School, a: Athlete, ovr: number, opts: { self?: number; familiar?: boolean; ref?: number } = {},
 ): number {
   const m = motives(a);
-  const f = factors(s, a, ovr, opts.self, opts.promise, opts.ref);
+  const f = factors(s, a, ovr, opts.self, opts.ref);
   return m.PT * f.PT + m.WIN * f.WIN + m.DEV * f.DEV + m.HOME * f.HOME + s.room + s.extra + (opts.familiar ? PORTAL.familiar : 0) + portalFit(s, a)
     + portalCoordTerm(s.cv, a.pos, m);
 }
@@ -437,7 +438,7 @@ export function entryOdds(state: SeasonState, board: Board, id: string): EntryOd
   const left = prog?.cl?.year === state.year ? prog.cl : undefined;
   for (const s of board.schools.values()) {
     if (s.id === team) continue;
-    const f = factors(s, a, ovr, undefined, undefined, own.win);
+    const f = factors(s, a, ovr, undefined, own.win);
     const follow = PORTAL.follow.on ? formerPull(state, a, team, s.id) : left?.to === s.id ? REACT.follow * left.bond : 0;
     const x = { v: m.PT * f.PT + m.WIN * f.WIN + m.DEV * f.DEV + m.HOME * f.HOME + s.room + s.extra + follow + portalFit(s, a) + portalCoordTerm(s.cv, a.pos, m), f };
     all.push(x);
@@ -541,7 +542,7 @@ const dropBoard = (state: SeasonState) => boardCache.delete(state.portal ?? stat
 const entrantIndex = new WeakMap<PortalEntrant[], { n: number; map: Map<string, PortalEntrant> }>();
 
 export function newPortal(): PortalState {
-  return { entrants: [], interest: {}, offers: {}, commits: {}, promises: {}, adj: {}, forced: [], leaving: {}, meets: 0, spent: {}, focus: [], drop: [] };
+  return { entrants: [], interest: {}, offers: {}, commits: {}, adj: {}, forced: [], leaving: {}, meets: 0, spent: {}, focus: [], drop: [] };
 }
 
 /** The user's players considering the portal: odds before anything is done, and why. */
@@ -571,13 +572,6 @@ function meet(state: SeasonState, id: string): boolean {
   const ok = seasonRng(state, 'portal', 'meet', id)() < meetOdds(state, id);
   if (ok) state.portal!.adj[id] = (state.portal!.adj[id] ?? 0) - PORTAL.meet.lift;
   return ok;
-}
-
-/** A promise on his progress: judged after next season (`judgePromises`). */
-function promiseOn(state: SeasonState, team: string, id: string, kind: PortalPromise): void {
-  const ts = (state.teamState[team] ??= {});
-  const p = ((ts.progress ??= {})[id] ??= { xp: 0, lvl: 0, d: {} });
-  p.pr = { kind, year: state.year + 1, to: team };
 }
 
 export type LeavingAction = 'meet' | 'promise' | 'go' | 'encourage';
@@ -611,13 +605,20 @@ export function actOnLeaving(state: SeasonState, id: string, act: LeavingAction,
   return true;
 }
 
-/** CPU staffs (and a delegated user) meet their at-risk starters, best first. */
+/**
+ * Every staff meets its at-risk starters, best first. On the user's side it talks to the ones the head
+ * coach didn't meet or send, with the meetings he didn't use (no promises: the staff never makes one).
+ */
 function autoLeaving(state: SeasonState, board: Board, team: string, odds: Map<string, EntryOdds>): void {
   const s = board.schools.get(team)!;
+  const portal = state.portal!;
+  const mine = team === state.config.userTeamId;
+  const left = mine ? Math.max(0, PORTAL.cpuMeets - portal.meets) : PORTAL.cpuMeets;
   const risk = [...board.players.values()]
     .filter((pl) => pl.team === team && (odds.get(pl.a.id)?.p ?? 0) >= PORTAL.considering && ptFactor(s, pl.a.pos, pl.ovr, pl.ovr) >= 0.5)
+    .filter((pl) => !mine || !['meet', 'encourage'].includes(portal.leaving[pl.a.id]?.act ?? ''))
     .sort((x, y) => y.ovr - x.ovr)
-    .slice(0, PORTAL.cpuMeets);
+    .slice(0, left);
   for (const pl of risk) meet(state, pl.a.id);
 }
 
@@ -688,7 +689,7 @@ export function entrant(portal: PortalState, id: string): PortalEntrant | undefi
 
 const pendingEntrants = (portal: PortalState) => portal.entrants.filter((e) => !e.out);
 
-/** How much he likes a school right now: its appeal (with any promise it made him) plus the interest it built. */
+/** How much he likes a school right now: its appeal plus the interest it built. */
 export function score(state: SeasonState, board: Board, id: string, team: string): number {
   const portal = state.portal!;
   const pl = board.players.get(id)!;
@@ -699,7 +700,7 @@ export function score(state: SeasonState, board: Board, id: string, team: string
   const left = from ? state.teamState[from]?.progress?.[id]?.cl : undefined;
   const follow = PORTAL.follow.on ? (from ? formerPull(state, pl.a, from, team) : 0)
     : left?.year === state.year && left.to === team ? REACT.follow * left.bond : 0;
-  return appeal(s, pl.a, pl.ovr, { promise: portal.promises[`${team}:${id}`], familiar: from === team, ref }) + (portal.interest[id]?.[team] ?? 0) + follow
+  return appeal(s, pl.a, pl.ovr, { familiar: from === team, ref }) + (portal.interest[id]?.[team] ?? 0) + follow
     + (follow || from === team ? 0 : coachedPull(state, pl.a, team));
 }
 
@@ -913,22 +914,37 @@ const addInterest = (portal: PortalState, id: string, team: string, x: number) =
 
 const spentBy = (portal: PortalState, team: string) => (portal.spent[team] ??= { calls: [], visits: [] });
 
-/** Offer a spot, optionally with a promise. Capped by open spots plus the margin, and by position minimums. */
-export function offer(state: SeasonState, team: string, id: string, promise?: PortalPromise): boolean {
+/**
+ * Offer a spot. Capped by open spots plus the margin, and by position minimums. The user's offer is the
+ * head coach's (`PortalState.hc`): his staff never withdraws it, and at the cap it takes the place of the
+ * staff's lowest open offer. It takes him off the pass list.
+ */
+export function offer(state: SeasonState, team: string, id: string): boolean {
   const portal = state.portal;
   const round = state.offseason?.round ?? 0;
   const e = portal && entrant(portal, id);
   if (!portal || !e || e.out || round < 1) return false;
+  const user = team === state.config.userTeamId;
   const mine = (portal.offers[team] ??= []);
-  if (mine.includes(id)) {
-    if (promise) portal.promises[`${team}:${id}`] = promise;
-    return true;
+  if (!mine.includes(id)) {
+    if (user && offerBlock(state, team, id)?.startsWith('AT THE OFFER CAP')) bumpStaffOffer(state, team);
+    if (offerBlock(state, team, id)) return false;
+    mine.push(id);
   }
-  if (offerBlock(state, team, id)) return false;
-  mine.push(id);
-  if (promise) portal.promises[`${team}:${id}`] = promise;
-  if (team === state.config.userTeamId) track(portal, id);
+  if (user) {
+    track(portal, id);
+    if (!(portal.hc ??= []).includes(id)) portal.hc.push(id);
+    portal.drop = portal.drop.filter((x) => x !== id);
+  }
   return true;
+}
+
+/** The user's staff's lowest open offer (not the head coach's) makes way for his. */
+function bumpStaffOffer(state: SeasonState, team: string): void {
+  const portal = state.portal!;
+  const own = new Set(portal.hc ?? []);
+  const low = (portal.offers[team] ?? []).filter((x) => !own.has(x)).map((x) => entrant(portal, x)).filter((x): x is PortalEntrant => !!x).sort((a, b) => a.ovr - b.ovr)[0];
+  if (low) portal.offers[team] = portal.offers[team].filter((x) => x !== low.id);
 }
 
 /** Why a school can't offer him now, or undefined. */
@@ -946,11 +962,15 @@ const track = (portal: PortalState, id: string) => {
   if (!m.includes(id)) m.push(id);
 };
 
+/** Take an offer back. The user's is a pass: his staff won't offer him again (`setTarget` drop). */
 export function withdraw(state: SeasonState, team: string, id: string): void {
   const portal = state.portal;
   if (!portal) return;
   portal.offers[team] = (portal.offers[team] ?? []).filter((x) => x !== id);
-  delete portal.promises[`${team}:${id}`];
+  if (team === state.config.userTeamId) {
+    if (portal.hc) portal.hc = portal.hc.filter((x) => x !== id);
+    setTarget(state, id, 'drop');
+  }
 }
 
 /** A head coach's call (small) or visit (big): interest scaled by his school's appeal and his recruit (`headRecruit`). Limited per round. */
@@ -961,7 +981,7 @@ export function pursue(state: SeasonState, team: string, id: string, kind: 'call
   if (!portal || !e || e.out || round < 1) return false;
   const sp = spentBy(portal, team);
   const list = kind === 'call' ? sp.calls : sp.visits;
-  if (list.includes(id) || list.length >= (kind === 'call' ? PORTAL.calls : PORTAL.visits)) return false;
+  if (list.includes(id) || list.length >= portalBudget(state, team)[kind === 'call' ? 'calls' : 'visits']) return false;
   list.push(id);
   if (team === state.config.userTeamId) track(portal, id);
   const board = buildBoard(state);
@@ -972,13 +992,30 @@ export function pursue(state: SeasonState, team: string, id: string, kind: 'call
   return true;
 }
 
-/** The user's position coaches: work a target harder, or stop working one. */
+/**
+ * A staff's portal time a round: coach targets a position coach, the head coach's calls and visits. The
+ * user's plan moves them (its PORTAL hours, season/recruitPlan.ts); everyone else's are `PORTAL`'s.
+ */
+export function portalBudget(state: SeasonState, team: string): { coachTargets: number; calls: number; visits: number } {
+  const plan = planOf(state, team);
+  return plan ? staffTime(plan).portal : { coachTargets: PORTAL.coachTargets, calls: PORTAL.calls, visits: PORTAL.visits };
+}
+
+/**
+ * The head coach's PRIORITY (his position coaches work him harder, his staff visits him first) or PASS
+ * (nobody on the staff works him, and its offer goes), or neither.
+ */
 export function setTarget(state: SeasonState, id: string, how: 'focus' | 'drop' | 'none'): void {
   const portal = state.portal;
   if (!portal) return;
   portal.focus = portal.focus.filter((x) => x !== id);
   portal.drop = portal.drop.filter((x) => x !== id);
   if (how !== 'none') portal[how].push(id);
+  if (how === 'drop') {
+    const u = state.config.userTeamId;
+    if (portal.offers[u]?.includes(id)) portal.offers[u] = portal.offers[u].filter((x) => x !== id);
+    if (portal.hc) portal.hc = portal.hc.filter((x) => x !== id);
+  }
 }
 
 /** The starting bar at a position: the overall of the last starter on the chart (`deep` 2: the two-deep's). */
@@ -1022,7 +1059,8 @@ export function coachesWork(state: SeasonState, round: number): Map<string, stri
           return { e, ap: appeal(s, pl.a, pl.ovr, { familiar: e.from === t.id, ref: board.schools.get(e.from)!.win }), focus: t.id === user && portal.focus.includes(e.id) };
         })
         .sort((x, y) => Number(y.focus) - Number(x.focus) || y.e.ovr + 10 * y.ap - (x.e.ovr + 10 * x.ap));
-      for (const c of cands.filter((c, i) => c.focus || i < PORTAL.coachTargets)) {
+      const n = t.id === user ? portalBudget(state, user).coachTargets : PORTAL.coachTargets;
+      for (const c of cands.filter((c, i) => c.focus || i < n)) {
         const gain = PORTAL.coach * (0.5 + rec) * (0.5 + c.ap) * (0.75 + 0.5 * rng()) * (c.focus ? PORTAL.focus : 1);
         addInterest(portal, c.e.id, t.id, gain);
         mine.push(c.e.id);
@@ -1034,25 +1072,52 @@ export function coachesWork(state: SeasonState, round: number): Map<string, stri
 }
 
 /**
- * A CPU head coach's round (and a delegated user's): offers to the entrants who'd improve his chart and
- * have him on their list, best first, up to the cap and a few per position; then visits to the best
- * he's offered and calls to the next.
+ * A staff's round (every school's, the user's after his own moves): offers to the entrants who'd improve
+ * its chart and have it on their list, best first, up to the cap and a few per position; then visits to
+ * the best it's offered and calls to the next, with what the head coach left of the round's budget. On
+ * the user's side his offers count by the race (`longShot` where he isn't leading), so the staff keeps
+ * recruiting the position around them, and his passes are left alone.
  */
 export function autoPortal(state: SeasonState, team: string, cuts: Map<string, { list: number; depth: number }>): void {
   const portal = state.portal!;
   const board = buildBoard(state);
   const s = board.schools.get(team)!;
   const offered = (portal.offers[team] ??= []);
+  const user = team === state.config.userTeamId;
+  const hc = new Set(user ? portal.hc ?? [] : []);
+  const pass = new Set(user ? portal.drop : []);
+  const weight = (id: string) => {
+    if (!hc.has(id)) return 1;
+    const rc = race(state, board, id, team);
+    return !rc.rival || rc.v >= rc.rival.v ? 1 : PORTAL.longShot;
+  };
   const byPos = new Map<Position, number>();
+  let count = 0;
   for (const id of offered) {
     const e = entrant(portal, id)!;
-    byPos.set(e.pos, (byPos.get(e.pos) ?? 0) + 1);
+    const w = weight(id);
+    count += w;
+    byPos.set(e.pos, (byPos.get(e.pos) ?? 0) + w);
   }
   // The staff's own chart: its roster plus the HS commits still to join, at the services' read. A good
   // backup or a top recruit coming in keeps it out of the portal at his position.
   const view = staffChart(state, s);
   const bar = (pos: Position, deep = 1) => (deep === 1 ? view.get(pos)?.[STARTERS[pos] - 1] ?? -Infinity : depthBar(view.get(pos), STARTERS[pos] * deep));
   const hunt = hunting(state, team, view);
+  // The user's plan (season/recruitPlan.ts): MUST-GET positions are hunted; TALENT, MAKEUP, GEOGRAPHY and
+  // TRAITS order the candidates within a tier (all zero at the default plan).
+  const plan = user ? planOf(state, team) : undefined;
+  const tm = plan ? staffTime(plan) : undefined;
+  if (tm) for (const [pos, v] of Object.entries(tm.pri)) if (v === 1) hunt.add(pos as Position);
+  const taste = (e: PortalEntrant): number => {
+    if (!tm) return 0;
+    const a = board.players.get(e.id)!.a;
+    const trait = traitFor(tm, e.pos);
+    const home = tm.homeW && a.hometown.state === s.home ? PLAN.home.state : 0;
+    const again = state.teamState[e.from]?.progress?.[e.id]?.tr ? -tm.makeupW / 2 : 0;
+    return (tm.potW - 0.4) * Math.max(0, a.potential - e.ovr) + tm.makeupW * makeupScore(a) + again + home
+      + (trait === 'none' ? 0 : PLAN.traitW * traitScore(a, e.ovr, trait));
+  };
   // A national name in the portal: a big program (tier 1-2) goes after him if he'd make its two-deep (season/attention.ts).
   const big = teamById(team).profile.tier <= 2;
   const noticed = (e: PortalEntrant) => big && attentionOf(state.teamState[e.from]?.progress?.[e.id], state.year) > 0 && e.ovr > bar(e.pos, 2);
@@ -1066,29 +1131,35 @@ export function autoPortal(state: SeasonState, team: string, cuts: Map<string, {
     return (s.count.get(e.pos) ?? 0) < USUAL.get(e.pos)! && e.ovr > bar(e.pos, 3) ? 0 : -1;
   };
   const cands = pendingEntrants(portal)
-    .filter((e) => !offered.includes(e.id))
+    .filter((e) => !offered.includes(e.id) && !pass.has(e.id))
     .map((e) => ({ e, v: score(state, board, e.id, team), t: tier(e) }))
     .filter((c) => {
       const cut = cuts.get(c.e.id);
       return c.t >= 0 && !!cut && c.v >= (c.t === 2 ? cut.list : cut.depth);
     })
-    .sort((x, y) => y.t - x.t || y.e.ovr - x.e.ovr || y.v - x.v);
+    .sort((x, y) => y.t - x.t || y.e.ovr + taste(y.e) - (x.e.ovr + taste(x.e)) || y.v - x.v);
   for (const { e } of cands) {
-    if (offered.length >= offerCap(board, team)) break;
+    if (count >= offerCap(board, team) || offered.length >= offerCap(board, team) + (user ? hc.size : 0)) break;
     const n = byPos.get(e.pos) ?? 0;
     if (n >= PORTAL.posOffers + (STARTERS[e.pos] >= 3 ? 1 : 0) + (hunt.has(e.pos) ? PORTAL.hunt.offers : 0)) continue;
     if (!canSign(board, team, e.pos)) continue;
     offered.push(e.id);
     byPos.set(e.pos, n + 1);
+    count++;
   }
-  // Visits go to the hunted positions first, then the best.
+  // Visits go to the head coach's priorities, then the hunted positions, then the best; only what he left of the round's.
+  const focus = new Set(user ? portal.focus : []);
   const rank = (id: string) => {
     const e = entrant(portal, id);
-    return (e ? e.ovr : 0) + (e && (hunt.has(e.pos) || noticed(e)) ? 100 : 0);
+    return (e ? e.ovr : 0) + (e && (hunt.has(e.pos) || noticed(e)) ? 100 : 0) + (focus.has(id) ? 1000 : 0);
   };
-  const best = [...offered].sort((x, y) => rank(y) - rank(x));
-  for (const id of best.slice(0, PORTAL.visits)) pursue(state, team, id, 'visit');
-  for (const id of best.slice(PORTAL.visits, PORTAL.visits + PORTAL.calls)) pursue(state, team, id, 'call');
+  const sp = spentBy(portal, team);
+  const budget = portalBudget(state, team);
+  const vLeft = Math.max(0, budget.visits - sp.visits.length);
+  const cLeft = Math.max(0, budget.calls - sp.calls.length);
+  const best = offered.filter((id) => !sp.visits.includes(id) && !sp.calls.includes(id)).sort((x, y) => rank(y) - rank(x));
+  for (const id of best.slice(0, vLeft)) pursue(state, team, id, 'visit');
+  for (const id of best.slice(vLeft, vLeft + cLeft)) pursue(state, team, id, 'call');
 }
 
 /** A school's chart as its staff sees it: the roster (less its entrants) and its HS commits still to join, at their `pub`. */
@@ -1194,9 +1265,6 @@ function sign(state: SeasonState, board: Board, e: PortalEntrant, team: string):
     const i = ids.indexOf(e.id);
     if (i >= 0) ids.splice(i, 1);
   }
-  const kind = portal.promises[`${team}:${e.id}`];
-  if (kind) promiseOn(state, team, e.id, kind);
-  for (const k of Object.keys(portal.promises)) if (k.endsWith(`:${e.id}`)) delete portal.promises[k];
   if (openSpots(board, team) <= 0) portal.offers[team] = [];
   const a = board.players.get(e.id)!.a;
   if (team === user || e.from === user || a.real || e.ovr >= 85) {
@@ -1232,7 +1300,7 @@ function scoreTerms(state: SeasonState, board: Board, e: PortalEntrant, team: st
   const s = board.schools.get(team)!;
   const ref = board.schools.get(e.from)?.win;
   const m = motives(pl.a);
-  const f = factors(s, pl.a, pl.ovr, undefined, portal.promises[`${team}:${e.id}`], ref);
+  const f = factors(s, pl.a, pl.ovr, undefined, ref);
   const follow = formerPull(state, pl.a, e.from, team);
   return {
     PT: m.PT * f.PT, WIN: m.WIN * f.WIN, DEV: m.DEV * f.DEV, HOME: m.HOME * f.HOME, ROOM: s.room + s.extra, SCHEME: portalCoordTerm(s.cv, pl.a.pos, m),
@@ -1257,10 +1325,9 @@ function noteWhy(state: SeasonState, board: Board, e: PortalEntrant, round: numb
     edge = pos(Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v - (o[k] ?? 0)])));
   }
   const top = formerCoaches(state, pl.a, e.from, user)[0];
-  const promise = portal.promises[`${user}:${e.id}`];
   (portal.why ??= {})[e.id] = {
     round, terms: pos(t), ...(edge ? { edge } : {}), ...(top ? { follow: { id: top.id, role: top.role, now: top.now, n: top.n } } : {}),
-    ...(promise ? { promise } : {}), ...(runner ? { runner } : {}),
+    ...(runner ? { runner } : {}),
   };
 }
 
@@ -1283,14 +1350,14 @@ export function decide(state: SeasonState, round: number): void {
   dropBoard(state);
 }
 
-/** Roll who enters, after meetings and promises. CPU staffs meet their at-risk starters first. */
+/** Roll who enters, after meetings and promises. Every staff meets its at-risk starters first. */
 export function rollEntries(state: SeasonState): void {
   const portal = state.portal!;
   const user = state.config.userTeamId;
   const board = buildBoard(state);
   const odds = new Map<string, EntryOdds>();
   for (const id of board.players.keys()) odds.set(id, entryOdds(state, board, id));
-  for (const t of TEAMS) if (t.id !== user || state.config.delegate.portal) autoLeaving(state, board, t.id, odds);
+  for (const t of TEAMS) autoLeaving(state, board, t.id, odds);
   const forced = new Set(portal.forced);
   for (const [id, pl] of board.players) {
     // Walk-ons stay, and so do signees who haven't enrolled yet.

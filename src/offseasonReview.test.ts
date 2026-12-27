@@ -11,7 +11,7 @@ import { squadFor } from './season/world';
 import { cached } from './testSeasons';
 
 /** The offseason review (season/offseasonReview.ts, docs/OFFSEASON_REVIEW.md): one season and its offseason, staff on every side. */
-const config = { ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true, recruiting: true, carousel: true, departures: true } };
+const config = { ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, carousel: true, departures: true } };
 const run = () => cached('review', () => {
   const prev = newSeason(config, 7);
   simSeason(prev);

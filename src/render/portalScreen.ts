@@ -88,8 +88,8 @@ export function rowRect(i: number): { x: number; y: number; w: number; h: number
   return { x: 4, y: LIST_Y + i * LINE - 2, w: VIEW_W - 8, h: LINE };
 }
 
-/** The card's action buttons: BOARD (offer, promise, call, visit, focus) and LEAVING (meet, promise, let go, encourage). */
-export const BOARD_ACTIONS = ['OFFER', 'PROMISE', 'CALL', 'VISIT', 'FOCUS'] as const;
+/** The card's action buttons: BOARD (offer, call, visit, priority, pass) and LEAVING (meet, promise, let go, encourage). */
+export const BOARD_ACTIONS = ['OFFER', 'CALL', 'VISIT', 'PRIORITY', 'PASS'] as const;
 /** The leaving list's buttons: a talk, his ask, the counter (season/meetings.ts `retentionAsk`), let go, send. */
 export function leavingActions(s: SeasonState, id: string, reason: PortalReason): string[] {
   const want = retentionAsk(s, id, reason);
@@ -140,7 +140,8 @@ function statusOf(s: SeasonState, e: PortalEntrant): { t: string; c: string } {
   }
   if (e.out === 'return') return { t: 'BACK HOME', c: DIM };
   if (e.out === 'gone') return { t: 'LEFT FBS', c: DIM };
-  if (s.portal!.offers[u]?.includes(e.id)) return { t: s.portal!.promises[`${u}:${e.id}`] ? 'OFFER+PR' : 'OFFERED', c: GREEN };
+  if (s.portal!.offers[u]?.includes(e.id)) return s.portal!.hc?.includes(e.id) ? { t: 'YOUR OFFER', c: GREEN } : { t: 'STAFF OFFER', c: ACCENT };
+  if (s.portal!.drop.includes(e.id)) return { t: 'PASSED', c: DIM };
   return { t: '', c: SOFT };
 }
 
@@ -153,7 +154,10 @@ export function budgetText(s: SeasonState, board: Board): string {
     return `${n} TRANSFER${n === 1 ? '' : 'S'} SIGNED`;
   }
   const sp = p.spent[u] ?? { calls: [], visits: [] };
-  return `OFFERS ${p.offers[u]?.length ?? 0}/${offerCap(board, u)}  VISITS ${sp.visits.length}/${PORTAL.visits}  CALLS ${sp.calls.length}/${PORTAL.calls}`;
+  const own = new Set(p.hc ?? []);
+  const mine = (p.offers[u] ?? []).filter((id) => own.has(id)).length;
+  const staff = (p.offers[u]?.length ?? 0) - mine;
+  return `OFFERS: YOURS ${mine}, STAFF ${staff} OF ${offerCap(board, u)}  VISITS ${sp.visits.length}/${PORTAL.visits}  CALLS ${sp.calls.length}/${PORTAL.calls}`;
 }
 
 export function drawPortal(g: CanvasRenderingContext2D, s: SeasonState, v: PortalView, staff: Staff): void {
@@ -165,7 +169,7 @@ export function drawPortal(g: CanvasRenderingContext2D, s: SeasonState, v: Porta
   g.fillStyle = team.colors.primary;
   g.fillRect(0, 0, VIEW_W, 30);
   text(g, `${s.year} OFFSEASON: TRANSFER PORTAL`, 10, 6, { size: 8 });
-  text(g, `${roundLabel(s)}  ${s.config.delegate.portal ? 'STAFF RUNS IT' : budgetText(s, board)}`, 10, 18, { color: '#e6e6e6' });
+  text(g, `${roundLabel(s)}  ${budgetText(s, board)}`, 10, 18, { color: '#e6e6e6' });
   const r = s.offseason?.round ?? 0;
   g.fillStyle = inBox(ADVANCE_BTN, v.mx, v.my) ? '#2a3a52' : '#1f2a3a';
   g.fillRect(ADVANCE_BTN.x, ADVANCE_BTN.y, ADVANCE_BTN.w, ADVANCE_BTN.h);
@@ -265,7 +269,7 @@ function drawBoard(g: CanvasRenderingContext2D, s: SeasonState, board: Board, v:
   });
   const e = rows[v.sel];
   if (e) drawBoardCard(g, s, board, e, v, staff);
-  drawHint(g, v.note || 'W/S Q/E  1 OFFER 2 PROMISE 3 CALL 4 VISIT 5 FOCUS  F STAFF  SPACE NEXT');
+  drawHint(g, v.note || 'W/S Q/E  1 OFFER 2 CALL 3 VISIT 4 PRIORITY 5 PASS  SPACE: NEXT (YOUR STAFF WORKS AROUND YOU)');
 }
 
 function drawBoardCard(g: CanvasRenderingContext2D, s: SeasonState, board: Board, e: PortalEntrant, v: PortalView, staff: Staff): void {
@@ -302,27 +306,26 @@ function drawBoardCard(g: CanvasRenderingContext2D, s: SeasonState, board: Board
       const cl = [co ? `YOUR ${co}` : '', churnLine(s, u) ?? ''].filter(Boolean).join('  ');
       if (cl) text(g, cl, 10, CARD_Y + 76, { color: SOFT });
     }
-    const pr = s.portal!.promises[`${u}:${e.id}`];
-    const focus = s.portal!.focus.includes(e.id) ? 'FOCUS' : s.portal!.drop.includes(e.id) ? 'DROPPED' : '';
+    const focus = s.portal!.focus.includes(e.id) ? 'PRIORITY' : s.portal!.drop.includes(e.id) ? 'PASSED' : '';
     const cl = s.teamState[e.from]?.progress?.[e.id]?.cl;
     const left = cl?.year === s.year ? `HIS ${cl.role === 'HC' ? 'HEAD COACH' : cl.role === 'OC' || cl.role === 'DC' ? cl.role : `${cl.role} COACH`} LEFT${cl.to ? ` FOR ${teamById(cl.to).abbr}` : ''}  ` : '';
     // Rivals circling (season/poach.ts): the user's eye on him during the season, or other staffs calling him then.
     const eye = s.teamState[u]?.eye;
     const po = s.teamState[e.from]?.progress?.[e.id]?.po;
     const watched = eye?.id === e.id && eye.y === s.year ? `${eye.r ? 'YOU REACHED OUT' : 'YOU WATCHED HIM'} IN WEEK ${eye.w}  ` : po?.y === s.year ? 'CIRCLED IN SEASON  ' : '';
-    text(g, `${left}${watched}${pr ? `PROMISED ${pr === 'start' ? 'A START' : 'SNAPS'}  ` : ''}${focus}`, 10, CARD_Y + 52, { color: GOLD });
+    text(g, `${left}${watched}${focus}`, 10, CARD_Y + 52, { color: GOLD });
   } else {
     text(g, statusOf(s, e).t, 10, CARD_Y + 40, { color: SOFT });
   }
-  if (e.out || s.config.delegate.portal) return;
+  if (e.out) return;
   const offered = s.portal!.offers[u]?.includes(e.id);
   const sp = s.portal!.spent[u];
   const labels: string[] = [
-    offered ? 'WITHDRAW' : 'OFFER',
-    s.portal!.promises[`${u}:${e.id}`] === 'start' ? 'NO PROMISE' : s.portal!.promises[`${u}:${e.id}`] ? 'PROMISE START' : 'PROMISE SNAPS',
+    offered ? (s.portal!.hc?.includes(e.id) ? 'WITHDRAW' : 'WITHDRAW STAFF\'S') : 'OFFER',
     sp?.calls.includes(e.id) ? 'CALLED' : 'CALL',
     sp?.visits.includes(e.id) ? 'VISITED' : 'VISIT',
-    s.portal!.focus.includes(e.id) ? 'DROP' : s.portal!.drop.includes(e.id) ? 'CLEAR' : 'FOCUS',
+    s.portal!.focus.includes(e.id) ? 'NO PRIORITY' : 'PRIORITY',
+    s.portal!.drop.includes(e.id) ? 'TAKE BACK PASS' : 'PASS',
   ];
   labels.forEach((l, i) => drawButton(g, actionRect(i), `${i + 1} ${l}`, v));
 }
@@ -403,7 +406,7 @@ function drawRoom(g: CanvasRenderingContext2D, s: SeasonState, board: Board): vo
   const rel = releasable(s);
   const over = commitsOf(s, u).open - school.held;
   text(g, over > 0 ? `${over} OVER PLAN: CUT ON SIGNING DAY IF NO ROOM` : `TRANSFER SPOTS: ${school.hold} HELD + HALF YOUR ENTRANTS`, 10, y0 + 12, { color: over > 0 ? ORANGE : DIM });
-  if (rel.length && !s.config.delegate.portal) {
+  if (rel.length) {
     const last = prospect(rel[rel.length - 1])!;
     text(g, `X: RELEASE ${last.stars}* ${last.pos} ${last.a.last.toUpperCase().slice(0, 10)} (1 OF ${rel.length})`, VIEW_W - 8, y0 + 12, { align: 'right', color: ORANGE, shadow: false });
   }
@@ -464,7 +467,7 @@ function drawLeaving(g: CanvasRenderingContext2D, s: SeasonState, board: Board, 
   const ids = leavingRows(s);
   text(g, round ? 'CONSIDERED THE PORTAL' : 'CONSIDERING THE PORTAL', 10, 52, { color: GOLD });
   if (!ids.length) {
-    text(g, s.config.delegate.portal ? 'YOUR STAFF IS HANDLING IT' : 'EVERYONE PLANS TO STAY', VIEW_W / 2, 120, { align: 'center', color: SOFT });
+    text(g, 'EVERYONE PLANS TO STAY', VIEW_W / 2, 120, { align: 'center', color: SOFT });
     drawHint(g, v.note || 'A/D: TAB  SPACE: ADVANCE  ESC: HUB');
     return;
   }
@@ -524,7 +527,7 @@ function drawLeaving(g: CanvasRenderingContext2D, s: SeasonState, board: Board, 
     lines.push({ t: 'MEET: AN HONEST TALK, NO PROMISE. IT MAY KEEP HIM.', c: DIM }, { t: 'ENCOURAGE: HE ENTERS THE PORTAL, NO HARD FEELINGS.', c: DIM });
     // As many as fit above the hint bar.
     lines.slice(0, Math.floor((340 - CARD_Y - 28) / 10)).forEach((l, i) => text(g, l.t, 10, CARD_Y + 28 + i * 10, { color: l.c, shadow: false }));
-    if (!round && !s.config.delegate.portal && (!e.act || e.act === 'go')) {
+    if (!round && (!e.act || e.act === 'go')) {
       leavingActions(s, id, e.reason).forEach((l, i) => drawButton(g, actionRect(i), `${i + 1} ${l}`, v));
     }
   }

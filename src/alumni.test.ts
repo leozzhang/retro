@@ -8,7 +8,7 @@ import { baseRoster } from './season/world';
 import { JERSEY, joinYear } from './data/rosterGen';
 import { TEAMS } from './data/teams';
 
-const config = { ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true } };
+const config = { ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true } };
 const USER = 'georgia';
 
 /** Two seasons and the offseasons after them: graduates, early entrants, transfers both ways. */

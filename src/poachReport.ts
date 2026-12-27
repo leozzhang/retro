@@ -65,7 +65,7 @@ function career(fx: boolean, n: number, seed: number): Career {
   POACH.fx = fx;
   try {
     const out = fresh();
-    const cfg = { ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true, recruiting: true, calls: false } };
+    const cfg = { ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, calls: false } };
     let s: SeasonState = newSeason(cfg, seed);
     let lastFall: string[] = [];
     for (let y = 1; y <= n; y++) {

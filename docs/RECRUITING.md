@@ -113,13 +113,13 @@ The real-world references are approximate, from general knowledge, not a verifie
 - **His portal motives once he enrolls** are his recruiting wants (PT, WIN, DEV, HOME renormalized).
 
 ### The cycle (`season/recruiting.ts`)
-Season Y recruits the class of Y+1. Every school runs the same code. The user's position coaches always make the contacts; the user decides boards, offers, visits and in-homes unless `Delegation.recruiting` (F) hands them to the staff.
+Season Y recruits the class of Y+1. Every school runs the same code, the user's included: his staff always recruits, and he steps in on top (offers, visits, in-homes, priorities, passes) as much as he likes, with the staff recruiting around him and steered by his recruiting plan (docs/RECRUIT_PLAN.md).
 
-- **Summer** (`openRecruiting`, at `newSeason`): every staff, the user's included, builds a board and runs 4 rounds of contacts, summer official visits and offers. Early deciders commit.
+- **Summer** (`openRecruiting`, at `newSeason`; `runSummer`): every staff, the user's included, builds a board and runs 4 rounds of contacts, summer official visits and offers. Early deciders commit. In a played dynasty it waits for the spring staff meeting (RECRUIT_PLAN.md).
 - **Weekly** (`recruitWeek`, the `recruit` week step after the polls):
   1. Home games host official visits: the user's picks (HOST VISIT) and the staffs' for everyone else. The boost scales with the atmosphere (standing), then the result: a win, the margin, a ranked opponent, a rivalry. A blowout loss can backfire, and `spotlight` scales the swing. The user's visitors make the news ("LOVED IT" ... "LEFT COLD").
   2. Contacts: each position coach works `contacts` (8) prospects on his part of the board: top targets first, then offers he's waiting on, then his commits, then the best reads. Interest builds with his recruit rating, the school's appeal and pipelines, and saturates at `cap`. Interest a school isn't working decays.
-  3. Boards refresh at weeks 3, 6, 9 and 12. Offers go out weekly (CPU staffs, or a delegated user).
+  3. Boards refresh at weeks 3, 6, 9 and 12. Offers go out weekly, from every staff.
   4. Decisions:
      - Commits roll on decommitting: a rival's lead, his firmness, a blowout loss, a 3-game losing streak, falling out of the AP poll, a better commit at his position.
      - Then everyone due and open takes his best offer with room, if it leads his next choice by the week's bar. The bar falls through the season and with each official visit he's taken. A decommit can flip the same week.
@@ -135,10 +135,10 @@ Season Y recruits the class of Y+1. Every school runs the same code. The user's 
   - COACH: the position coach's recruit rating and the head coach's, half each (`head.coach`)
 
   On top come a dream school's pull and the program's pipeline in his state. His **market** is the schools whose boards reach him (`buildMarkets`).
-- **The CPU staffs** (and a delegated user):
+- **The staffs** (every school's, the user's too, around his own moves):
   - **Needs:** seniors and `attrition` (1, early entrants) out, less the **portal hold**, by position against the usual mix.
     - The hold is `portalHold` (5) spots the class leaves for transfers. The portal also lets a school replace all of its own portal losses (`PORTAL.signShare`, PORTAL.md).
-    - The user sets his own on the CLASS tab with `[`/`]` (0 to `holdMax`, 15) until the portal opens (`RecruitingState.hold`). A delegated staff uses it too.
+    - The user's comes from his plan's CLASS MIX (2 / 5 / 8), until the portal opens (docs/RECRUIT_PLAN.md). An old save's `RecruitingState.hold` stands until he sets a plan.
     - Portal losses aren't planned for: signing day, after the portal, fills them.
   - **Once departures have run,** the class is the room under the cap: the roster (with the early signees and transfers on it) and the commits still to come, with no over-commits.
   - **Board:** `board.mult` targets a spot, from prospects who rank the school in their top 12 among the schools that would take them; a board still short reaches to the top 24. Each staff ranks by its own read (`estimate`): a weak scout's lasting bias plus noise that shrinks with effort. A program with less brand than its tier reaches lower (`reach`). A program whose standing has climbed over its prestige aims higher, and one in a slump lower: its standing is read on the tier ladder, and its aim moves by the difference in the tiers' freshman levels between its standing and its own prestige (`climb`: `share` 1, within `max` 8 points; `climbOn`, `season/standing.ts`). The floor, the `above` discount and signing day's backfill all move with the aim. Before 2026-12-21 this was `reach` per 10 points within 2 steps (about ±4). The head coach's recruit raises the floor 1.5 per SD against his tier (`head.aim`).
@@ -172,7 +172,9 @@ Season Y recruits the class of Y+1. Every school runs the same code. The user's 
 - **BOARD:** stars, national rank, hometown, your standing (RATES YOU HIGH / ON HIS LIST / LUKEWARM / NOT INTERESTED), status, and flags (O offered, V visit, H in-home).
   - The card shows the position coach's **evaluation in words**: when he'd play (WILL PLAY EARLY / NEEDS A YEAR / DEVELOPMENTAL PROJECT), his ceiling here (SPECIAL ... DEPTH PIECE), how sure the coach is (HUNCH / FAIRLY SURE / CONVINCED), and two notes. There's nothing until the staff has worked him.
   - His wants appear as contacts reveal them, along with his top schools, official visits and how the last one went.
-  - Actions 1–5: OFFER, HOST VISIT (next home game, 4 a game), IN-HOME (from week 15), TOP TARGET, ADD/DROP. G: staff fill. F: hand it to the staff.
+  - Actions 1–5: OFFER (or WITHDRAW, which is a pass), VISIT (next home game, 4 a game, shared with the staff's picks), IN-HOME (from week 15), PRIORITY, PASS. Flags: O your offer, S the staff's, V, H, X passed. The RACE line: you against the school leading for him, and whose offer it is.
+  - **CLASS:** the coverage by position (spots still open, your offers and long shots, the staff's, commits), the class ranks.
+  - **PLAN:** the recruiting plan (docs/RECRUIT_PLAN.md).
 - **SEARCH:** the national class by group, filtered (R) by ALL, OPEN, IN-STATE or PIPELINE.
 - **CLASS:** commits and signees, needs left, the national top 10, and your pipelines.
 - **Elsewhere:** the prep page shows how many recruits visit a home game. In the signing stage, the screen is national signing day (Space runs it, then opens the portal).

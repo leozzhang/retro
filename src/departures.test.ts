@@ -16,7 +16,7 @@ import { baseRoster, seasonRng, squadFor } from './season/world';
 /** One played-out open season, shared; each test takes a copy. */
 let done: string;
 const copy = (): SeasonState => JSON.parse(done);
-const config = () => ({ ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true, carousel: true } });
+const config = () => ({ ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, carousel: true } });
 
 /** Through the carousel to the departures stage's declare watch. */
 function toWatch(s: SeasonState): SeasonState {

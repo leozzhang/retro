@@ -85,7 +85,8 @@ function run(k: StoryKit): void {
   const rs = state.recruiting!;
   const stories = state.stories!;
   const log = rs.log.filter((e) => e.week === week);
-  const mine = !state.config.delegate.recruiting;
+  // The head coach's own recruits (his priorities and offers): the staff's visits and in-homes read as the staff's.
+  const hc = new Set([...rs.top, ...(rs.hc?.offers ?? [])]);
   const g = k.g;
   const visitors = g && g.home === u ? new Set(rs.visits[g.id] ?? []) : new Set<string>();
   let asked = stories.some((s) => s.kind === 'recruitment' && s.decision && s.decision.chosen === undefined);
@@ -139,14 +140,14 @@ function run(k: StoryKit): void {
       const v = rs.vibe[p.id] ?? 0;
       const opp = g!.away;
       const word = v >= 0.25 ? `LOVED THE ${ABBR(opp)} GAME` : v >= -0.05 ? `LIKED HIS VISIT` : v >= -0.4 ? 'LUKEWARM ON HIS VISIT' : 'LEFT HIS VISIT COLD';
-      const staff = mine ? '' : 'THE STAFF HOSTED HIM. ';
+      const staff = hc.has(p.id) ? '' : 'THE STAFF HOSTED HIM. ';
       beat(s, `${staff}${word}`, v >= -0.05 ? 'up' : 'down', Math.abs(v) >= 0.25
         ? { tier: 2, w: 1 + p.stars / 5, sub: `${recruitTag(p)} ${word}`, lines: [`OFFICIAL VISIT: ${k.won ? 'A WIN' : 'A LOSS'} VS ${SCHOOL(opp)}`] }
         : undefined);
     }
     if ((rs.homes[u] ?? []).includes(p.id) && !kk.home) {
       kk.home = 1;
-      beat(s, mine ? 'YOUR IN-HOME VISIT' : 'THE STAFF SITS IN HIS LIVING ROOM', 'flat');
+      beat(s, hc.has(p.id) ? 'YOUR IN-HOME VISIT' : 'THE STAFF SITS IN HIS LIVING ROOM', 'flat');
     }
     const rank = marketRank(state, p, u);
     const was = kk.rank ?? rank;
@@ -169,7 +170,7 @@ function run(k: StoryKit): void {
     s.meter = { at: Math.max(0, RSTORY.out + 1 - rank), of: RSTORY.out, label: rank === 1 ? 'YOU LEAD' : `NO. ${rank} FOR HIM` };
     // A turning point the user can act on.
     const askedYet = stories.filter((x) => x.kind === 'recruitment' && x.decision).length;
-    if (mine && !asked && !committed && askedYet < RSTORY.asks && p.stars >= RSTORY.stars) asked = ask(k, s, p, rank);
+    if (!asked && !committed && askedYet < RSTORY.asks && p.stars >= RSTORY.stars) asked = ask(k, s, p, rank);
   }
 
   // ---- New ones: the user climbs into a prospect's top 3.

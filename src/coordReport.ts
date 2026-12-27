@@ -95,7 +95,7 @@ export function coordRows(x: CoordSample): string[] {
  * hires their replacements) against keeping them. Firing every year must not leave him better off.
  */
 export function churnReport(careers: number, seasons: number, team = 'northernillinois'): string[] {
-  const cfg = { ...defaultConfig(team), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true, recruiting: true, carousel: true, departures: true } };
+  const cfg = { ...defaultConfig(team), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, carousel: true, departures: true } };
   const side = (s: SeasonState) => {
     const st = starters(squadFor(s, team));
     const v = { OC: [] as number[], DC: [] as number[] };

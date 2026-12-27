@@ -50,10 +50,14 @@ import {
   slotConfirmRects, slotDeleteRect, slotRect, type MenuItem, type SettingRow, type SlotsView,
 } from '../render/menuScreen';
 import {
-  drawRecruit, FILTER_BTN, GROUP_CHIPS, groupChipRect, holdEditable, newRecruitView, RECRUIT_ACTIONS, RECRUIT_ADVANCE, RECRUIT_ROWS, RECRUIT_TABS, recruitActionRect,
+  drawRecruit, FILTER_BTN, GROUP_CHIPS, groupChipRect, newRecruitView, RECRUIT_ACTIONS, RECRUIT_ADVANCE, RECRUIT_ROWS, RECRUIT_TABS, recruitActionRect,
   recruitRowRect, recruitRows, recruitTabAt as recruitTabAt0, SEARCH_FILTERS, type RecruitView,
 } from '../render/recruitScreen';
-import { addToBoard, dropFromBoard, inHome, releasable, setHold, staffFill, toggleOffer, toggleTop, toggleVisit, portalHold } from '../season/recruiting';
+import { inHome, releasable, toggleOffer, togglePass, toggleTop, toggleVisit, runSummer } from '../season/recruiting';
+import { mixLocked, PLAN_ROWS, planChipAt, PRI_POS, rowSteps, setStep } from '../render/planScreen';
+import { drawStaffMeeting, MEETING_ANSWER_BTNS, MEETING_DONE_BTN, newStaffMeetingView, type StaffMeetingView } from '../render/staffMeetingScreen';
+import { DEFAULT_PLAN, setPlan } from '../season/recruitPlan';
+import { suggest, withSuggestions } from '../season/planSuggest';
 import { prospect } from '../data/recruits';
 import { answerRedshirts, pendingAsks } from '../season/redshirts';
 import { drawMeetings, MEETING_BTNS, meetingLabels, newMeetingView, type MeetingView } from '../render/meetingScreen';
@@ -141,7 +145,7 @@ import {
 } from './rules';
 import { newWind, nextQuarterWind, windLabel } from './wind';
 
-type Screen = 'title' | 'exhibition' | 'slots' | 'newTeam' | 'newSettings' | 'settings' | 'roster' | 'season' | 'team' | 'program' | 'office' | 'playbook' | 'prep' | 'portal' | 'carousel' | 'departures' | 'recruit' | 'redshirts' | 'meetings' | 'call' | 'play' | 'kick' | 'defense' | 'notice' | 'final' | 'game' | 'wrap' | 'audio' | 'review' | 'growth';
+type Screen = 'title' | 'exhibition' | 'slots' | 'newTeam' | 'newSettings' | 'settings' | 'roster' | 'season' | 'team' | 'program' | 'office' | 'playbook' | 'prep' | 'portal' | 'carousel' | 'departures' | 'recruit' | 'redshirts' | 'meetings' | 'staffMeeting' | 'call' | 'play' | 'kick' | 'defense' | 'notice' | 'final' | 'game' | 'wrap' | 'audio' | 'review' | 'growth';
 
 /**
  * What the call screen offers: the full playbook, the choice after a touchdown,
@@ -740,11 +744,15 @@ export class Game {
   /** The offseason review and its growth page (render/reviewScreen.ts, render/growthScreen.ts). */
   private reviewView: ReviewView = newReviewView();
   private growthView: GrowthView = newGrowthView();
-  private recruitView: RecruitView = { tab: 0, chip: 0, filter: 1, sel: 0, top: 0, mx: 0, my: 0, note: '' };
+  private recruitView: RecruitView = { tab: 0, chip: 0, filter: 1, sel: 0, top: 0, mx: 0, my: 0, note: '', prow: 0, ppos: 0 };
   private redshirtView: RedshirtView = newRedshirtView();
   private meetingView: MeetingView = newMeetingView();
   /** The week whose door opened on its own (`year:week`): after that the players wait on HOME. */
   private meetingsShown = '';
+  private staffMeetingView: StaffMeetingView = newStaffMeetingView();
+  /** The staff meeting already opened on its own (`kind:year`); after that it waits on the recruit screen. */
+  private staffMeetingShown = '';
+  private staffMeetingBack: () => void = () => this.nextDoor();
   /** The week whose redshirt requests opened on their own (`year:week`): after that they wait on HOME. */
   private redshirtsShown = '';
   /** Starred play ids: the playbook page sets them, the call screen's STARRED chip shows them. */
@@ -875,6 +883,9 @@ export class Game {
         break;
       case 'meetings':
         this.updateMeetings(input);
+        break;
+      case 'staffMeeting':
+        this.updateStaffMeeting(input);
         break;
       case 'call':
         this.updateCall(dt, input);
@@ -1171,6 +1182,7 @@ export class Game {
       if (!s) return;
       // A save from before the portal moved ahead of signing day opens on the portal.
       if (migrateOffseason(s)) saveSlot(slot, s);
+      s.config.staffMeetings ??= true;
       this.season = s;
       this.slot = slot;
       this.toSeason();
@@ -1336,7 +1348,7 @@ export class Game {
     this.settingsInput(input, false, () => {});
     const start = input.hit('Enter', 'Space') || (m.pressed && inRect(m.x, m.y, GO_BTN));
     if (!start) return;
-    const config: SeasonConfig = { ...defaultConfig(TEAMS[this.newTeamIdx].id), length: 'open' };
+    const config: SeasonConfig = { ...defaultConfig(TEAMS[this.newTeamIdx].id), length: 'open', staffMeetings: true };
     SETTINGS.forEach((r, i) => r.apply(config, this.settingIdx[i]));
     this.userIdx = this.newTeamIdx;
     this.season = newSeason(config, (Math.random() * 2 ** 31) >>> 0);
@@ -1658,7 +1670,12 @@ export class Game {
       this.save();
     }
     // The week's redshirt requests come after its wrap (season/redshirts.ts), then the door (season/meetings.ts).
-    if (!this.maybeRedshirts()) this.maybeMeetings();
+    this.nextDoor();
+  }
+
+  /** After a week's wrap: the redshirt requests, the staff's recruiting meeting, then the door; else the hub. */
+  private nextDoor(): void {
+    if (!this.maybeRedshirts() && !this.maybeStaffMeeting() && !this.maybeMeetings()) this.screen = 'season';
   }
 
   /** The week's redshirt requests, once a week on the way to the hub; after that they wait on HOME. */
@@ -1684,14 +1701,14 @@ export class Game {
     v.my = y;
     const asks = pendingAsks(s);
     if (!asks.length || input.hit('Escape', 'Backspace')) {
-      if (!this.maybeMeetings()) this.screen = 'season';
+      this.nextDoor();
       return;
     }
     const send = (deny: Set<string>) => {
       answerRedshirts(s, deny);
       sfx('select');
       this.save();
-      if (!this.maybeMeetings()) this.screen = 'season';
+      this.nextDoor();
     };
     if (input.hit('Enter', 'Space') || (pressed && inBox(CONFIRM_BTN, x, y))) return send(v.deny);
     const keys = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'];
@@ -1711,6 +1728,62 @@ export class Game {
     this.meetingsShown = `${s.year}:${s.week}`;
     this.toMeetings();
     return true;
+  }
+
+  /**
+   * The staff's recruiting meeting (docs/RECRUIT_PLAN.md), once on its own on the way to the hub or the
+   * portal; `back` is where it returns.
+   */
+  private maybeStaffMeeting(back: () => void = () => this.nextDoor()): boolean {
+    const m = this.season?.staffMtg;
+    if (!m || this.staffMeetingShown === `${m.kind}:${m.year}`) return false;
+    this.staffMeetingShown = `${m.kind}:${m.year}`;
+    this.staffMeetingView = newStaffMeetingView();
+    this.staffMeetingBack = back;
+    this.recruitView.prow = 0;
+    this.screen = 'staffMeeting';
+    return true;
+  }
+
+  /**
+   * The meeting: 1 takes the staff's priorities, 2 goes over the plan (its rows, Enter or DONE ends it),
+   * 3 or Esc keeps the plan. Every answer closes the meeting; the plan stays open on RECRUIT: PLAN.
+   */
+  private updateStaffMeeting(input: Input): void {
+    const s = this.season!;
+    const v = this.staffMeetingView;
+    const { x, y, pressed } = input.mouse;
+    v.mx = x;
+    v.my = y;
+    const close = () => {
+      delete s.staffMtg;
+      // The summer waited on the spring meeting: it runs now, on the plan as it stands.
+      if (s.recruiting?.summerDue) runSummer(s);
+      this.save();
+      sfx('select');
+      this.staffMeetingBack();
+    };
+    if (v.page === 1) {
+      if (input.hit('Escape', 'Backspace', 'Enter') || (pressed && inBox(MEETING_DONE_BTN, x, y))) return close();
+      const note = this.planInput(input);
+      if (note !== undefined) {
+        v.note = note;
+        this.save();
+      }
+      return;
+    }
+    if (input.hit('Escape', 'Backspace')) return close();
+    let pick = -1;
+    for (let i = 0; i < MEETING_ANSWER_BTNS.length; i++) if (input.hit(`Digit${i + 1}`) || (pressed && inBox(MEETING_ANSWER_BTNS[i], x, y))) pick = i;
+    if (pick === 0) {
+      setPlan(s, withSuggestions(s.teamState[s.config.userTeamId]?.rplan ?? DEFAULT_PLAN, suggest(s)));
+      return close();
+    }
+    if (pick === 1) {
+      v.page = 1;
+      sfx('nav');
+    }
+    if (pick === 2) close();
   }
 
   private toMeetings(): void {
@@ -1782,7 +1855,7 @@ export class Game {
     const back = this.wrapBack;
     this.wrapBack = undefined;
     if (back) back();
-    else if (!this.maybeRedshirts() && !this.maybeMeetings()) this.screen = 'season';
+    else this.nextDoor();
   }
 
   /**
@@ -2230,7 +2303,7 @@ export class Game {
    * from the console (`game.devAlumni(4)`). Not saved.
    */
   devAlumni(n = 3): void {
-    const cfg = { ...defaultConfig(TEAMS[this.userIdx].id), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true } };
+    const cfg = { ...defaultConfig(TEAMS[this.userIdx].id), length: 'open' as const, delegate: { depthChart: true, gamePlan: true } };
     let s = newSeason(cfg, 1);
     for (let i = 0; i < n; i++) {
       simSeason(s);
@@ -2248,7 +2321,7 @@ export class Game {
    * (`game.devCarousel('kansas', 5)`), with any CALLS FOR YOUR STAFF. Not saved.
    */
   devCarousel(team = TEAMS[this.userIdx].id, seed = 1, n = 1): void {
-    const cfg = { ...defaultConfig(team), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true } };
+    const cfg = { ...defaultConfig(team), length: 'open' as const, delegate: { depthChart: true, gamePlan: true } };
     let s = newSeason(cfg, seed);
     for (let i = 0; i < n; i++) {
       simSeason(s);
@@ -2904,7 +2977,7 @@ export class Game {
    * offseason review, from the console (`game.devReview('kansas', 2)`). Not saved.
    */
   devReview(team = TEAMS[this.userIdx].id, seed = 1, n = 1): void {
-    const cfg = { ...defaultConfig(team), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true, recruiting: true, carousel: true, departures: true } };
+    const cfg = { ...defaultConfig(team), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, carousel: true, departures: true } };
     let s = newSeason(cfg, seed);
     for (let i = 0; i < n; i++) {
       simSeason(s);
@@ -2962,6 +3035,54 @@ export class Game {
    * board as the staff would; F hands recruiting to staff. On signing day Space runs it, then opens the
    * portal. Every change is saved.
    */
+  /**
+   * The recruiting plan's rows (render/planScreen.ts), on the recruit screen's PLAN tab and in a staff
+   * meeting: W/S a row, 1-4 or a click a step, Q/E a position on PRIORITIES, R the staff's priorities.
+   * Returns the note to show when the plan changed.
+   */
+  private planInput(input: Input): string | undefined {
+    const s = this.season!;
+    const v = this.recruitView;
+    const { x, y, pressed } = input.mouse;
+    const step = (input.hit('KeyS', 'ArrowDown') ? 1 : 0) - (input.hit('KeyW', 'ArrowUp') ? 1 : 0);
+    if (step) v.prow = (v.prow + step + PLAN_ROWS.length) % PLAN_ROWS.length;
+    const pstep = (input.hit('KeyE') ? 1 : 0) - (input.hit('KeyQ') ? 1 : 0);
+    if (pstep) {
+      v.prow = PLAN_ROWS.findIndex((r) => r.kind === 'pri');
+      v.ppos = (v.ppos + pstep + PRI_POS.length) % PRI_POS.length;
+    }
+    const u = s.config.userTeamId;
+    const plan = s.teamState[u]?.rplan ?? DEFAULT_PLAN;
+    if (input.hit('KeyR')) {
+      const sug = suggest(s);
+      setPlan(s, withSuggestions(plan, sug));
+      return sug.length ? `PRIORITIES SET THE STAFF'S WAY: ${sug.map((x) => `${x.pos} ${x.pri > 0 ? 'MUST-GET' : 'LIGHT'}`).join(', ')}` : 'THE STAFF HAS NO PRIORITIES TO SUGGEST: ALL BACK TO NORMAL';
+    }
+    let pick = -1;
+    for (let i = 0; i < 4; i++) if (input.hit(`Digit${i + 1}`)) pick = i;
+    if (pressed) {
+      const hit = planChipAt(x, y);
+      if (hit) {
+        v.prow = hit.row;
+        if (PLAN_ROWS[hit.row].kind === 'pri') {
+          // A click on a position cycles NORMAL, MUST-GET, LIGHT.
+          v.ppos = hit.i;
+          const cur = plan.pri?.[PRI_POS[hit.i]] ?? 0;
+          pick = cur === 0 ? 2 : cur === 1 ? 0 : 1;
+        } else pick = hit.i;
+      }
+    }
+    if (pick < 0) return undefined;
+    const row = PLAN_ROWS[v.prow];
+    if (row.kind === 'dial' && row.id === 'mix' && mixLocked(s)) return 'CLASS MIX IS SET: THE PORTAL IS OPEN';
+    const pos = PRI_POS[v.ppos];
+    const next = setStep(plan, row, pick, pos);
+    if (JSON.stringify(next) === JSON.stringify(plan)) return undefined;
+    setPlan(s, next);
+    const r = rowSteps(next, row, pos);
+    return `${row.kind === 'pri' ? pos : r.label}: ${r.steps[r.at]}`;
+  }
+
   private updateRecruit(input: Input): void {
     const s = this.season!;
     const v = this.recruitView;
@@ -2990,6 +3111,18 @@ export class Game {
     if (input.hit('KeyA', 'ArrowLeft')) tab = (tab + n - 1) % n;
     if (input.hit('KeyD', 'ArrowRight')) tab = (tab + 1) % n;
     if (pressed && recruitTabAt(x, y) >= 0) tab = recruitTabAt(x, y);
+    if (RECRUIT_TABS[tab] === 'PLAN' || RECRUIT_TABS[v.tab] === 'PLAN') {
+      if (tab !== v.tab) {
+        Object.assign(v, { tab, sel: 0, top: 0, note: '' });
+        return;
+      }
+      const note = this.planInput(input);
+      if (note !== undefined) {
+        v.note = note;
+        this.save();
+      }
+      return;
+    }
     let chip = v.chip;
     const nc = GROUP_CHIPS.length;
     if (input.hit('KeyQ')) chip = (chip + nc - 1) % nc;
@@ -3001,26 +3134,6 @@ export class Game {
       Object.assign(v, { tab, chip, filter, sel: 0, top: 0, note: '' });
       return;
     }
-    if (input.hit('KeyF')) {
-      s.config.delegate.recruiting = !s.config.delegate.recruiting;
-      v.note = s.config.delegate.recruiting ? 'YOUR STAFF RECRUITS: BOARD, OFFERS AND VISITS (F: TAKE IT BACK)' : 'YOU RECRUIT';
-      this.save();
-      return;
-    }
-    if (RECRUIT_TABS[v.tab] === 'CLASS' && holdEditable(s) && input.hit('BracketLeft', 'BracketRight')) {
-      const was = portalHold(s, s.config.userTeamId);
-      setHold(s, was + (input.hit('BracketRight') ? 1 : -1));
-      const now = portalHold(s, s.config.userTeamId);
-      v.note = `HOLDING ${now} SPOT${now === 1 ? '' : 'S'} FOR THE PORTAL: THE CLASS PLANS ${now > was ? 'SMALLER' : now < was ? 'BIGGER' : 'THE SAME'}`;
-      this.save();
-      return;
-    }
-    if (input.hit('KeyG') && RECRUIT_TABS[v.tab] === 'BOARD' && !s.config.delegate.recruiting) {
-      const added = staffFill(s);
-      v.note = added ? `STAFF ADDED ${added} TO THE BOARD` : 'THE BOARD IS FULL FOR YOUR NEEDS';
-      this.save();
-      return;
-    }
     const rows = recruitRows(s, v);
     const shown = RECRUIT_TABS[v.tab] === 'CLASS' ? 22 : RECRUIT_ROWS;
     const step = (input.hit('KeyS', 'ArrowDown') ? 1 : 0) - (input.hit('KeyW', 'ArrowUp') ? 1 : 0) + Math.sign(input.mouse.wheel);
@@ -3030,34 +3143,42 @@ export class Game {
     if (v.sel < v.top) v.top = v.sel;
     if (v.sel >= v.top + shown) v.top = v.sel - shown + 1;
     const id = rows[v.sel];
-    if (!id || RECRUIT_TABS[v.tab] === 'CLASS' || s.config.delegate.recruiting || (signingDay && s.offseason!.round > 0)) return;
+    if (!id || RECRUIT_TABS[v.tab] === 'CLASS' || (signingDay && s.offseason!.round > 0)) return;
     const keys = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];
     const act = RECRUIT_ACTIONS.findIndex((_, i) => input.hit(keys[i]) || (pressed && inBox(recruitActionRect(i), x, y)));
     if (act < 0) return;
     const u = s.config.userTeamId;
+    // What a move added to his interest in you, in numbers.
+    const before = s.recruiting!.interest[id]?.[u] ?? 0;
+    const gained = () => {
+      const d = (s.recruiting!.interest[id]?.[u] ?? 0) - before;
+      return d > 0.005 ? ` (+${d.toFixed(2)} INTEREST)` : '';
+    };
     switch (RECRUIT_ACTIONS[act]) {
       case 'OFFER': {
         const r = toggleOffer(s, id);
-        v.note = { offered: 'OFFER MADE', withdrawn: 'OFFER WITHDRAWN', full: 'NO OFFERS LEFT: WITHDRAW ONE FIRST', no: 'CAN\'T OFFER HIM NOW' }[r];
+        v.note = {
+          offered: `YOUR OFFER IS OUT: YOUR STAFF WON'T PULL IT${gained()}`, withdrawn: 'OFFER WITHDRAWN: YOUR STAFF WILL LEAVE HIM ALONE',
+          full: 'NO OFFERS LEFT: WITHDRAW ONE OF YOURS FIRST', no: 'CAN\'T OFFER HIM NOW',
+        }[r];
         break;
       }
-      case 'HOST VISIT': {
+      case 'VISIT': {
         const r = toggleVisit(s, id);
         v.note = { hosted: 'HE VISITS AT YOUR NEXT HOME GAME', cancelled: 'VISIT CANCELLED', full: 'THAT GAME IS FULL', used: 'HE HAS NO OFFICIAL VISITS LEFT FOR YOU', none: 'NO HOME GAMES LEFT', no: 'CAN\'T HOST HIM' }[r];
         break;
       }
       case 'IN-HOME':
-        v.note = inHome(s, u, id) ? 'THE HEAD COACH SITS DOWN IN HIS LIVING ROOM' : 'IN-HOMES OPEN AFTER THE REGULAR SEASON (AND YOU HAVE A FEW)';
+        v.note = inHome(s, u, id) ? `YOU SIT DOWN IN HIS LIVING ROOM${gained()}` : 'IN-HOMES OPEN AFTER THE REGULAR SEASON (AND YOU HAVE A FEW)';
         break;
-      case 'TOP TARGET':
-        v.note = toggleTop(s, id) ? 'TOP TARGET: HIS COACH WORKS HIM FIRST' : 'NO LONGER A TOP TARGET';
+      case 'PRIORITY':
+        v.note = toggleTop(s, id) ? 'PRIORITY: HIS COACH WORKS HIM FIRST, AND HE GETS VISITS AND IN-HOMES FIRST' : 'NO LONGER A PRIORITY: THE STAFF WORKS HIM AS IT SEES FIT';
         break;
-      case 'BOARD':
-        if ((s.recruiting!.boards[u] ?? []).includes(id)) {
-          dropFromBoard(s, id);
-          v.note = 'OFF THE BOARD';
-        } else v.note = addToBoard(s, id) ? 'ON THE BOARD: HIS POSITION COACH WILL WORK HIM' : 'CAN\'T ADD HIM';
+      case 'PASS': {
+        const r = togglePass(s, id);
+        v.note = { passed: 'PASSED: YOUR STAFF WON\'T WORK OR OFFER HIM THIS CYCLE', unpassed: 'PASS TAKEN BACK: YOUR STAFF MAY WORK HIM AGAIN', no: 'HE\'S COMMITTED TO YOU: CAN\'T PASS' }[r];
         break;
+      }
     }
     this.save();
   }
@@ -3250,6 +3371,8 @@ export class Game {
   // ------------------------------------------------------------ transfer portal
 
   private toPortal(): void {
+    // The portal's staff meeting comes first, once (docs/RECRUIT_PLAN.md).
+    if (this.maybeStaffMeeting(() => this.toPortal())) return;
     this.screen = 'portal';
     this.portalView = newPortalView(this.season!);
   }
@@ -3276,12 +3399,6 @@ export class Game {
     if (pressed && portalTabAt(x, y) >= 0) tab = portalTabAt(x, y);
     if (tab !== v.tab) {
       Object.assign(v, { tab, sel: 0, top: 0, note: '' });
-      return;
-    }
-    if (input.hit('KeyF')) {
-      s.config.delegate.portal = !s.config.delegate.portal;
-      v.note = s.config.delegate.portal ? 'YOUR STAFF RUNS THE PORTAL (F: TAKE IT BACK)' : 'YOU RUN THE PORTAL';
-      this.save();
       return;
     }
     if (input.hit('Space', 'Enter') || (pressed && inBox(ADVANCE_BTN, x, y))) {
@@ -3314,7 +3431,7 @@ export class Game {
     if (which === 'MY ROOM') {
       // X: release the lowest HS commit still to sign, for a transfer's spot.
       const rel = releasable(s);
-      if (input.hit('KeyX') && rel.length && !s.config.delegate.portal) {
+      if (input.hit('KeyX') && rel.length) {
         const p = prospect(rel[rel.length - 1])!;
         if (releaseForPortal(s, p.id)) {
           v.note = `RELEASED ${p.stars}* ${p.pos} ${p.a.last.toUpperCase()}: ONE MORE SPOT FOR A TRANSFER`;
@@ -3341,7 +3458,7 @@ export class Game {
     if (v.sel < v.top) v.top = v.sel;
     if (v.sel >= v.top + shown) v.top = v.sel - shown + 1;
     const id = rows[v.sel];
-    if (!id || s.config.delegate.portal) return;
+    if (!id) return;
     let act = -1;
     for (let i = 0; i < 5; i++) if (input.hit(`Digit${i + 1}`) || (pressed && inBox(actionRect(i), x, y))) act = i;
     if (act < 0) return;
@@ -3366,33 +3483,35 @@ export class Game {
     return `${head}: ${won} SIGNED WITH YOU${lost.length ? `, ${lost.length} LOST (${[...new Set(lost)].slice(0, 3).join(' ')})` : ''}`;
   }
 
+  /** The portal board's moves: OFFER, CALL, VISIT, PRIORITY, PASS. A note says what each did, in numbers. */
   private boardAction(s: SeasonState, id: string, act: number): string {
     const u = s.config.userTeamId;
     const p = s.portal!;
-    const key = `${u}:${id}`;
+    const before = p.interest[id]?.[u] ?? 0;
+    const gained = () => {
+      const d = (p.interest[id]?.[u] ?? 0) - before;
+      return d > 0.005 ? ` (+${d.toFixed(2)} INTEREST)` : '';
+    };
     switch (act) {
       case 0:
         if (p.offers[u]?.includes(id)) {
           withdraw(s, u, id);
-          return 'OFFER WITHDRAWN';
+          return 'OFFER WITHDRAWN: YOUR STAFF WILL LEAVE HIM ALONE';
         }
-        return offer(s, u, id) ? 'OFFER MADE' : `CAN'T OFFER: ${offerBlock(s, u, id) ?? 'NOT NOW'}`;
-      case 1: {
-        const next = p.promises[key] === undefined ? 'snaps' : p.promises[key] === 'snaps' ? 'start' : undefined;
-        if (!next) {
-          delete p.promises[key];
-          return 'PROMISE WITHDRAWN (THE OFFER STANDS)';
-        }
-        return offer(s, u, id, next) ? `OFFER WITH A PROMISE OF ${next === 'start' ? 'A STARTING SHOT' : 'MORE SNAPS'}` : `CAN'T OFFER: ${offerBlock(s, u, id) ?? 'NOT NOW'}`;
-      }
+        return offer(s, u, id) ? 'YOUR OFFER IS OUT: YOUR STAFF WON\'T PULL IT' : `CAN'T OFFER: ${offerBlock(s, u, id) ?? 'NOT NOW'}`;
+      case 1:
+        return pursue(s, u, id, 'call') ? `YOU CALLED HIM${gained()}` : 'NO CALLS LEFT THIS ROUND, OR ALREADY CALLED';
       case 2:
-        return pursue(s, u, id, 'call') ? 'YOU CALLED HIM' : 'NO CALLS LEFT THIS ROUND, OR ALREADY CALLED';
-      case 3:
-        return pursue(s, u, id, 'visit') ? 'HE VISITED CAMPUS' : 'NO VISITS LEFT THIS ROUND, OR ALREADY VISITED';
+        return pursue(s, u, id, 'visit') ? `HE VISITED CAMPUS${gained()}` : 'NO VISITS LEFT THIS ROUND, OR ALREADY VISITED';
+      case 3: {
+        const on = !p.focus.includes(id);
+        setTarget(s, id, on ? 'focus' : 'none');
+        return on ? 'PRIORITY: HIS POSITION COACH WORKS HIM TWICE AS HARD, AND YOUR STAFF VISITS HIM FIRST' : 'NO LONGER A PRIORITY';
+      }
       default: {
-        const how = p.focus.includes(id) ? 'drop' : p.drop.includes(id) ? 'none' : 'focus';
-        setTarget(s, id, how);
-        return how === 'focus' ? 'YOUR POSITION COACH WILL FOCUS ON HIM' : how === 'drop' ? 'YOUR POSITION COACH WILL DROP HIM' : 'BACK ON THE NORMAL BOARD';
+        const on = !p.drop.includes(id);
+        setTarget(s, id, on ? 'drop' : 'none');
+        return on ? 'PASSED: YOUR STAFF WON\'T WORK OR OFFER HIM' : 'PASS TAKEN BACK: YOUR STAFF MAY WORK HIM AGAIN';
       }
     }
   }
@@ -5978,6 +6097,10 @@ export class Game {
     }
     if (this.screen === 'recruit') {
       drawRecruit(g, this.season!, this.recruitView);
+      return;
+    }
+    if (this.screen === 'staffMeeting' && this.season?.staffMtg) {
+      drawStaffMeeting(g, this.season, this.season.staffMtg, this.staffMeetingView, { row: this.recruitView.prow, pos: this.recruitView.ppos });
       return;
     }
     if (this.screen === 'meetings') {

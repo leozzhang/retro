@@ -17,7 +17,7 @@ import { moraleOf } from './season/morale';
 import { playedOut } from './testSeasons';
 
 /** Seed 5's open season played out, shared by two tests (src/testSeasons.ts). */
-const seed5 = () => playedOut('seed5', () => newSeason({ ...defaultConfig('georgia'), length: 'open', delegate: { depthChart: true, gamePlan: true, portal: true } }, 5));
+const seed5 = () => playedOut('seed5', () => newSeason({ ...defaultConfig('georgia'), length: 'open', delegate: { depthChart: true, gamePlan: true } }, 5));
 const season = (): SeasonState => newSeason({ ...defaultConfig('georgia'), length: 'open' }, 7);
 
 describe('coaches over time', () => {
@@ -160,7 +160,7 @@ describe('coaches over time', () => {
   });
 
   it('the offseason fires, retires and refills: staffs stay full, nobody on two, the user keeps his job', () => {
-    const s = newSeason({ ...defaultConfig('georgia'), length: 'open', delegate: { depthChart: true, gamePlan: true, portal: true } }, 3);
+    const s = newSeason({ ...defaultConfig('georgia'), length: 'open', delegate: { depthChart: true, gamePlan: true } }, 3);
     simSeason(s);
     const copy = JSON.parse(JSON.stringify(s)) as SeasonState;
     startToPortal(s);
@@ -228,7 +228,7 @@ describe('coaches over time', () => {
   }, 30_000);
 
   it('players react when their coach leaves: morale drops and the portal pulls', () => {
-    const base = newSeason({ ...defaultConfig('georgia'), length: 'open', delegate: { depthChart: true, gamePlan: true, portal: true } }, 9);
+    const base = newSeason({ ...defaultConfig('georgia'), length: 'open', delegate: { depthChart: true, gamePlan: true } }, 9);
     simSeason(base);
     const run = (fire: boolean) => {
       const s = JSON.parse(JSON.stringify(base)) as SeasonState;

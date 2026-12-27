@@ -32,7 +32,7 @@ import { projectFocus } from './projects';
 import { joinYear } from '../data/rosterGen';
 import { GAME_SIM, settleTie, simGame, winOdds } from './simGame';
 import { emphasisMods, groupOf, type TeamMods } from './emphasis';
-import { openRecruiting, recruitWeek } from './recruiting';
+import { openRecruiting, recruitWeek, runSummer } from './recruiting';
 import { redshirtWeek } from './redshirts';
 import { campMeetings, meetingWeek, voidHurtPromises } from './meetings';
 import { seasonOpener } from './offseasonMoments';
@@ -541,6 +541,8 @@ export function advanceWeek(
   state: SeasonState, userResult?: GameResult, userDrives?: DriveLog[], userStory?: GameStory, userWatch?: WeekContext['userWatch'],
 ): void {
   if (seasonOver(state)) return;
+  // The summer waited for the spring meeting; it runs before the first week, held or not.
+  if (state.recruiting?.summerDue) runSummer(state);
   const ctx: WeekContext = { week: state.week, userResult, userDrives, userStory, userWatch, plans: new Map(), emph: new Map(), played: new Map(), grades: new Map(), events: emptyEvents() };
   for (const step of WEEK_STEPS) step.run(state, ctx);
   delete state.teamState[state.config.userTeamId]?.emph;

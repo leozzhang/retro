@@ -33,7 +33,7 @@ A player keeps his id for life, and the id names the roster he was generated on.
 
 | Factor | From |
 | --- | --- |
-| PT | A logistic on his overall against the overall of the last starter he'd have to beat at that school (`ptScale` 2.5). A promise sets a floor. The portal opens after departures, so a job a star just left (graduated or drafted) reads as open: a good team that lost its QB is a contender *and* a start. |
+| PT | A logistic on his overall against the overall of the last starter he'd have to beat at that school (`ptScale` 2.5). The portal opens after departures, so a job a star just left (graduated or drafted) reads as open: a good team that lost its QB is a contender *and* a start. |
 | WIN | This season's AP rank and win share, the last two seasons from history, and a brand: the program's standing (`season/standing.ts`). A step down from his current program's WIN counts `lossAversion` (2) times extra. A step up counts `stage` (1) times extra if he'd make the school's two-deep: the exposure and the NFL eyes, the pull that takes a Group of 5 star to a power program. |
 | DEV | The position coach's TEACH (0.45), the program's development record as a percentile (0.3), and its NFL pipeline at his position group (0.25): picks in the last 3 drafts, this offseason's included, a first-rounder worth 2, rounds 2–3 worth 1 and later rounds 0.5, at 0.5 a weighted pick a draft (`PORTAL.nfl`). A QB room that just sent one to round 1 pulls QBs. |
 | HOME | 1 for his home state, 0.6 for his region, 0.2 otherwise (`data/fbs/geo.ts`). |
@@ -64,11 +64,12 @@ Round 0 is the leaving list (below). Advancing it does three things:
 - **Rivals circling's head start** (`poachPortal`, docs/POACHING.md): before the coaches work, a circled player's suitors have interest with him, and a player the user reached out to in the season brings the user's. With a clear lead and room, he commits to the user at once (`signEarly`, logged as round 0).
 
 Rounds 1 to 3 (`LAST_ROUND`) are the head coaches':
-- **OFFER:** capped at the spots open to transfers plus 3 (`overOffer`), and only while the roster room can still meet every position's minimum (`MIN_COUNT`; signing day fills those from the room, so they're checked against the room, not the transfer spots). A promise can go with it. A refused offer says why (`offerBlock`).
+- **OFFER:** capped at the spots open to transfers plus 3 (`overOffer`), and only while the roster room can still meet every position's minimum (`MIN_COUNT`; signing day fills those from the room, so they're checked against the room, not the transfer spots). A refused offer says why (`offerBlock`). The offer promise (a start or snaps) was cut 2026-12-26: players judge playing time from the depth chart, and a free promise was always clicked.
 - **CALL:** 8 a round, small interest.
 - **VISIT:** 4 a round, big interest.
-- **FOCUS or DROP** one of a coach's targets.
-- **CPU staffs** (`autoPortal`) see their chart with their HS commits still to join, at the services' read (`staffChart`). They offer in this order:
+- **PRIORITY or PASS** one of a coach's targets.
+- **The user's staff works around him** (docs/RECRUIT_PLAN.md): it runs `autoPortal` like every CPU staff, never withdraws his offers or touches his passes, counts his offers where he's behind as long shots (`longShot` 0.35), and spends the calls and visits he didn't.
+- **The staffs** (`autoPortal`, the user's too) see their chart with their HS commits still to join, at the services' read (`staffChart`). They offer in this order:
   - **Hunted positions** (`hunting`): they lost a player this offseason (graduated, declared or to the portal) at least `hunt.gap` (5) better than the starting bar they have left there. A good backup or a top recruit coming closes the gap, and they don't hunt. Would-be starters there go first, reach his top 10, take one more offer at the position (`hunt.offers`), and get the visits first.
   - **Would-be starters** who have them in their top six.
   - **Two-deep players,** and at a position short of its usual count, three-deep players, who have them in their top 10 (`depthCut`). A chart short of a full two-deep or three-deep sets the bar at its worst player there less `depthGap` (4), not at nobody (`depthBar`): a power program doesn't take a tier-5 backup to fill a thin room. The position coaches use the same bar.
@@ -107,7 +108,6 @@ Before the portal opens, the user sees every player with at least 20% odds of en
 - **Kept:** +0.15 morale.
 - **Broken:** −0.4 morale, and `pb` pushes him toward that portal.
 - The morale change goes straight to `mo`, not to the fading coach-decision term `me`, because `carryMorale` clears `me` at the new season.
-- A promise that came with an offer becomes his `pr` if he signs there.
 
 ## Screen (hub: SPACE on a finished dynasty season)
 - **BOARD:** position chips (Q/E or click). Rows show name, POS, OVR, POT range, class, from, WANTS, your standing and the top suitors.
@@ -122,7 +122,7 @@ Before the portal opens, the user sees every player with at least 20% odds of en
   - X releases the lowest commit for a spot.
 - **LEAVING:** the list above.
 - The header shows the budget: `OFFERS 2/9  VISITS 1/3  CALLS 1/6`, or meetings in round 0.
-- SPACE (or ADVANCE / CLOSE PORTAL) moves on. F hands the portal to staff (`Delegation.portal`). The last advance starts next season, and the user's portal stories open its news.
+- SPACE (or ADVANCE / CLOSE PORTAL) moves on. The last advance starts next season, and the user's portal stories open its news.
 - During the offseason the hub's PREP button reads PORTAL. The title screen's L picks ONE SEASON or DYNASTY.
 
 ## Targets and results (PORTAL section of `npm run season`)

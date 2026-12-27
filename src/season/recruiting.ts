@@ -25,6 +25,7 @@ import { latestPoll, rankIn } from './polls';
 import type { NewsItem, RecruitWhy, RecruitingState, SeasonGame, SeasonState } from './types';
 import { baseRoster, headCoachFor, seasonRng, squadFor, staffFor } from './world';
 import { COORD, coordView, recruitCoordTerm, SIDE_OF } from './coordDraw';
+import { makeupScore, PLAN, planOf, staffTime, traitFor, traitScore, type StaffTime } from './recruitPlan';
 
 /**
  * HS recruiting (docs/RECRUITING.md, phases 3 and 4). Season Y recruits the class that enrolls in Y+1,
@@ -40,8 +41,10 @@ import { COORD, coordView, recruitCoordTerm, SIDE_OF } from './coordDraw';
  *
  * No currency: a school's pull is the prospect's wants (data/recruits.ts) times what it offers
  * (`recruitAppeal`), plus the interest its staff built. The same comparison picks commits and drives
- * flips. Every school runs the same code (`autoRecruit`); the user's staff run the user's side when
- * it's delegated, and the position coaches always make the contacts.
+ * flips. Every school's staff runs the same code, the user's included. The user is the head coach on
+ * top of it (`RecruitingState.hc`, docs/RECRUIT_PLAN.md): his offers stand and his staff counts them by
+ * their odds, recruiting around them; his passes it leaves alone; his visits and in-homes come out of the
+ * same budgets.
  *
  * Tuning:
  * - `attrition`: spots a class plans for beyond its seniors (early entrants; portal losses are signing
@@ -91,6 +94,9 @@ import { COORD, coordView, recruitCoordTerm, SIDE_OF } from './coordDraw';
  * - `carry`: a coach who changes schools brings the prospects he was working: an uncommitted prospect in
  *   his group gains `group` times his interest at the old school for the new one (a head coach `head`, any
  *   group). 0 is the control.
+ * - `longShot`: what one of the head coach's offers counts for in his staff's position counts (boards,
+ *   offers) when his school isn't within `offerRank` for the prospect: a long shot, so the staff keeps
+ *   recruiting the position around it.
  */
 export const RECRUITING = {
   carry: { group: 0.35, head: 0.15 },
@@ -132,6 +138,7 @@ export const RECRUITING = {
   head: { coach: 0.5, aim: 1.5 },
   climb: { share: 1, max: 8 },
   eval: { bias: 3.5, noise: 6, effort: 2, cpuEffort: 4 },
+  longShot: 0.35,
 };
 
 const R = RECRUITING;
@@ -171,6 +178,8 @@ export interface RSchool {
   cpipe: Record<Group, Record<string, number>>;
   /** Its culture as the sim reads it (season/culture.ts `simCulture`), for the fit term. */
   cu: Culture;
+  /** The user's recruiting plan as his staff's numbers (season/recruitPlan.ts); none for a CPU staff or the default plan. */
+  t?: StaffTime;
 }
 
 // ---------------------------------------------------------------- pipelines
@@ -244,6 +253,9 @@ function winShares(state: SeasonState): Map<string, [number, number]> {
  * staff's `portalHold`.
  */
 export function portalHold(state: SeasonState, team: string): number {
+  // The plan's CLASS MIX (season/recruitPlan.ts); an older save's dial (`RecruitingState.hold`) until a plan is set.
+  const plan = planOf(state, team);
+  if (plan) return staffTime(plan).hold;
   const h = state.recruiting?.hold?.[team];
   return h === undefined ? R.portalHold : clamp(Math.round(h), 0, R.holdMax);
 }
@@ -292,7 +304,8 @@ const schoolCache = new WeakMap<RecruitingState, { key: string; map: Map<string,
 /** Every school as recruits see it, cached for the week (commits update its chart in place). */
 export function recruitSchools(state: SeasonState): Map<string, RSchool> {
   const rs = state.recruiting!;
-  const key = `${state.year}:${state.week}:${state.phase}:${state.offseason?.stage ?? ''}:${state.offseason?.round ?? ''}:${state.word?.cred ?? ''}`;
+  const rplan = state.teamState[state.config.userTeamId]?.rplan;
+  const key = `${state.year}:${state.week}:${state.phase}:${state.offseason?.stage ?? ''}:${state.offseason?.round ?? ''}:${state.word?.cred ?? ''}:${rplan ? JSON.stringify(rplan) : ''}`;
   const hit = schoolCache.get(rs);
   if (hit?.key === key) return hit.map;
   const wp = winShares(state);
@@ -353,6 +366,20 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
       c.push(overall(a.r, a.pos) + R.growth);
     }
     const plan = classPlan(roster, portalHold(state, t.id), late);
+    const rp = planOf(state, t.id);
+    const tm = rp ? staffTime(rp) : undefined;
+    // Priorities move the class's spots between positions (MUST-GET more, LIGHT fewer); the class stays its size.
+    if (tm && Object.keys(tm.pri).length) {
+      let before = 0;
+      let after = 0;
+      for (const [pos, n] of plan.need) {
+        const m = PLAN.pri.need[tm.pri[pos] ?? 0] ?? 1;
+        before += n;
+        after += n * m;
+        plan.need.set(pos, n * m);
+      }
+      if (after > 0) for (const [pos, n] of plan.need) plan.need.set(pos, (n * before) / after);
+    }
     // Early signees already on the roster are in its chart and count; only the commits still coming count against the class.
     const ids = late ? new Set(roster.map((a) => a.id)) : undefined;
     const mine = (commitsBy.get(t.id) ?? []).filter((c) => !ids?.has(c.id));
@@ -385,9 +412,11 @@ export function recruitSchools(state: SeasonState): Map<string, RSchool> {
       id: t.id, home: TEAM_STATE[t.id] ?? 'TX', win: R.win.season * season + R.win.recent * recent + R.win.brand * brand,
       dev, nfl, coach, scout, head: headRecruit(state, t.id), chart, target: plan.target, need: plan.need, commits: mine.length, late, aim,
       floor: new Float64Array(POSITIONS.map((p) => aim.get(p)! - R.aimBelow - R.reach * Math.max(0, TIER_PRESTIGE[prof.tier] - prof.prestige) / 10 + R.head.aim * headRecruitZ(state, t.id))), bar2: new Float64Array(POSITIONS.length), top: new Float64Array(POSITIONS.length), fg,
-      pipe: state.teamState[t.id]?.pipe ?? {}, cpipe, cu: simCulture(state, t.id),
+      pipe: state.teamState[t.id]?.pipe ?? {}, cpipe, cu: simCulture(state, t.id), ...(tm ? { t: tm } : {}),
     };
     for (let i = 0; i < POSITIONS.length; i++) school.top[i] = school.floor[i] + R.aimBelow + R.above.at;
+    // UPSIDE and WIDE NET reach lower on the board (the above-level discount stays where it was).
+    if (tm?.floor) for (let i = 0; i < POSITIONS.length; i++) school.floor[i] -= tm.floor;
     for (const p of POSITIONS) setBar(school, p);
     map.set(t.id, school);
   }
@@ -608,10 +637,27 @@ export function estimate(state: SeasonState, s: RSchool, p: Prospect, effort: nu
   return out;
 }
 
-/** What a CPU staff thinks he's worth: his level now plus some of the upside it sees. */
+/**
+ * What a staff thinks he's worth: his level now plus some of the upside it sees. The user's plan
+ * (season/recruitPlan.ts) moves it: TALENT the share of the upside, MAKEUP his character, GEOGRAPHY
+ * home, TRAITS his ratings in the trait; EVALUATION time and trait camps sharpen the read.
+ */
 function value(state: SeasonState, s: RSchool, p: Prospect): number {
-  const e = estimate(state, s, p, R.eval.cpuEffort);
-  return e.lvl + 0.4 * (e.pot - e.lvl);
+  const t = s.t;
+  if (!t) {
+    const e = estimate(state, s, p, R.eval.cpuEffort);
+    return e.lvl + 0.4 * (e.pot - e.lvl);
+  }
+  const trait = traitFor(t, p.pos);
+  const ts = trait === 'none' ? 0 : traitScore(p.a, p.level, trait);
+  const fit = trait === 'none' ? 1 : ts > 0 ? 1 + PLAN.fit : 1 - PLAN.fit;
+  const e = estimate(state, s, p, Math.round(R.eval.cpuEffort * t.evalMul * fit * 100) / 100);
+  let v = e.lvl + t.potW * (e.pot - e.lvl) + PLAN.traitW * ts + t.makeupW * makeupScore(p.a);
+  if (t.homeW) {
+    const st = p.a.hometown.state;
+    v += st === s.home ? PLAN.home.state : REGION[st] && REGION[st] === REGION[s.home] ? PLAN.home.region : 0;
+  }
+  return v;
 }
 
 export interface Evaluation {
@@ -685,9 +731,22 @@ export function recruitClass(state: SeasonState): Prospect[] {
 }
 
 const userTeam = (state: SeasonState) => state.config.userTeamId;
-/** The summer runs every staff, the user's included. */
-let summerAll = false;
-const auto = (state: SeasonState, team: string) => summerAll || team !== userTeam(state) || !!state.config.delegate.recruiting;
+
+const NONE: ReadonlySet<string> = new Set();
+/** The head coach's passes: prospects his staff leaves alone this cycle (the user's team only). */
+const passesOf = (state: SeasonState, team: string): ReadonlySet<string> =>
+  team === userTeam(state) && state.recruiting?.hc?.pass?.length ? new Set(state.recruiting.hc.pass) : NONE;
+/** The head coach's own offers (the user's team only). */
+const hcOffersOf = (state: SeasonState, team: string): ReadonlySet<string> =>
+  team === userTeam(state) && state.recruiting?.hc?.offers?.length ? new Set(state.recruiting.hc.offers) : NONE;
+
+/**
+ * What an offer counts for in a staff's counts at his position: 1, or `longShot` for one of the head
+ * coach's offers where his school isn't within `offerRank` for the prospect, so the staff recruits around it.
+ */
+function offerWeight(mk: Markets, hc: ReadonlySet<string>, id: string, team: string): number {
+  return hc.has(id) && rankOf(mk, id, team) > R.offerRank ? R.longShot : 1;
+}
 
 function addInterest(rs: RecruitingState, id: string, team: string, x: number): void {
   const m = (rs.interest[id] ??= {});
@@ -725,29 +784,39 @@ export function recruitLabel(p: Prospect): string {
 
 /**
  * The season opens its cycle for next year's class: every staff builds a board, then a summer of
- * contacts, official visits and offers (`commit.summer` rounds) in which early deciders commit.
+ * contacts, official visits and offers (`commit.summer` rounds) in which early deciders commit. With the
+ * staff's meetings on, the summer waits for the spring meeting (`runSummer`, or the first week step).
  */
 export function openRecruiting(state: SeasonState): void {
   state.recruiting = {
     cls: state.year + 1, salt: recruitSalt(state.seed), interest: {}, offers: {}, commits: {}, signed: {}, boards: {}, top: [],
     effort: {}, visits: {}, ov: {}, homes: {}, vibe: {}, log: [],
   };
-  summerAll = true;
-  try {
-    refreshBoards(state);
-    for (let round = 0; round < R.commit.summer; round++) {
-      contacts(state, `summer${round}`);
-      for (const t of TEAMS) summerVisits(state, t.id, round);
-      const mk = round % 2 === 1 ? refreshBoards(state) : buildMarkets(state, recruitSchools(state));
-      offers(state, mk, true);
-      decide(state, 0, `summer${round}`);
-    }
-  } finally {
-    summerAll = false;
+  if (state.config.staffMeetings) {
+    state.recruiting.summerDue = true;
+    state.staffMtg = { kind: 'spring', year: state.year };
+    return;
+  }
+  runSummer(state);
+}
+
+/** The summer: boards, then `commit.summer` rounds of contacts, visits and offers; early deciders commit. */
+export function runSummer(state: SeasonState): void {
+  const rs = state.recruiting;
+  if (!rs) return;
+  delete rs.summerDue;
+  dropSchools(state);
+  refreshBoards(state);
+  for (let round = 0; round < R.commit.summer; round++) {
+    contacts(state, `summer${round}`);
+    for (const t of TEAMS) summerVisits(state, t.id, round);
+    const mk = round % 2 === 1 ? refreshBoards(state) : buildMarkets(state, recruitSchools(state));
+    offers(state, mk, true);
+    decide(state, 0, `summer${round}`);
   }
   const user = userTeam(state);
-  const mine = Object.values(state.recruiting.commits).filter((t) => t === user).length;
-  state.news.push({ ...news(state, `RECRUITING: You open the ${state.year + 1} cycle with ${mine} commit${mine === 1 ? '' : 's'}${state.config.delegate.recruiting ? '' : ' (R on the hub; F there hands it to your staff)'}`, [user]), week: 0 });
+  const mine = Object.values(rs.commits).filter((t) => t === user).length;
+  state.news.push({ ...news(state, `RECRUITING: You open the ${state.year + 1} cycle with ${mine} commit${mine === 1 ? '' : 's'}. Your staff recruits; step in on the RECRUIT screen (R)`, [user]), week: 0 });
 }
 
 /** Every staff (re)builds its board; returns the markets it read. */
@@ -761,18 +830,21 @@ function refreshBoards(state: SeasonState): Markets {
 /**
  * A school's staff (re)builds its board for each position it still needs: prospects its board reaches,
  * where it ranks well enough among the schools that would take him, by its own read of them. Prospects
- * gone elsewhere or out of reach come off (the user's board is only cleaned, unless delegated).
+ * gone elsewhere or out of reach come off, except the head coach's priorities and offers; his passes go.
  */
 function buildBoard(state: SeasonState, schools: Map<string, RSchool>, mk: Markets, team: string, fill: boolean): void {
   const rs = state.recruiting!;
   const board = rs.boards[team] ?? [];
+  const pass = passesOf(state, team);
+  const hc = hcOffersOf(state, team);
+  const top = team === userTeam(state) ? new Set(rs.top) : NONE;
   rs.boards[team] = board.filter((id) => {
-    if (!open(rs, id)) return false;
-    if (rs.commits[id] === team || !auto(state, team)) return true;
-    // Committed elsewhere: worth keeping only as a real flip chance.
-    return rankOf(mk, id, team) <= (rs.commits[id] ? R.board.flip : R.board.drop);
+    if (!open(rs, id) || pass.has(id)) return false;
+    if (rs.commits[id] === team || hc.has(id) || top.has(id)) return true;
+    // Committed elsewhere: worth keeping only as a real flip chance (LATE keeps working more of them).
+    return rankOf(mk, id, team) <= (rs.commits[id] ? schools.get(team)!.t?.flipRank ?? R.board.flip : R.board.drop);
   });
-  if (fill && auto(state, team)) staffFillBoard(state, schools, mk, team);
+  if (fill) staffFillBoard(state, schools, mk, team);
 }
 
 /** Fill the board's open slots the way the staff would: by position need, best reads first among prospects who'd have it. */
@@ -781,23 +853,25 @@ function staffFillBoard(state: SeasonState, schools: Map<string, RSchool>, mk: M
   const s = schools.get(team)!;
   const board = (rs.boards[team] ??= []);
   const on = new Set(board);
+  const pass = passesOf(state, team);
+  const hc = hcOffersOf(state, team);
   const byPos = new Map<Position, number>();
   for (const id of board) {
     if (rs.commits[id] && rs.commits[id] !== team) continue;
     const p = prospect(id)!;
-    byPos.set(p.pos, (byPos.get(p.pos) ?? 0) + 1);
+    byPos.set(p.pos, (byPos.get(p.pos) ?? 0) + offerWeight(mk, hc, id, team));
   }
   // Prospects who rank it within `board.rank` first; a board still short reaches to the rest of his market.
   const cands = new Map<Position, { p: Prospect; v: number; far: boolean }[]>();
   for (const { id, rank } of mk.byTeam.get(team) ?? []) {
     const p = prospect(id)!;
-    if (on.has(p.id) || (rs.commits[p.id] && rs.commits[p.id] !== team)) continue;
+    if (on.has(p.id) || pass.has(p.id) || (rs.commits[p.id] && rs.commits[p.id] !== team)) continue;
     let x = cands.get(p.pos);
     if (!x) cands.set(p.pos, (x = []));
-    x.push({ p, v: value(state, s, p), far: rank > R.board.rank });
+    x.push({ p, v: value(state, s, p), far: rank > (s.t?.rank ?? R.board.rank) });
   }
   for (const pos of POSITIONS) {
-    const want = Math.ceil((s.need.get(pos) ?? 0) * R.board.mult);
+    const want = Math.ceil((s.need.get(pos) ?? 0) * (s.t?.boardMult ?? R.board.mult));
     let have = byPos.get(pos) ?? 0;
     for (const c of (cands.get(pos) ?? []).sort((a, b) => Number(a.far) - Number(b.far) || b.v - a.v)) {
       if (have >= want) break;
@@ -825,22 +899,26 @@ function contacts(state: SeasonState, tag: string | number): void {
     const board = rs.boards[t.id] ?? [];
     const offered = new Set(rs.offers[t.id] ?? []);
     const top = t.id === user ? new Set(rs.top) : new Set<string>();
+    // The plan (season/recruitPlan.ts): contacts a week, priorities first, travel, flip work, the read each contact buys.
+    const tm = s.t;
+    const posPri = (pos: Position) => (tm ? PLAN.pri.contact * (tm.pri[pos] ?? 0) : 0);
     for (const g of GROUPS) {
       const list = board
         .map((id) => prospect(id)!)
         .filter((p) => groupOf(p.pos) === g && open(rs, p.id))
-        .map((p) => ({ p, pri: (top.has(p.id) ? 3 : 0) + (offered.has(p.id) && rs.commits[p.id] !== t.id ? 2 : 0) + (rs.commits[p.id] === t.id ? 1 : 0), v: p.comp }))
+        .map((p) => ({ p, pri: (top.has(p.id) ? 3 : 0) + (offered.has(p.id) && rs.commits[p.id] !== t.id ? 2 : 0) + (rs.commits[p.id] === t.id ? 1 : 0) + posPri(p.pos), v: p.comp }))
         .sort((a, b) => b.pri - a.pri || b.v - a.v)
-        .slice(0, R.contacts);
+        .slice(0, tm?.contacts ?? R.contacts);
       const rng = seasonRng(state, 'recruit', 'contact', tag, t.id, g);
       for (const { p } of list) {
         const st = p.a.hometown.state;
         const pipe = (1 + R.pipe.coach * (s.cpipe[g][st] ?? 0) + R.pipe.program * (s.pipe[st] ?? 0)) * (t.id === user ? lead(g, st) : 1);
         const ap = recruitAppeal(s, p);
-        const elsewhere = rs.commits[p.id] && rs.commits[p.id] !== t.id ? 0.5 : 1;
-        addInterest(rs, p.id, t.id, R.contact * (0.5 + s.coach[g]) * (0.5 + ap) * (0.75 + 0.5 * rng()) * pipe * elsewhere);
+        const elsewhere = rs.commits[p.id] && rs.commits[p.id] !== t.id ? tm?.elsewhere ?? 0.5 : 1;
+        const far = tm && st !== s.home && !(REGION[st] && REGION[st] === REGION[s.home]) ? tm.outMul : 1;
+        addInterest(rs, p.id, t.id, R.contact * (0.5 + s.coach[g]) * (0.5 + ap) * (0.75 + 0.5 * rng()) * pipe * elsewhere * far * (tm?.focus ?? 1));
         touched.add(`${p.id}:${t.id}`);
-        if (t.id === user) rs.effort[p.id] = (rs.effort[p.id] ?? 0) + 1;
+        if (t.id === user) rs.effort[p.id] = round3((rs.effort[p.id] ?? 0) + (tm?.evalMul ?? 1));
       }
     }
   }
@@ -859,17 +937,21 @@ function summerVisits(state: SeasonState, team: string, round: number): void {
   const s = recruitSchools(state).get(team)!;
   const rng = seasonRng(state, 'recruit', 'summer-visit', round, team);
   const atm = R.visit.atm + 0.4 * (programStanding(state, team) / 100);
-  for (const p of visitorsFor(state, team, Math.ceil(R.visit.n / 2))) visitOn(state, s, p, atm + gauss(rng) * R.visit.vibe);
+  for (const p of visitorsFor(state, team, s.t?.summerVisits ?? Math.ceil(R.visit.n / 2))) visitOn(state, s, p, atm + gauss(rng) * R.visit.vibe);
 }
 
-/** The best prospects a staff would bring in: on its board, not its commits, with visits left and not here before. */
-function visitorsFor(state: SeasonState, team: string, n: number): Prospect[] {
+/**
+ * The best prospects a staff would bring in: on its board, not its commits, with visits left and not here
+ * before. The head coach's priorities come first.
+ */
+function visitorsFor(state: SeasonState, team: string, n: number, skip: ReadonlySet<string> = NONE): Prospect[] {
   const rs = state.recruiting!;
   const s = recruitSchools(state).get(team)!;
+  const top = team === userTeam(state) ? new Set(rs.top) : NONE;
   return (rs.boards[team] ?? [])
     .map((id) => prospect(id)!)
-    .filter((p) => open(rs, p.id) && rs.commits[p.id] !== team && (rs.ov[p.id]?.length ?? 0) < R.visit.max && !rs.ov[p.id]?.includes(team))
-    .map((p) => ({ p, v: value(state, s, p) + ((rs.offers[team] ?? []).includes(p.id) ? 5 : 0) }))
+    .filter((p) => open(rs, p.id) && !skip.has(p.id) && rs.commits[p.id] !== team && (rs.ov[p.id]?.length ?? 0) < R.visit.max && !rs.ov[p.id]?.includes(team))
+    .map((p) => ({ p, v: value(state, s, p) + ((rs.offers[team] ?? []).includes(p.id) ? 5 : 0) + (top.has(p.id) ? 20 : 0) }))
     .sort((a, b) => b.v - a.v)
     .slice(0, n)
     .map((x) => x.p);
@@ -901,14 +983,15 @@ function gameMood(state: SeasonState, g: SeasonGame, rng: () => number): number 
   return m + gauss(rng) * V.vibe;
 }
 
-/** This week's home games host their official visitors: the user's picks, and the staffs' for everyone else. */
+/** This week's home games host their official visitors: the head coach's picks, then his staff's to fill the game. */
 function gameVisits(state: SeasonState, week: number): void {
   const rs = state.recruiting!;
   const schools = recruitSchools(state);
   const user = userTeam(state);
   for (const g of state.games) {
     if (g.week !== week || !g.result || g.neutral || g.kind === 'bowl' || g.kind === 'cfp') continue;
-    const list = auto(state, g.home) ? visitorsFor(state, g.home, R.visit.n).map((p) => p.id) : (rs.visits[g.id] ?? []);
+    const picks = g.home === user ? (rs.visits[g.id] ?? []) : [];
+    const list = [...picks, ...visitorsFor(state, g.home, R.visit.n - picks.length, new Set(picks)).map((p) => p.id)];
     rs.visits[g.id] = list;
     const rng = seasonRng(state, 'recruit', 'visit', g.id);
     const s = schools.get(g.home)!;
@@ -925,40 +1008,48 @@ function gameVisits(state: SeasonState, week: number): void {
 }
 
 /**
- * Offers: a CPU staff (and a delegated user's) offers board prospects it ranks high with, best reads
- * first, within its offer budget and a few a position; a full class takes its offers back.
+ * Offers: every staff offers board prospects it ranks high with, best reads first, within its offer
+ * budget and a few a position; a full class takes its offers back. The head coach's offers stand, and
+ * count by their odds (`offerWeight`), so his staff recruits around his long shots.
  */
 function offers(state: SeasonState, mk: Markets, summer: boolean): void {
   const rs = state.recruiting!;
   const schools = recruitSchools(state);
   for (const t of TEAMS) {
-    if (!auto(state, t.id)) continue;
     const s = schools.get(t.id)!;
-    const mine = (rs.offers[t.id] ??= []).filter((id) => open(rs, id) && (!rs.commits[id] || rs.commits[id] === t.id || !summer));
+    const hc = hcOffersOf(state, t.id);
+    const pass = passesOf(state, t.id);
+    const mine = (rs.offers[t.id] ??= []).filter((id) => open(rs, id) && (hc.has(id) || !rs.commits[id] || rs.commits[id] === t.id || !summer));
     rs.offers[t.id] = mine;
     if (s.target + (s.late ? 0 : R.overCommit) - s.commits <= 0) {
-      rs.offers[t.id] = mine.filter((id) => rs.commits[id] === t.id);
+      rs.offers[t.id] = mine.filter((id) => rs.commits[id] === t.id || hc.has(id));
       continue;
     }
     // Offers to prospects committed elsewhere stand (a flip is possible) but don't count against the budget.
     const live = (id: string) => !rs.commits[id] || rs.commits[id] === t.id;
     // Behind pace (commits against the share of the class a staff expects by now), it offers more.
-    const pace = Math.max(0, Math.round(R.pace(state.week, summer) * s.target) - s.commits);
-    const cap = Math.ceil(s.target * R.offerMult) + R.paceOffers * pace;
-    let n = mine.filter(live).length;
-    if (n >= cap) continue;
+    const mult = s.t?.offerMult ?? R.offerMult;
+    const pace = Math.max(0, Math.round((summer && s.t ? s.t.pace : R.pace(state.week, summer)) * s.target) - s.commits);
+    const cap = Math.ceil(s.target * mult) + R.paceOffers * pace;
+    let n = 0;
     const byPos = new Map<Position, number>();
-    for (const id of mine) if (live(id)) byPos.set(prospect(id)!.pos, (byPos.get(prospect(id)!.pos) ?? 0) + 1);
+    for (const id of mine) {
+      if (!live(id)) continue;
+      const w = offerWeight(mk, hc, id, t.id);
+      n += w;
+      byPos.set(prospect(id)!.pos, (byPos.get(prospect(id)!.pos) ?? 0) + w);
+    }
+    if (n >= cap) continue;
     const cands = (rs.boards[t.id] ?? [])
-      .filter((id) => !mine.includes(id) && open(rs, id) && rs.commits[id] !== t.id)
+      .filter((id) => !mine.includes(id) && !pass.has(id) && open(rs, id) && rs.commits[id] !== t.id)
       .map((id) => prospect(id)!)
       .map((p) => ({ p, v: value(state, s, p) }))
       .sort((a, b) => b.v - a.v);
     for (const { p } of cands) {
       if (n >= cap) break;
       const k = byPos.get(p.pos) ?? 0;
-      if (k >= Math.ceil((s.need.get(p.pos) ?? 0) * R.offerMult) + 1) continue;
-      if (rankOf(mk, p.id, t.id) > R.offerRank) continue;
+      if (k >= Math.ceil((s.need.get(p.pos) ?? 0) * mult) + 1) continue;
+      if (rankOf(mk, p.id, t.id) > (s.t?.offerRank ?? R.offerRank)) continue;
       makeOffer(state, s, p);
       byPos.set(p.pos, k + 1);
       if (live(p.id)) n++;
@@ -1134,6 +1225,7 @@ function decide(state: SeasonState, week: number, tag: string | number, final = 
   const offered = offerIndex(rs);
   const slumps = new Map<string, number>();
   if (!summer && !final) for (const t of TEAMS) slumps.set(t.id, slump(state, t.id, week));
+  const anyEarly = [...schools.values()].some((x) => (x.t?.earlyWeeks ?? 0) > 0);
   for (const p of recruitClass(state)) {
     if (!open(rs, p.id)) continue;
     const rng = seasonRng(state, 'recruit', 'decide', tag, p.id);
@@ -1144,21 +1236,25 @@ function decide(state: SeasonState, week: number, tag: string | number, final = 
       if (final) continue;
       const own = sui.find((x) => x.team === cur)?.v ?? recruitScore(state, schools.get(cur)!, p);
       const rival = sui.find((x) => x.team !== cur && x.offer);
-      const gap = rival ? Math.max(0, rival.v - own) : 0;
+      // The plan's TIMING (season/recruitPlan.ts): a LATE rival's lead pulls harder; a commit an EARLY staff pushed is softer.
+      const gap = rival ? Math.max(0, rival.v - own) * (schools.get(rival.team)!.t?.flipGap ?? 1) : 0;
       const s = schools.get(cur)!;
       const chart = s.chart.get(p.pos) ?? [];
       const crowd = chart.filter((x) => x > p.pub + 3).length >= STARTERS[p.pos] * 2 ? D.crowd : 0;
       // Rivals circling a falling program (season/poach.ts), less what a coach's call did to firm him up.
       const circled = commitPull(state, cur, p.stars, p.rank);
-      const logit = D.base + D.gap * gap + D.firm * (p.m.firm - 1) + (slumps.get(cur) ?? 0) + crowd + circled - (rs.firmUp?.[p.id] ?? 0);
+      const logit = D.base + D.gap * gap + D.firm * (p.m.firm - 1) + (slumps.get(cur) ?? 0) + crowd + circled - (rs.firmUp?.[p.id] ?? 0) + (s.t?.soft ?? 0);
       if (rng() >= sigmoid(logit)) continue;
       decommit(state, p, slumps.get(cur) ? ' after a rough stretch' : circled ? ' as rivals circled' : '');
       flipFrom = cur;
     }
-    if (!final && !due(p, week, summer)) continue;
+    const ready = final || due(p, week, summer);
+    // An EARLY staff's push: a normal-timeline prospect whose best offer is theirs may decide up to `earlyWeeks` sooner.
+    if (!ready && (summer || p.m.timeline !== 'normal' || !anyEarly)) continue;
     const options = sui.filter((x) => x.offer && x.team !== flipFrom && classRoom(state, x.team) > 0);
     if (!options.length) continue;
     const best = options[0];
+    if (!ready && week < p.m.week - (schools.get(best.team)!.t?.earlyWeeks ?? 0)) continue;
     const next = sui.find((x) => x.team !== best.team && x.team !== flipFrom);
     const lead = best.v - (next?.v ?? 0);
     if (lead < commitBar(week, rs.ov[p.id]?.length ?? 0, final)) continue;
@@ -1195,15 +1291,19 @@ function noteWhy(state: SeasonState, s: RSchool, p: Prospect, week: number, runn
 export function recruitWeek(state: SeasonState, week: number): void {
   const rs = state.recruiting;
   if (!rs) return;
+  // A staff meeting not held by now lapses: the plan stands as it was.
+  if (state.staffMtg && state.staffMtg.kind !== 'portal') delete state.staffMtg;
   dropSchools(state);
   const dead = state.phase === 'postseason' || week > CALENDAR.champWeek;
   if (!dead) gameVisits(state, week);
   contacts(state, week);
   const mk = R.board.refresh.includes(week) ? refreshBoards(state) : buildMarkets(state, recruitSchools(state));
-  if (week >= CALENDAR.champWeek) for (const t of TEAMS) if (auto(state, t.id)) autoInHomes(state, t.id, R.inHome.cpu / 2);
+  if (week >= CALENDAR.champWeek) for (const t of TEAMS) autoInHomes(state, t.id, R.inHome.cpu / 2);
   offers(state, mk, false);
   decide(state, week, week);
   if (week === CALENDAR.champWeek) earlySigning(state);
+  // The staff wants a word once the boards have turned over (docs/RECRUIT_PLAN.md).
+  if (state.config.staffMeetings && week === PLAN.midWeek && state.phase === 'regular') state.staffMtg = { kind: 'mid', year: state.year };
 }
 
 /**
@@ -1243,7 +1343,7 @@ export function inHome(state: SeasonState, team: string, id: string): boolean {
   const p = prospect(id);
   if (!rs || !p || !open(rs, id)) return false;
   const mine = (rs.homes[team] ??= []);
-  if (mine.includes(id) || mine.length >= R.inHome.n || !inHomeOpen(state)) return false;
+  if (mine.includes(id) || mine.length >= inHomeCap(state, team) || !inHomeOpen(state)) return false;
   mine.push(id);
   const s = recruitSchools(state).get(team)!;
   const r = seasonRng(state, 'recruit', 'inhome', team, id)();
@@ -1252,22 +1352,29 @@ export function inHome(state: SeasonState, team: string, id: string): boolean {
   return true;
 }
 
+/** A head coach's in-homes for the cycle: `inHome.n`, moved by the user's plan (VISITS time, TIMING). */
+export function inHomeCap(state: SeasonState, team: string): number {
+  const plan = planOf(state, team);
+  return plan ? staffTime(plan).inHomes : R.inHome.n;
+}
+
 /** In-home visits open after the regular season (championship week on) and through signing day. */
 export function inHomeOpen(state: SeasonState): boolean {
   return state.phase === 'offseason' ? state.offseason?.stage !== 'portal' : state.week >= CALENDAR.champWeek;
 }
 
-/** A staff's in-homes: its best offered targets not yet committed to it. */
+/** A staff's in-homes: its best offered targets not yet committed to it (the head coach's priorities first). Only what he hasn't used. */
 function autoInHomes(state: SeasonState, team: string, n: number): void {
   const rs = state.recruiting!;
   const s = recruitSchools(state).get(team)!;
   const done = rs.homes[team]?.length ?? 0;
-  const left = Math.min(n, R.inHome.n - done);
+  const left = Math.min(n, inHomeCap(state, team) - done);
   if (left <= 0) return;
+  const top = team === userTeam(state) ? new Set(rs.top) : NONE;
   const targets = (rs.offers[team] ?? [])
     .map((id) => prospect(id)!)
     .filter((p) => open(rs, p.id) && rs.commits[p.id] !== team && !rs.homes[team]?.includes(p.id))
-    .sort((a, b) => value(state, s, b) - value(state, s, a))
+    .sort((a, b) => Number(top.has(b.id)) - Number(top.has(a.id)) || value(state, s, b) - value(state, s, a))
     .slice(0, left);
   for (const p of targets) inHome(state, team, p.id);
 }
@@ -1358,11 +1465,12 @@ export function carriedInterest(state: SeasonState): Record<string, Record<strin
   return out;
 }
 
-/** The signing stage opens: the CPU staffs make their last in-homes. */
+/** The signing stage opens: the CPU staffs make their last in-homes (the user's staff waits for his: `runSigningDay`). */
 export function openSigning(state: SeasonState): void {
   if (!state.recruiting) return;
   dropSchools(state);
-  for (const t of TEAMS) if (auto(state, t.id)) autoInHomes(state, t.id, R.inHome.n);
+  const user = userTeam(state);
+  for (const t of TEAMS) if (t.id !== user) autoInHomes(state, t.id, inHomeCap(state, t.id));
 }
 
 /**
@@ -1374,6 +1482,8 @@ export function openSigning(state: SeasonState): void {
 export function runSigningDay(state: SeasonState): void {
   const rs = state.recruiting;
   if (!rs) return;
+  // The head coach's last chance has passed: his staff makes the in-homes he left.
+  autoInHomes(state, userTeam(state), inHomeCap(state, userTeam(state)));
   joinRosters(state);
   dropSchools(state);
   let schools = recruitSchools(state);
@@ -1398,14 +1508,14 @@ export function runSigningDay(state: SeasonState): void {
     const left = recruitClass(state).filter((p) => open(rs, p.id) && !rs.commits[p.id]);
     let offered = 0;
     for (const t of TEAMS) {
-      if (!auto(state, t.id)) continue;
       const s = schools.get(t.id)!;
       const room = s.target - s.commits;
       if (room <= 0) continue;
       // Positions it still needs first, then anyone its board would reach (or nearly).
       const mine = new Set(rs.offers[t.id] ?? []);
+      const pass = passesOf(state, t.id);
       const cands = left
-        .filter((p) => !mine.has(p.id) && p.pub >= s.floor[POS_IX.get(p.pos)!] - R.aimBelow * 2)
+        .filter((p) => !mine.has(p.id) && !pass.has(p.id) && p.pub >= s.floor[POS_IX.get(p.pos)!] - R.aimBelow * 2)
         .map((p) => ({ p, v: value(state, s, p) + ((s.need.get(p.pos) ?? 0) > 0.3 ? 10 : 0) }))
         .sort((a, b) => b.v - a.v)
         .slice(0, Math.ceil(room * R.signingOffers));
@@ -1506,24 +1616,55 @@ export function classRanks(state: SeasonState): { team: string; n: number; pts: 
 
 // ---------------------------------------------------------------- the user's side
 
+/** The head coach's moves (the user's side): his offers and passes. */
+const hcOf = (rs: RecruitingState) => (rs.hc ??= {});
+
+/** Take him off the head coach's pass list (any move on him means the staff may work him again). */
+function unpass(rs: RecruitingState, id: string): void {
+  if (rs.hc?.pass) rs.hc.pass = rs.hc.pass.filter((x) => x !== id);
+}
+
 /** Add a prospect to the user's board (the position coach of his group works it). */
 export function addToBoard(state: SeasonState, id: string): boolean {
   const rs = state.recruiting;
   if (!rs || !prospect(id) || !open(rs, id)) return false;
+  unpass(rs, id);
   const board = (rs.boards[userTeam(state)] ??= []);
   if (board.includes(id)) return false;
   board.push(id);
   return true;
 }
 
-export function dropFromBoard(state: SeasonState, id: string): void {
-  const rs = state.recruiting;
-  if (!rs) return;
-  const u = userTeam(state);
-  rs.boards[u] = (rs.boards[u] ?? []).filter((x) => x !== id);
-  rs.top = rs.top.filter((x) => x !== id);
+/** Whether the head coach passed on him: his staff leaves him alone this cycle. */
+export function passed(state: SeasonState, id: string): boolean {
+  return !!state.recruiting?.hc?.pass?.includes(id);
 }
 
+/**
+ * PASS (or take the pass back): off the board, no priority, his visit cancelled and any offer withdrawn
+ * (not a commit's); the staff won't board, offer, host or visit him this cycle.
+ */
+export function togglePass(state: SeasonState, id: string): 'passed' | 'unpassed' | 'no' {
+  const rs = state.recruiting;
+  if (!rs || !prospect(id)) return 'no';
+  const u = userTeam(state);
+  if (passed(state, id)) {
+    unpass(rs, id);
+    return 'unpassed';
+  }
+  if (rs.commits[id] === u) return 'no';
+  const hc = hcOf(rs);
+  (hc.pass ??= []).push(id);
+  rs.boards[u] = (rs.boards[u] ?? []).filter((x) => x !== id);
+  rs.top = rs.top.filter((x) => x !== id);
+  rs.offers[u] = (rs.offers[u] ?? []).filter((x) => x !== id);
+  if (hc.offers) hc.offers = hc.offers.filter((x) => x !== id);
+  const g = visitGame(state, id);
+  if (g && g.home === u) rs.visits[g.id] = rs.visits[g.id].filter((x) => x !== id);
+  return 'passed';
+}
+
+/** PRIORITY: his position coach works him first, and he's first for visits and in-homes. */
 export function toggleTop(state: SeasonState, id: string): boolean {
   const rs = state.recruiting;
   if (!rs) return false;
@@ -1537,10 +1678,26 @@ export function toggleTop(state: SeasonState, id: string): boolean {
 
 /** The user's offer cap: twice the class. Offers to prospects committed elsewhere don't count. */
 export function offerCap(state: SeasonState): number {
-  return Math.ceil(recruitSchools(state).get(userTeam(state))!.target * R.offerMult);
+  const s = recruitSchools(state).get(userTeam(state))!;
+  return Math.ceil(s.target * (s.t?.offerMult ?? R.offerMult));
 }
 
-/** Offer a scholarship (or take it back). Capped by `offerCap`. */
+/** The user's live offers (not to prospects committed elsewhere): the head coach's and his staff's. */
+export function offerCounts(state: SeasonState): { hc: number; staff: number } {
+  const rs = state.recruiting;
+  const out = { hc: 0, staff: 0 };
+  if (!rs) return out;
+  const u = userTeam(state);
+  const hc = new Set(rs.hc?.offers ?? []);
+  for (const id of rs.offers[u] ?? []) if (!rs.commits[id] || rs.commits[id] === u) out[hc.has(id) ? 'hc' : 'staff']++;
+  return out;
+}
+
+/**
+ * The head coach offers (or takes an offer back). His offer stands: the staff never pulls it. At the cap,
+ * it takes the place of the staff's weakest open offer. Withdrawing any offer, his or the staff's, is a
+ * pass (`togglePass`): the staff won't offer him again.
+ */
 export function toggleOffer(state: SeasonState, id: string): 'offered' | 'withdrawn' | 'full' | 'no' {
   const rs = state.recruiting;
   const p = prospect(id);
@@ -1549,12 +1706,20 @@ export function toggleOffer(state: SeasonState, id: string): 'offered' | 'withdr
   const mine = (rs.offers[u] ??= []);
   if (mine.includes(id)) {
     if (rs.commits[id] === u) return 'no';
-    rs.offers[u] = mine.filter((x) => x !== id);
+    togglePass(state, id);
     return 'withdrawn';
   }
-  if (mine.filter((x) => !rs.commits[x] || rs.commits[x] === u).length >= offerCap(state)) return 'full';
+  const hc = hcOf(rs);
+  if (mine.filter((x) => !rs.commits[x] || rs.commits[x] === u).length >= offerCap(state)) {
+    // Bump the staff's weakest open offer (not a commit's) to make room.
+    const own = new Set(hc.offers ?? []);
+    const bump = mine.filter((x) => !own.has(x) && !rs.commits[x]).map((x) => prospect(x)!).sort((a, b) => b.rank - a.rank)[0];
+    if (!bump) return 'full';
+    rs.offers[u] = mine.filter((x) => x !== bump.id);
+  }
   addToBoard(state, id);
   makeOffer(state, recruitSchools(state).get(u)!, p);
+  if (!(hc.offers ??= []).includes(id)) hc.offers.push(id);
   return 'offered';
 }
 
@@ -1565,7 +1730,7 @@ export function nextHomeGame(state: SeasonState): SeasonGame | undefined {
   return state.games.filter((g) => g.home === u && !g.neutral && !g.result && g.kind !== 'bowl' && g.kind !== 'cfp').sort((a, b) => a.week - b.week)[0];
 }
 
-/** Host him on an official visit at the next home game (or cancel). Up to `visit.n` a game. */
+/** Host him on an official visit at the next home game (or cancel). Up to `visit.n` a game; the staff fills what's left. */
 export function toggleVisit(state: SeasonState, id: string): 'hosted' | 'cancelled' | 'full' | 'used' | 'none' | 'no' {
   const rs = state.recruiting;
   if (!rs || !prospect(id) || !open(rs, id)) return 'no';
@@ -1591,19 +1756,62 @@ export function visitGame(state: SeasonState, id: string): SeasonGame | undefine
   return state.games.find((g) => !g.result && rs.visits[g.id]?.includes(id));
 }
 
-/** The user's staff fills the board's empty slots, the way `autoRecruit` would. */
-export function staffFill(state: SeasonState): number {
-  const rs = state.recruiting;
-  if (!rs) return 0;
-  const u = userTeam(state);
-  const before = (rs.boards[u] ??= []).length;
-  const schools = recruitSchools(state);
-  staffFillBoard(state, schools, buildMarkets(state, schools), u);
-  return rs.boards[u].length - before;
+/** Where the user stands for him: his score against the best other school working him. */
+export interface RecruitRace {
+  v: number;
+  rival?: { team: string; v: number; offered: boolean };
+  offered: boolean;
+  /** The offer is the head coach's own (not the staff's). */
+  mine: boolean;
 }
 
-/** A delegated user's week: the staff refresh the board, offer and pick visitors like a CPU staff. Nothing extra: `auto`. */
-export const autoRecruit = (state: SeasonState): boolean => !!state.config.delegate.recruiting;
+/** The race for him: the user against the schools actually working him (interest or an offer). */
+export function recruitRace(state: SeasonState, id: string): RecruitRace | undefined {
+  const rs = state.recruiting;
+  const p = prospect(id);
+  if (!rs || !p) return undefined;
+  const u = userTeam(state);
+  const schools = recruitSchools(state);
+  const others = suitors(state, schools, p, offerIndex(rs)).filter((x) => x.team !== u);
+  const top = others[0];
+  return {
+    v: recruitScore(state, schools.get(u)!, p),
+    ...(top ? { rival: { team: top.team, v: top.v, offered: top.offer } } : {}),
+    offered: (rs.offers[u] ?? []).includes(id),
+    mine: !!rs.hc?.offers?.includes(id),
+  };
+}
+
+/** The class by position, as the user's staff is working it: still needed, his offers (and long shots), the staff's, commits. */
+export interface Coverage {
+  pos: Position;
+  need: number;
+  hc: number;
+  long: number;
+  staff: number;
+  commits: number;
+}
+
+export function coverage(state: SeasonState): Coverage[] {
+  const rs = state.recruiting;
+  if (!rs) return [];
+  const u = userTeam(state);
+  const schools = recruitSchools(state);
+  const s = schools.get(u)!;
+  const mk = buildMarkets(state, schools);
+  const hc = hcOffersOf(state, u);
+  const out = new Map<Position, Coverage>(POSITIONS.map((p) => [p, { pos: p, need: s.need.get(p) ?? 0, hc: 0, long: 0, staff: 0, commits: 0 }]));
+  for (const [id, t] of Object.entries(rs.commits)) if (t === u && !rs.signed[id]) out.get(prospect(id)!.pos)!.commits++;
+  for (const [id, t] of Object.entries(rs.signed)) if (t === u) out.get(prospect(id)!.pos)!.commits++;
+  for (const id of rs.offers[u] ?? []) {
+    if (rs.commits[id]) continue;
+    const c = out.get(prospect(id)!.pos)!;
+    if (!hc.has(id)) c.staff++;
+    else if (offerWeight(mk, hc, id, u) < 1) c.long++;
+    else c.hc++;
+  }
+  return [...out.values()];
+}
 
 /** Where a prospect stands now: signed, committed (where), or open. */
 export function statusOf(state: SeasonState, id: string): { kind: 'signed' | 'committed' | 'open' | 'gone'; team?: string } {

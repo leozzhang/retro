@@ -840,7 +840,7 @@ function recruitingReport(r: RecruitSample, n: number): string[] {
  * spam is measured).
  */
 function portalReport(n: number): string[] {
-  const cfg = { ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true, recruiting: true } };
+  const cfg = { ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true } };
   let s = newSeason(cfg, 1);
   let c = newSeason(cfg, 1);
   const tierOf = (id: string) => teamById(id).profile.tier;
@@ -921,12 +921,8 @@ function portalReport(n: number): string[] {
       if (actOnLeaving(s, id, 'promise', startersNow.has(id) ? 'start' : 'snaps')) promises.made++;
     }
     const old = s;
-    // Signing day comes after the portal; the user's side is the staff's, as it was through startToPortal.
-    const ownRecruiting = s.config.delegate.recruiting;
-    s.config.delegate.recruiting = true;
+    // Signing day comes after the portal; the user's staff recruits around nothing (he makes no moves).
     while (s.phase === 'offseason') s = advanceOffseason(s);
-    old.config.delegate.recruiting = ownRecruiting;
-    s.config.delegate.recruiting = ownRecruiting;
     recruitSigned(old, rec);
     coordAfter(old, drawMid, drawBefore, coord);
     officeRun(old, ['carousel', 'draft', 'signing']);

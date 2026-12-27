@@ -10,7 +10,7 @@ import { seasonStats } from './season/stats';
 import type { Progress, SeasonState } from './season/types';
 import { baseRoster } from './season/world';
 
-const config = { ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true } };
+const config = { ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true } };
 
 /** One open season played out (before archiving's carry), and the year after its offseason. */
 let year1: string;

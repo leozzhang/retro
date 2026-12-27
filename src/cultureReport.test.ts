@@ -36,7 +36,7 @@ interface Row {
 }
 
 function career(seed: number, seasons: number): Row[] {
-  const cfg = { ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true, recruiting: true, carousel: true, departures: true } };
+  const cfg = { ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, carousel: true, departures: true } };
   let s: SeasonState = newSeason(cfg, seed);
   const rows: Row[] = [];
   let open = new Map(TEAMS.map((t) => [t.id, healthyOvr(squadFor(s, t.id))]));

@@ -153,15 +153,10 @@ describe('next man up', () => {
 
 // ---------------------------------------------------------------- part 2: recruiting, races, the offseason
 
-const openSeason = (team: string, seed: number, delegate = false) => {
-  const c = { ...defaultConfig(team), length: 'open' as const };
-  c.delegate = { ...c.delegate, recruiting: delegate };
-  return newSeason(c, seed);
-};
+const openSeason = (team: string, seed: number) => newSeason({ ...defaultConfig(team), length: 'open' as const }, seed);
 /** An open-ended season, `weeks` in (30 plays it out: `advanceWeek` does nothing once it's over). */
-const openAfter = (team: string, seed: number, weeks: number, delegate = false) =>
-  seasonAfter(`open:${team}:${seed}:${delegate}`, () => openSeason(team, seed, delegate), weeks);
-const openRun = (team: string, seed: number, delegate = false) => openAfter(team, seed, 30, delegate);
+const openAfter = (team: string, seed: number, weeks: number) => seasonAfter(`open:${team}:${seed}:false`, () => openSeason(team, seed), weeks);
+const openRun = (team: string, seed: number) => openAfter(team, seed, 30);
 
 /** A season, its offseason and the next season's start, with the stage reveals and the opener on or off. */
 const throughOffseason = (on: boolean) => {
@@ -211,12 +206,11 @@ describe('recruiting, races and the offseason as storylines', () => {
     expect(on.stories!.some((x) => x.kind === 'recruitment')).toBe(true);
   });
 
-  it('a recruiting decision acts through the visit and in-home levers; staff recruiting never asks', { timeout: 120000 }, () => {
+  it('a recruiting decision acts through the visit and in-home levers', { timeout: 120000 }, () => {
     const s = openRun('georgia', 3);
     const asked = s.stories!.filter((x) => x.kind === 'recruitment' && x.decision);
     expect(asked.length).toBeGreaterThan(0);
     expect(asked.length).toBeLessThanOrEqual(RSTORY.asks);
-    expect(openRun('georgia', 3, true).stories!.some((x) => x.kind === 'recruitment' && x.decision)).toBe(false);
 
     // Hosting: the decision puts him on the next home game's visit list.
     const t = run('kansas', 5, 3);

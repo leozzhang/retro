@@ -67,7 +67,12 @@ function parse(raw: string | null): SeasonState | null {
   if (!raw) return null;
   try {
     const s = unpackSeason(raw);
-    return s.version === SAVE_VERSION ? s : null;
+    if (s.version !== SAVE_VERSION) return null;
+    // The staff always recruits now (docs/RECRUIT_PLAN.md): the old delegation switches are gone.
+    const d = s.config.delegate as { recruiting?: boolean; portal?: boolean };
+    delete d.recruiting;
+    delete d.portal;
+    return s;
   } catch {
     return null;
   }

@@ -82,7 +82,7 @@ function openPortal(state: SeasonState): void {
   joinRosters(state);
   state.portal = newPortal();
   state.portal.forced = overCap(state);
-  if (!state.config.delegate.portal) state.portal.leaving = leavingList(state, state.config.userTeamId);
+  state.portal.leaving = leavingList(state, state.config.userTeamId);
 }
 
 /**
@@ -90,7 +90,7 @@ function openPortal(state: SeasonState): void {
  * the coaching changes and departures open on the declare watch. Departures: round 0 runs the stage,
  * round 1 (who left) opens the portal.
  * In the portal, round 0: entries roll and the position coaches work the board. Rounds 1 to `LAST_ROUND`:
- * the CPU staffs (and a delegated user) pursue, the coaches keep working, and players decide. The last
+ * every staff pursues (the user's around his own moves), the coaches keep working, and players decide. The last
  * round's advance closes the portal; its results show as one more round, whose advance opens signing day. Signing: round 0 runs national signing day; round 1
  * (the class) fills the rosters and the next season starts: that state is returned.
  */
@@ -122,6 +122,8 @@ export function advanceOffseason(state: SeasonState): SeasonState {
       os.stage = 'portal';
       os.round = 0;
       openPortal(state);
+      // The staff's portal meeting: what departures took, before the leaving list (docs/RECRUIT_PLAN.md).
+      if (state.config.staffMeetings) state.staffMtg = { kind: 'portal', year: state.year };
     }
     return state;
   }
@@ -136,8 +138,8 @@ export function advanceOffseason(state: SeasonState): SeasonState {
     return toNextSeason(state);
   }
   if (!state.portal) return state;
-  const user = state.config.userTeamId;
   if (os.round === 0) {
+    delete state.staffMtg;
     rollEntries(state);
     // Rivals circling: the suitors' head start, and a player the user reached out to (season/poach.ts).
     poachPortal(state);
@@ -148,7 +150,7 @@ export function advanceOffseason(state: SeasonState): SeasonState {
   }
   if (os.round <= LAST_ROUND) {
     const cuts = listCuts(state);
-    for (const t of TEAMS) if (t.id !== user || state.config.delegate.portal) autoPortal(state, t.id, cuts);
+    for (const t of TEAMS) autoPortal(state, t.id, cuts);
     if (os.round < LAST_ROUND) coachesWork(state, os.round + 1);
     decide(state, os.round);
     state.portal.spent = {};

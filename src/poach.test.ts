@@ -11,7 +11,7 @@ import type { SeasonState } from './season/types';
 import { squadFor } from './season/world';
 import { playedOut, seasonAfter } from './testSeasons';
 
-const cfg = (team = 'georgia') => ({ ...defaultConfig(team), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true, recruiting: true, calls: true } });
+const cfg = (team = 'georgia') => ({ ...defaultConfig(team), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, calls: true } });
 const make = () => newSeason(cfg(), 1);
 const KEY = 'poach:georgia:1';
 

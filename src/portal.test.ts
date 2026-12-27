@@ -108,10 +108,10 @@ describe('who enters', () => {
     // Three starting WRs: his two-deep bar is the sixth.
     const makesIt = school([95, 92, 90, 88, 85, pl.ovr - 1, pl.ovr - 2]);
     const buried = school([95, 92, 90, 88, 85, pl.ovr + 3, pl.ovr + 2]);
-    expect(factors(makesIt, pl.a, pl.ovr, undefined, undefined, 0.3).WIN).toBeCloseTo(0.8 + PORTAL.stage * 0.5, 6);
-    expect(factors(buried, pl.a, pl.ovr, undefined, undefined, 0.3).WIN).toBeCloseTo(0.8, 6);
+    expect(factors(makesIt, pl.a, pl.ovr, undefined, 0.3).WIN).toBeCloseTo(0.8 + PORTAL.stage * 0.5, 6);
+    expect(factors(buried, pl.a, pl.ovr, undefined, 0.3).WIN).toBeCloseTo(0.8, 6);
     // A step down costs, good enough or not.
-    expect(factors(makesIt, pl.a, pl.ovr, undefined, undefined, 0.9).WIN).toBeCloseTo(0.8 - PORTAL.lossAversion * 0.1, 6);
+    expect(factors(makesIt, pl.a, pl.ovr, undefined, 0.9).WIN).toBeCloseTo(0.8 - PORTAL.lossAversion * 0.1, 6);
   });
 
   it('a playing-time-first player picks a start over prestige', () => {
@@ -201,7 +201,6 @@ describe('the user side', () => {
   const opened = () => {
     const s = copy();
     s.config.userTeamId = user;
-    s.config.delegate.portal = false;
     startToPortal(s);
     return s;
   };

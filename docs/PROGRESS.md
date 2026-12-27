@@ -2,6 +2,43 @@
 
 _Last updated: 2026-12-26_
 
+## Recruiting revamp: the staff always recruits, the head coach steps in, the plan and the staff meetings (2026-12-26)
+Why: HS recruiting and the portal were a binary (`Delegation.recruiting` / `.portal`, F): the staff did it all, or the user did it all. A user on manual could chase a few stars, miss, and finish with no class and no transfers, because nobody recruited around him. The portal's OFFER + PROMISE was free and always clicked, and recruits already judge playing time from the depth chart.
+
+Built (docs/RECRUIT_PLAN.md):
+- **One staff, the head coach on top.**
+  - The toggle is gone: the user's staff runs the same code as every CPU staff, all the time.
+  - His offers are pinned and his passes stand.
+  - His offers where he's a long shot count 0.35 in the staff's counts (`RECRUITING.longShot`, `PORTAL.longShot`), so the staff keeps recruiting the position.
+  - Visits, in-homes, portal calls and visits and the leaving list's meetings are shared: the staff spends what he didn't.
+  - A new offer at the cap bumps the staff's weakest one.
+  - Actions: HS OFFER, VISIT, IN-HOME, PRIORITY, PASS; portal OFFER, CALL, VISIT, PRIORITY, PASS. The HS card has a RACE line; the CLASS tab has coverage by position.
+  - The portal offer's promise is cut; the leaving list's retention promises stay. Old saves drop the delegate flags on load.
+- **The recruiting plan** (`season/recruitPlan.ts`, `TeamState.rplan`):
+  - Staff time: 16 hours a position coach in five buckets. Every dial step moves hours and never adds any.
+  - Six dials: CLASS MIX, TALENT, MAKEUP, GEOGRAPHY, CLASS SHAPE, TIMING.
+  - Trait emphases by side, and priorities by position.
+  - The recruit screen's PLAN tab, with the STAFF WEEK bar and the staff's suggestions (`season/planSuggest.ts`).
+  - The default plan reads the old constants exactly.
+- **Three staff meetings** (`render/staffMeetingScreen.ts`): SPRING (the summer waits for it: `runSummer`), MIDSEASON after week 6, PORTAL before the leaving list. Each shows the staff's read and suggestions, then TAKE THEIR PRIORITIES, GO OVER THE PLAN, or KEEP THE PLAN. They're on for played dynasties (`SeasonConfig.staffMeetings`) and off in the reports.
+- **`npm run recplan`** (`src/recplanReport.ts`): each setting against the default on the same seeds at a tier 1, 3 and 5 program, the long-shot user, FLAGS.
+  - From its first run: CLASS SHAPE and TIMING didn't move their own metrics. Fixed with:
+    - FEW STARS: contacts build ×1.3, and offers reach prospects who rank us as low as 9th.
+    - WIDE NET: the board reaches 3 points lower; contacts build ×0.85.
+    - EARLY: prospects who like us best decide up to 3 weeks sooner, and those commits are softer.
+    - LATE: our lead pulls 1.5× at other schools' commits.
+  - Now: MIX, TALENT, MAKEUP, GEOGRAPHY, EARLY and the traits move their own metrics clearly. None beats the default everywhere. The long-shot user signs a full class (27.0 vs 26.7). All 729 plans spend 16 hours.
+  - Still flagged at 2 seeds: FEW STARS, WIDE NET, LATE and PRIORITY QB are small effects. The SHAPE pair cleared the bar at 4 seeds. Open: whether LATE and MUST-GET need bigger levers (docs/RECRUIT_PLAN.md, Results).
+
+Checks:
+- `npm run season` (SEASONS=2) against the code before the revamp: only timing lines change with the default plan, except POACH and STORY, whose idle user-manual teams now get staff recruiting (circled entry 3.56x → 1.67x, into its target band).
+- Tests: `src/recruitStaff.test.ts` (the hedge, pins and passes, the cap bump, the portal without promises), `src/recruitPlan.test.ts` (hours fixed, the default equals the constants, the dials move their numbers, priorities redistribute), `src/staffMeeting.test.ts` (the summer deferral comes out the same, the plan shapes the summer, the midseason meeting comes and lapses).
+- Headless Chrome: a new dynasty's SPRING meeting → the plan → DONE runs the summer → the players' door; the MIDSEASON meeting after week 6; the PORTAL meeting before the leaving list.
+
+Next:
+- Playtest the meetings and the PLAN tab for feel; tune the dials' sizes from recplan with more seeds.
+- Maybe: CPU staffs with plans from their culture (Part D of the plan, behind a flag, measured on/off like culture).
+
 ## The offseason review, cleanup pass (2026-12-26)
 From playing the first build:
 - **A briefing before growth.** Every number on the review (players, depth, starters, rooms, key ratings, team and units) is before the offseason's growth: `buildReview` takes each gain back out of the ratings. Team and unit OVR are exact now; the old approximation is gone. The gains appear on OFFSEASON GROWTH only.
@@ -45,7 +82,7 @@ Checks:
 - Headless Chrome: every tab and the growth page for Georgia, Kansas and Nebraska, the full signing day → review → growth → wrap flow, TEAM → O → review → Esc, and a name link → registry → Esc.
 
 Next:
-- More control before the offseason, and over the staff's recruiting and portal work: the user's next step.
+- More control before the offseason, and over the staff's recruiting and portal work: done 2026-12-26 (above).
 - Maybe: the review for CPU programs on their program pages; a review item in the office; class-year growth targets on the growth page.
 
 ## A new coach brings players: transfers follow their old coaches (2026-12-26)

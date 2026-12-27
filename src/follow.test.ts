@@ -11,7 +11,7 @@ import { squadFor, staffFor } from './season/world';
 
 /** One played-out open season into its offseason, shared; each test takes a copy. */
 let done: string;
-const config = () => ({ ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, portal: true, carousel: true, departures: true } });
+const config = () => ({ ...defaultConfig('georgia'), length: 'open' as const, delegate: { depthChart: true, gamePlan: true, carousel: true, departures: true } });
 beforeAll(() => {
   const s = newSeason(config(), 21);
   simSeason(s);

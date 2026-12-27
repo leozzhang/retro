@@ -8,26 +8,28 @@ import { teamById } from '../data/teams';
 import { VIEW_W } from '../engine/constants';
 import { groupOf } from '../season/emphasis';
 import {
-  classRanks, coachPipe, evaluation, inHomeOpen, knownWants, marketRank, nextHomeGame, offerCap, pipeLabel, portalHold, recruitClass, RECRUITING,
-  RSTANDING_LABEL, standingOf3, statusOf, topSchools, userNeeds, visitGame, type RStanding,
+  classRanks, coachPipe, coverage, evaluation, inHomeCap, inHomeOpen, knownWants, marketRank, nextHomeGame, offerCap, offerCounts, passed, pipeLabel, portalHold, recruitClass,
+  recruitRace, RECRUITING, RSTANDING_LABEL, standingOf3, statusOf, topSchools, visitGame, type RecruitRace, type RStanding,
   prospectLean,
 } from '../season/recruiting';
 import type { SeasonState } from '../season/types';
 import { staffFor } from '../season/world';
 import { churnLine, coordLine } from '../season/coordDraw';
 import { drawHint } from './hud';
+import { drawPlan, drawPlanHint } from './planScreen';
 import { inBox } from './teamScreen';
 import { text } from './text';
 
 /**
- * HS recruiting (season/recruiting.ts): the BOARD your position coaches work (stars, rank, your
- * standing, his top schools, and the coach's evaluation in words), SEARCH (the national class), and
- * the CLASS (commits and signees, needs, the spots held for the portal, and the national class
- * rankings). In the offseason's signing stage, after the portal, it's national signing day: Space runs
+ * HS recruiting (season/recruiting.ts): the BOARD your staff works (stars, rank, your standing, the race,
+ * his top schools, and the coach's evaluation in words), SEARCH (the national class), and the CLASS
+ * (commits and signees, each position as the staff is working it, the spots held for the portal, and the
+ * national class rankings). Your staff always recruits; your moves (offer, visit, in-home, priority,
+ * pass) sit on top, and it recruits around them. In the offseason's signing stage, after the portal, it's national signing day: Space runs
  * it, then starts the next season.
  */
 
-export const RECRUIT_TABS = ['BOARD', 'SEARCH', 'CLASS'] as const;
+export const RECRUIT_TABS = ['BOARD', 'SEARCH', 'CLASS', 'PLAN'] as const;
 export const GROUP_CHIPS: ('ALL' | Group)[] = ['ALL', ...GROUPS];
 /** SEARCH filters: everyone, prospects still open, from your state, from your staff's pipelines. */
 export const SEARCH_FILTERS = ['ALL', 'OPEN', 'IN-STATE', 'PIPELINE'] as const;
@@ -41,9 +43,12 @@ export interface RecruitView {
   mx: number;
   my: number;
   note: string;
+  /** The PLAN tab's row and priority position (render/planScreen.ts). */
+  prow: number;
+  ppos: number;
 }
 
-export const newRecruitView = (s: SeasonState): RecruitView => ({ tab: s.offseason?.stage === 'signing' && s.offseason.round ? 2 : 0, chip: 0, filter: 1, sel: 0, top: 0, mx: 0, my: 0, note: '' });
+export const newRecruitView = (s: SeasonState): RecruitView => ({ tab: s.offseason?.stage === 'signing' && s.offseason.round ? 2 : 0, chip: 0, filter: 1, sel: 0, top: 0, mx: 0, my: 0, note: '', prow: 0, ppos: 0 });
 
 const DIM = '#5d6b80';
 const SOFT = '#8fa0b8';
@@ -66,7 +71,7 @@ const STANDING_COLOR: Record<RStanding, string> = { high: GREEN, list: ACCENT, l
 export const RECRUIT_ADVANCE = { x: VIEW_W - 124, y: 5, w: 116, h: 13 };
 
 /** The card's buttons: BOARD and SEARCH. */
-export const RECRUIT_ACTIONS = ['OFFER', 'HOST VISIT', 'IN-HOME', 'TOP TARGET', 'BOARD'] as const;
+export const RECRUIT_ACTIONS = ['OFFER', 'VISIT', 'IN-HOME', 'PRIORITY', 'PASS'] as const;
 
 export function recruitActionRect(i: number): { x: number; y: number; w: number; h: number } {
   return { x: VIEW_W - 136, y: CARD_Y + 2 + i * 15, w: 130, h: 13 };
@@ -89,9 +94,6 @@ export const FILTER_BTN = { x: VIEW_W - 108, y: CHIP_Y, w: 100, h: CHIP_H };
 export function recruitRowRect(i: number): { x: number; y: number; w: number; h: number } {
   return { x: 4, y: LIST_Y + i * LINE - 2, w: VIEW_W - 8, h: LINE };
 }
-
-/** The portal hold can change until the portal opens (it plans the class and sets the portal's spots). */
-export const holdEditable = (s: SeasonState) => s.phase !== 'offseason' || s.offseason?.stage === 'carousel' || s.offseason?.stage === 'departures';
 
 const signing = (s: SeasonState) => s.phase === 'offseason' && s.offseason?.stage === 'signing';
 const signed = (s: SeasonState) => signing(s) && (s.offseason?.round ?? 0) > 0;
@@ -138,11 +140,11 @@ function userPipes(s: SeasonState): Map<Group, Record<string, number>> {
 function budget(s: SeasonState): string {
   const rs = s.recruiting!;
   const u = s.config.userTeamId;
-  const offers = (rs.offers[u] ?? []).filter((id) => !rs.commits[id] || rs.commits[id] === u).length;
+  const n = offerCounts(s);
   const g = nextHomeGame(s);
-  const visits = g ? `VISITS ${(rs.visits[g.id] ?? []).length}/${RECRUITING.visit.n} VS ${teamById(g.away).abbr} (WK ${g.week})` : 'NO HOME GAMES LEFT';
-  const homes = inHomeOpen(s) ? `IN-HOMES ${(rs.homes[u] ?? []).length}/${RECRUITING.inHome.n}` : 'IN-HOMES FROM WK 15';
-  return `OFFERS ${offers}/${offerCap(s)}  ${visits}  ${homes}`;
+  const visits = g ? `VISITS ${(rs.visits[g.id] ?? []).length}/${RECRUITING.visit.n} WK ${g.week}` : 'NO HOME GAMES LEFT';
+  const homes = inHomeOpen(s) ? `IN-HOMES ${(rs.homes[u] ?? []).length}/${inHomeCap(s, u)}` : 'IN-HOMES FROM WK 15';
+  return `OFFERS: YOURS ${n.hc}, STAFF ${n.staff} OF ${offerCap(s)}  ${visits}  ${homes}`;
 }
 
 export function drawRecruit(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView): void {
@@ -159,7 +161,7 @@ export function drawRecruit(g: CanvasRenderingContext2D, s: SeasonState, v: Recr
   }
   const title = signing(s) ? `${rs.cls} CLASS: NATIONAL SIGNING DAY` : `RECRUITING THE CLASS OF ${rs.cls}`;
   text(g, title, 10, 6, { size: 8 });
-  const sub = s.config.delegate.recruiting ? 'YOUR STAFF IS RECRUITING (F: TAKE IT BACK)' : signed(s) ? 'THE CLASS IS IN. NEXT: THE NEW SEASON' : budget(s);
+  const sub = signed(s) ? 'THE CLASS IS IN. NEXT: THE NEW SEASON' : budget(s);
   text(g, sub, 10, 18, { color: '#e6e6e6' });
   if (signing(s)) {
     g.fillStyle = inBox(RECRUIT_ADVANCE, v.mx, v.my) ? '#2a3a52' : '#1f2a3a';
@@ -175,6 +177,11 @@ export function drawRecruit(g: CanvasRenderingContext2D, s: SeasonState, v: Recr
     }
     text(g, t, i * tw + tw / 2, TAB_Y + 3, { align: 'center', color: on ? GOLD : SOFT, shadow: false });
   });
+  if (RECRUIT_TABS[v.tab] === 'PLAN') {
+    drawPlan(g, s, { row: v.prow, pos: v.ppos }, v.mx, v.my);
+    drawPlanHint(g, v.note);
+    return;
+  }
   GROUP_CHIPS.forEach((c, i) => {
     const r = groupChipRect(i);
     const on = i === v.chip;
@@ -201,10 +208,11 @@ function drawList(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView): 
   const heads: Record<keyof typeof cols, string> = { stars: 'STAR', rk: 'RK', name: 'NAME', pos: 'POS', home: 'HOMETOWN', stand: 'YOUR STANDING', status: 'STATUS', flag: '' };
   for (const [k, x] of Object.entries(cols)) text(g, heads[k as keyof typeof cols], x, LIST_Y - 12, { color: DIM, shadow: false });
   if (!ids.length) {
-    const msg = RECRUIT_TABS[v.tab] === 'BOARD' ? 'NOBODY ON THE BOARD HERE. SEARCH TO ADD, OR G: STAFF FILL' : 'NOBODY MATCHES';
+    const msg = RECRUIT_TABS[v.tab] === 'BOARD' ? 'NOBODY ON THE BOARD HERE. YOUR STAFF BUILDS IT AS THE CYCLE RUNS' : 'NOBODY MATCHES';
     text(g, msg, VIEW_W / 2, 120, { align: 'center', color: SOFT });
   }
   const offered = new Set(rs.offers[u] ?? []);
+  const own = new Set(rs.hc?.offers ?? []);
   const top = new Set(rs.top);
   ids.slice(v.top, v.top + RECRUIT_ROWS).forEach((id, i) => {
     const p = prospect(id)!;
@@ -231,14 +239,14 @@ function drawList(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView): 
       : st.kind === 'committed' ? [`COMMIT ${teamById(st.team!).abbr}`, st.team === u ? GOLD : ORANGE]
       : st.kind === 'gone' ? ['UNSIGNED', DIM] : ['OPEN', GREEN];
     text(g, t.slice(0, 12), cols.status, y, { color: c, shadow: false });
-    const flags = `${offered.has(id) ? 'O' : ''}${visitGame(s, id) ? 'V' : ''}${rs.homes[u]?.includes(id) ? 'H' : ''}`;
-    text(g, flags, cols.flag, y, { color: ACCENT, shadow: false });
+    // Your offer (O) or your staff's (S), a visit coming (V), an in-home (H); a pass (X).
+    const flags = passed(s, id) ? 'X' : `${own.has(id) ? 'O' : offered.has(id) ? 'S' : ''}${visitGame(s, id) ? 'V' : ''}${rs.homes[u]?.includes(id) ? 'H' : ''}`;
+    text(g, flags, cols.flag, y, { color: passed(s, id) ? DIM : ACCENT, shadow: false });
   });
   const id = ids[v.sel];
   if (id) drawCard(g, s, v, id);
-  const delegated = s.config.delegate.recruiting;
   const base = RECRUIT_TABS[v.tab] === 'BOARD'
-    ? `W/S  1-5: ACTIONS  G: STAFF FILL  F: ${delegated ? 'TAKE BACK' : 'STAFF'}`
+    ? 'W/S  Q/E: GROUP  1-5: ACTIONS  O/S: YOUR OFFER/STAFF\'S'
     : `W/S  Q/E: GROUP  R: FILTER  1-5: ACTIONS`;
   drawHint(g, v.note || `A/D: TAB  ${base}${signing(s) ? '  SPACE: SIGNING DAY' : ''}  ESC`);
 }
@@ -277,28 +285,48 @@ function drawCard(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView, i
   const vibe = rs.vibe[id];
   const vibeText = vibe === undefined ? '' : vibe >= 0.25 ? '  LOVED HIS VISIT' : vibe >= -0.05 ? '  LIKED HIS VISIT' : '  COOL ON HIS VISIT';
   text(g, `OFFICIAL VISITS ${visits.length}/${RECRUITING.visit.max}${vg ? `  VISITS YOU WK ${vg.week}` : ''}${vibeText}`, 10, line(7), { color: SOFT, shadow: false });
-  const status = st.kind === 'signed' ? `SIGNED WITH ${teamById(st.team!).school.toUpperCase()}` : st.kind === 'committed' ? `COMMITTED TO ${teamById(st.team!).school.toUpperCase()}`
-    : st.kind === 'gone' ? 'WENT UNSIGNED' : `${RSTANDING_LABEL[standingOf3(rank)]} (NO. ${rank} FOR HIM)`;
-  text(g, status, 10, line(8), { color: st.team === u ? GOLD : st.kind === 'open' ? STANDING_COLOR[standingOf3(rank)] : ORANGE, shadow: false });
+  const status = st.kind === 'signed' ? `SIGNED WITH ${teamById(st.team!).school.toUpperCase()}` : st.kind === 'committed' && st.team === u ? `COMMITTED TO ${teamById(st.team!).school.toUpperCase()}`
+    : st.kind === 'gone' ? 'WENT UNSIGNED' : undefined;
+  const race = status ? undefined : recruitRaceText(s, id, st.kind === 'committed' ? st.team : undefined);
+  text(g, status ?? `NO. ${rank} FOR HIM. ${race!.t}`, 10, line(8), { color: status ? (st.team === u ? GOLD : ORANGE) : race!.c, shadow: false });
   // Your coordinator on his side, and your staff's turnover (season/coordDraw.ts), under the card's facts.
   const co = [coordLine(s, u, p.pos), churnLine(s, u)].filter(Boolean).join('  ');
   if (co) text(g, `YOUR ${co}`.slice(0, 58), 10, line(9), { color: SOFT, shadow: false });
-  if (s.config.delegate.recruiting || signed(s)) return;
-  const onBoard = (rs.boards[u] ?? []).includes(id);
+  if (signed(s)) return;
+  const offered = (rs.offers[u] ?? []).includes(id);
   const labels: Record<(typeof RECRUIT_ACTIONS)[number], string> = {
-    OFFER: (rs.offers[u] ?? []).includes(id) ? 'WITHDRAW OFFER' : 'OFFER',
-    'HOST VISIT': vg ? 'CANCEL VISIT' : nextHomeGame(s) ? `HOST WK ${nextHomeGame(s)!.week}` : 'HOST VISIT',
+    OFFER: offered ? (rs.hc?.offers?.includes(id) ? 'WITHDRAW OFFER' : 'WITHDRAW STAFF\'S') : 'OFFER',
+    VISIT: vg ? 'CANCEL VISIT' : nextHomeGame(s) ? `HOST WK ${nextHomeGame(s)!.week}` : 'HOST VISIT',
     'IN-HOME': 'IN-HOME VISIT',
-    'TOP TARGET': rs.top.includes(id) ? 'UNMARK TARGET' : 'TOP TARGET',
-    BOARD: onBoard ? 'DROP' : 'ADD TO BOARD',
+    PRIORITY: rs.top.includes(id) ? 'NO PRIORITY' : 'PRIORITY',
+    PASS: passed(s, id) ? 'TAKE BACK PASS' : 'PASS',
   };
   RECRUIT_ACTIONS.forEach((k, i) => {
     const r = recruitActionRect(i);
-    const off = (k === 'IN-HOME' && (!inHomeOpen(s) || rs.homes[u]?.includes(id))) || (k === 'HOST VISIT' && !nextHomeGame(s));
+    const off = (k === 'IN-HOME' && (!inHomeOpen(s) || rs.homes[u]?.includes(id))) || (k === 'VISIT' && !nextHomeGame(s));
     g.fillStyle = off ? '#111722' : inBox(r, v.mx, v.my) ? '#2a3a52' : '#1f2a3a';
     g.fillRect(r.x, r.y, r.w, r.h);
     text(g, `${i + 1} ${labels[k]}`, r.x + 4, r.y + 3, { color: off ? DIM : GOLD, shadow: false });
   });
+}
+
+/**
+ * The race for him in a line: where you stand against the best school working him, by how much (his score
+ * for each: appeal plus the interest built), and whose offer is out. Committed elsewhere: a flip's odds.
+ */
+export function recruitRaceText(s: SeasonState, id: string, elsewhere?: string): { t: string; c: string } {
+  const rc: RecruitRace | undefined = recruitRace(s, id);
+  if (!rc) return { t: '', c: DIM };
+  const offer = rc.offered ? (rc.mine ? 'YOUR OFFER' : 'STAFF OFFER') : 'NO OFFER';
+  if (elsewhere) {
+    const gap = rc.v - (rc.rival?.team === elsewhere ? rc.rival.v : rc.v);
+    return { t: `COMMITTED TO ${teamById(elsewhere).abbr}: ${gap >= 0 ? 'A FLIP IS IN PLAY' : `YOU TRAIL BY ${(-gap).toFixed(2)}`}  ${offer}`, c: ORANGE };
+  }
+  if (!rc.rival) return { t: `RACE: ONLY YOU ON HIM  ${offer}`, c: rc.offered ? GREEN : ACCENT };
+  const gap = rc.v - rc.rival.v;
+  const vs = `${teamById(rc.rival.team).abbr}${rc.rival.offered ? ' (OFFERED)' : ''}`;
+  const where = gap >= 0 ? `LEAD ${vs} BY ${gap.toFixed(2)}` : `BEHIND ${vs} BY ${(-gap).toFixed(2)}`;
+  return { t: `RACE: ${where}  ${offer}`, c: gap >= 0 ? (rc.offered ? GREEN : ACCENT) : ORANGE };
 }
 
 function drawClass(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView): void {
@@ -329,24 +357,29 @@ function drawClass(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView):
   const me = ranks[mine];
   text(g, `CLASS NO. ${mine + 1}: ${me.n} COMMITS`, x, LIST_Y - 12, { color: GOLD, shadow: false });
   text(g, `5*${me.stars[5]} 4*${me.stars[4]} 3*${me.stars[3]} 2*${me.stars[2]}`, x, LIST_Y, { color: SOFT, shadow: false });
-  const need = [...userNeeds(s)].filter(([, n]) => n >= 0.5).sort((a, b) => b[1] - a[1]).slice(0, 8);
-  text(g, 'STILL NEEDS', x, LIST_Y + 16, { color: DIM, shadow: false });
-  // Needs, four to a line.
-  const needText = (part: typeof need) => part.map(([p, n]) => `${p} ${Math.round(n)}`).join(' ');
-  text(g, need.length ? needText(need.slice(0, 4)) : 'NOTHING', x, LIST_Y + 27, { color: SOFT, shadow: false });
-  if (need.length > 4) text(g, needText(need.slice(4)), x, LIST_Y + 38, { color: SOFT, shadow: false });
-  text(g, 'NATIONAL TOP 10', x, LIST_Y + 56, { color: DIM, shadow: false });
-  ranks.slice(0, 10).forEach((r, i) => {
-    text(g, `${String(i + 1).padStart(2)} ${teamById(r.team).abbr.padEnd(5)} ${String(r.n).padStart(2)} ${r.pts}`, x, LIST_Y + 68 + i * 11, { color: r.team === u ? GOLD : SOFT, shadow: false });
+  // Each position as your staff is working it: still needed, your offers (and your long shots), the staff's.
+  const cov = coverage(s).filter((c) => c.need >= 0.5 || c.hc + c.long > 0).sort((a, b) => b.need - a.need).slice(0, 9);
+  const cc = [0, 34, 80, 116, 160];
+  ['POS', 'NEED', 'YOU', 'LONG', 'STAFF'].forEach((h, i) => text(g, h, x + cc[i], LIST_Y + 14, { color: DIM, shadow: false }));
+  if (!cov.length) text(g, 'NOTHING LEFT TO FILL', x, LIST_Y + 25, { color: SOFT, shadow: false });
+  cov.forEach((c, i) => {
+    const y = LIST_Y + 25 + i * 10;
+    const vals = [c.pos, String(Math.round(c.need)), String(c.hc), String(c.long), String(c.staff)];
+    // Red: still needed with nobody offered who's likely to come.
+    const thin = c.need >= 0.5 && c.hc + c.staff === 0;
+    vals.forEach((t, j) => text(g, t, x + cc[j], y, { color: j === 0 ? (thin ? ORANGE : '#ffffff') : j === 3 && c.long ? ORANGE : SOFT, shadow: false }));
+  });
+  text(g, 'NATIONAL TOP 5', x, LIST_Y + 122, { color: DIM, shadow: false });
+  ranks.slice(0, 5).forEach((r, i) => {
+    text(g, `${String(i + 1).padStart(2)} ${teamById(r.team).abbr.padEnd(5)} ${String(r.n).padStart(2)} ${r.pts}`, x, LIST_Y + 133 + i * 10, { color: r.team === u ? GOLD : SOFT, shadow: false });
   });
   const pipes = userPipes(s);
   const best = new Map<string, number>();
   for (const pp of pipes.values()) for (const [st, val] of Object.entries(pp)) best.set(st, Math.max(best.get(st) ?? 0, val));
   for (const [st, val] of Object.entries(s.teamState[u]?.pipe ?? {})) best.set(st, Math.max(best.get(st) ?? 0, val));
   text(g, `PIPELINES: ${pipeLabel(Object.fromEntries(best), 4)}`, x, LIST_Y + 184, { color: ACCENT, shadow: false });
-  // Spots held back from the class for the transfer portal; [ and ] while the class is still forming.
-  const dial = holdEditable(s);
-  text(g, `HELD FOR PORTAL: ${portalHold(s, u)}${dial ? '  [ - ] +' : ''}`, x, LIST_Y + 198, { color: dial ? GOLD : SOFT, shadow: false });
-  drawHint(g, v.note || `A/D: TAB  Q/E: GROUP  W/S: SCROLL${dial ? '  [/]: PORTAL HOLD' : ''}${signing(s) ? `  SPACE: ${signed(s) ? 'NEXT SEASON' : 'SIGNING DAY'}` : ''}  ESC: HUB`);
+  // Spots held back from the class for the transfer portal: the plan's CLASS MIX (PLAN tab).
+  text(g, `HELD FOR PORTAL: ${portalHold(s, u)} (PLAN: CLASS MIX)`, x, LIST_Y + 198, { color: SOFT, shadow: false });
+  drawHint(g, v.note || `A/D: TAB  Q/E: GROUP  W/S: SCROLL${signing(s) ? `  SPACE: ${signed(s) ? 'NEXT SEASON' : 'SIGNING DAY'}` : ''}  ESC: HUB`);
 }
 

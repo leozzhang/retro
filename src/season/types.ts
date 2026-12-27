@@ -16,18 +16,29 @@ import type { GamePlan } from './staff';
 export interface Delegation {
   depthChart: boolean;
   gamePlan: boolean;
-  /** The transfer portal board and the leaving list (season/portal.ts `autoPortal`). Missing means the user runs it. */
-  portal?: boolean;
   /** The user's openings in the coaching carousel (season/carousel.ts). Missing means the user hires. */
   carousel?: boolean;
   /** The user's declare watch before the NFL draft (season/departures.ts). Missing means the user meets them. */
   departures?: boolean;
-  /** HS recruiting: boards, offers, visits and signing day (season/recruiting.ts `autoRecruit`). Missing means the user recruits. */
-  recruiting?: boolean;
   /** Player meetings: the open door in season (season/meetings.ts). Missing means players come to the user. */
   meetings?: boolean;
   /** Coach's calls: the week's quick decisions (season/calls.ts). Missing means the user makes them. */
   calls?: boolean;
+}
+
+/**
+ * The head coach's recruiting plan (season/recruitPlan.ts, docs/RECRUIT_PLAN.md): each dial a step index
+ * into its `DIALS` steps, trait emphases by side, and priorities by position (1 MUST-GET, -1 LIGHT).
+ */
+export interface RecruitPlan {
+  mix: number;
+  talent: number;
+  makeup: number;
+  geo: number;
+  shape: number;
+  timing: number;
+  traits?: { off?: 'none' | 'speed' | 'power' | 'polish'; def?: 'none' | 'speed' | 'power' | 'polish' };
+  pri?: Partial<Record<Position, number>>;
 }
 
 export interface SeasonConfig {
@@ -37,6 +48,12 @@ export interface SeasonConfig {
   /** One season, or keep rolling into the next year. */
   length: 'single' | 'open';
   delegate: Delegation;
+  /**
+   * The staff's recruiting meetings (docs/RECRUIT_PLAN.md): SPRING as a season opens (its summer waits
+   * for it), MIDSEASON after week 6, PORTAL as the portal opens. On for a played dynasty; the reports
+   * and tests run without them.
+   */
+  staffMeetings?: boolean;
   /** How often players get hurt (season/injuries.ts). Missing means normal. */
   injuries?: InjuryLevel;
   /** Quarter length in minutes for the user's live games (game/clock.ts `QUARTER_OPTIONS`). Missing means `DEFAULT_QUARTER` (8). */
@@ -397,6 +414,8 @@ export interface TeamState {
   depth?: DepthChart;
   /** The user's game plan, when it isn't delegated. */
   plan?: GamePlan;
+  /** The user's recruiting plan (season/recruitPlan.ts): his staff's standing orders. Missing: the default. */
+  rplan?: RecruitPlan;
   /** Progression by athlete id. */
   progress?: Record<string, Progress>;
   /** Last game's starters by slot: the incumbents for the staff chart, and who a new starter replaced. */
@@ -975,6 +994,13 @@ export interface RecruitingState {
   plan?: Record<string, number>;
   /** Why each of the user's commits chose him, when he committed (display only: season/offseasonReview.ts). */
   why?: Record<string, RecruitWhy>;
+  /**
+   * The head coach's own moves on the user's side (docs/RECRUIT_PLAN.md): his offers, which his staff never
+   * withdraws and counts by their odds, and his passes, which his staff leaves alone this cycle.
+   */
+  hc?: { offers?: string[]; pass?: string[] };
+  /** The summer hasn't run: it waits for the spring meeting (`SeasonConfig.staffMeetings`). */
+  summerDue?: boolean;
 }
 
 /** A prospect's commitment to the user, as it was decided: the appeal's positive terms, the interest built, the runner-up. */
@@ -997,6 +1023,7 @@ export interface PortalWhy {
   edge?: PortalWhy['terms'];
   /** The old coach on the user's staff he followed: id, the chair over him then and now, seasons together. */
   follow?: { id: string; role: AnyRole; now: AnyRole; n: number };
+  /** Old saves: a promise once made with the offer (the portal no longer takes one). */
   promise?: 'start' | 'snaps';
   runner?: string;
 }
@@ -1211,8 +1238,10 @@ export interface PortalState {
   offers: Record<string, string[]>;
   /** Player to the school he signed with. */
   commits: Record<string, string>;
-  /** Promises made with offers, keyed `school:player`. One becomes `Progress.pr` if he signs there. */
-  promises: Record<string, 'start' | 'snaps'>;
+  /** Old saves only: promises once made with offers, keyed `school:player`. Nothing reads them now. */
+  promises?: Record<string, 'start' | 'snaps'>;
+  /** The head coach's own offers (the user's): his staff never withdraws them and counts them by their odds. */
+  hc?: string[];
   /** Logit shifts on entering from meetings and promises (every team), and players encouraged to go. */
   adj: Record<string, number>;
   forced: string[];
@@ -1221,7 +1250,7 @@ export interface PortalState {
   meets: number;
   /** What the user has spent this round, by school (CPU staffs spend the same budgets). */
   spent: Record<string, { calls: string[]; visits: string[] }>;
-  /** The user's coaches' focus and dropped targets. */
+  /** The head coach's priorities (his position coaches work them harder) and passes (his staff leaves them alone). */
   focus: string[];
   drop: string[];
   /** Every entrant the user offered, called or visited, so the results show what became of each. */
@@ -1232,8 +1261,16 @@ export interface PortalState {
   log?: [number, string, string][];
 }
 
+/** A staff recruiting meeting waiting on the user (season/recruitPlan.ts `staffMeeting`). */
+export interface StaffMeeting {
+  kind: 'spring' | 'mid' | 'portal';
+  year: number;
+}
+
 export interface SeasonState {
   version: number;
+  /** The staff's recruiting meeting waiting on the user, if any (docs/RECRUIT_PLAN.md). */
+  staffMtg?: StaffMeeting;
   seed: number;
   year: number;
   /** The next week to be played. Starts at 1; the preseason poll is week 0. */
