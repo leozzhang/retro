@@ -6,6 +6,7 @@ import { latestPoll, rankIn } from './polls';
 import { seasonStats, type SeasonLine } from './stats';
 import { records } from './standings';
 import type { Award, SeasonState } from './types';
+import { TROPHY } from '../data/world';
 
 /**
  * Awards score players the way each award's voters do (docs/SEASON.md, "Awards"). Each position has a
@@ -126,11 +127,11 @@ export interface AwardDef {
 }
 
 export const AWARDS: AwardDef[] = [
-  { id: 'heisman', name: 'Heisman Trophy', pos: [], score: (s, ctx) => valueFor(s, ctx) ?? 0, team: { win: 1, rank: 0.9, unranked: 0.35, floor: 0.2 }, show: 1000 },
-  { id: 'obrien', name: "Davey O'Brien Award", pos: ['QB'], score: qbValue, team: { win: 0.5, rank: 0.3, unranked: 0.1, floor: 0.5 }, show: 1 },
-  { id: 'walker', name: 'Doak Walker Award', pos: ['HB', 'FB'], score: rbValue, team: { win: 0.3, rank: 0.15, unranked: 0, floor: 0.7 }, show: 1 },
-  { id: 'biletnikoff', name: 'Biletnikoff Award', pos: ['WR', 'TE'], score: wrValue, team: { win: 0.3, rank: 0.15, unranked: 0, floor: 0.7 }, show: 1 },
-  { id: 'groza', name: 'Lou Groza Award', pos: ['K'], score: kValue, team: null, show: 1 },
+  { id: 'heisman', name: `${TROPHY}`, pos: [], score: (s, ctx) => valueFor(s, ctx) ?? 0, team: { win: 1, rank: 0.9, unranked: 0.35, floor: 0.2 }, show: 1000 },
+  { id: 'obrien', name: 'Field General Award', pos: ['QB'], score: qbValue, team: { win: 0.5, rank: 0.3, unranked: 0.1, floor: 0.5 }, show: 1 },
+  { id: 'walker', name: 'Workhorse Award', pos: ['HB', 'FB'], score: rbValue, team: { win: 0.3, rank: 0.15, unranked: 0, floor: 0.7 }, show: 1 },
+  { id: 'biletnikoff', name: 'Sure Hands Award', pos: ['WR', 'TE'], score: wrValue, team: { win: 0.3, rank: 0.15, unranked: 0, floor: 0.7 }, show: 1 },
+  { id: 'groza', name: 'Golden Toe Award', pos: ['K'], score: kValue, team: null, show: 1 },
 ];
 
 export function awardRace(state: SeasonState, def: AwardDef, n = 5): Award {

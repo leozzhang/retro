@@ -1,4 +1,5 @@
 import type { Conference } from '../data/fbs/profile';
+import { isIndependent } from '../data/season/conferences';
 import { CALENDAR } from '../data/season/calendar';
 import { CONF_RULES, type ConferenceRules } from '../data/season/conferences';
 import { RIVALRIES, type Rivalry } from '../data/season/rivalries';
@@ -144,7 +145,7 @@ export function generateSchedule(teams: Team[], year: number, rng: Rng, rules: S
 
   for (const r of rules.rivalries) {
     if (!conf.has(r.a) || !conf.has(r.b) || taken.has(key(r.a, r.b))) continue;
-    const kind = conf.get(r.a) === conf.get(r.b) && conf.get(r.a) !== 'Independent' ? 'conf' : 'nonconf';
+    const kind = conf.get(r.a) === conf.get(r.b) && !isIndependent(conf.get(r.a)!) ? 'conf' : 'nonconf';
     add({ a: r.a, b: r.b, kind, name: r.name, rivalryWeek: r.rivalryWeek });
   }
 
@@ -166,7 +167,7 @@ export function generateSchedule(teams: Team[], year: number, rng: Rng, rules: S
   }
 
   const need = new Map(ids.map((id) => [id, Math.max(0, rules.games - count.get(id)!)]));
-  const cross = (a: string, b: string) => conf.get(a) !== conf.get(b) || conf.get(a) === 'Independent';
+  const cross = (a: string, b: string) => conf.get(a) !== conf.get(b) || isIndependent(conf.get(a)!);
   for (const [a, b] of fillPairs(ids, need, taken, cross, rng)) add({ a, b, kind: 'nonconf' });
 
   const weeks = assignWeeks(pairs, rules, rng);

@@ -1,4 +1,5 @@
 import { clamp, hashString, mulberry32 } from '../engine/math';
+import { worldCache } from '../world/registry';
 import { parseCoachId, type Coach } from './coaches';
 import type { OffScheme, QbStyle } from './fbs/profile';
 import { PROFILES } from './fbs/profiles';
@@ -170,7 +171,7 @@ export interface OcIdentity {
   scheme: OffScheme;
 }
 
-const idCache = new Map<string, OcIdentity>();
+const idCache = worldCache(new Map<string, OcIdentity>());
 
 /**
  * An OC's style, from his id. A program's own coach runs its profile's style; a hire draws his
@@ -220,7 +221,7 @@ function signaturePool(s: OffStyle): PlayDef[] {
   return out;
 }
 
-const bookCache = new Map<string, readonly PlayDef[]>();
+const bookCache = worldCache(new Map<string, readonly PlayDef[]>());
 
 /**
  * The OC's book: his style's book plus a few signature plays from nearby styles, drawn from his id.

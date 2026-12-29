@@ -2,6 +2,60 @@
 
 _Last updated: 2026-12-28_
 
+## World files: load your own world from one file (2026-12-28)
+Why: playing with the real names makes the game feel much more real. The game ships only the fictional world. Players load their own world, with names, teams, conferences, uniforms, logos and guarded strength, from one file. Format and rules: docs/WORLDFILE.md.
+
+Done:
+- **The format** (`src/world/schema.ts`, `*.bcfworld.json`). Any field left out keeps the default; a list in the file replaces the default list. EXPORT writes the full world, so the default's export is the template.
+- **Guarded strength** (`validate.ts`). Errors refuse the file. Clamps bring strength into the default world's ranges: tier, prestige, targets, units, standouts, conference games, title games, rivalry week. Warnings cover a league mean off by 2+, too many tier-1 or tier-2 teams, conference size, bowl slots, short name pools and the draft city count. The import screen lists all three before ADD WORLD.
+- **Applied in place** (`apply.ts`). The module data is refilled and every cache registered with `worldCache` (`registry.ts`) is cleared. Conference ids are names within a world (`Conference = string`, `isIndependent`). The poll, playoff and draft labels come from `LABELS`, and the top award from `setTrophy`. Roster and coach names go on after generation, so a rename-only file changes no rating or result. History is generated for the world unless the file gives it.
+- **Saves:** a dynasty pins its world (`slot-world-v1-N`, `season/save.ts`) and always reloads in it. The slot card shows the world's name. The active world is used for the title, exhibitions and new dynasties.
+- **Logos and uniforms:** PNG pixel logos, at most 128x64 (`logos.ts`), are drawn at midfield, on the menu team panels and on the program page's FAN PULSE card. `uniform` overrides the 13 team colors field by field.
+- **WORLDS page** on the title menu: IMPORT, USE, EXPORT, DELETE (`render/worldsScreen.ts`). The desktop app reads a file plus a `logos/` folder beside it; the browser takes the JSON and PNGs together.
+- **The real-FBS test file:** `npm run realworld` builds `worlds-private/real-fbs-2026.bcfworld.json` (gitignored, never shipped) from the `real-world-2026` tag, plus the 2026 head coaches researched into `worlds-private/research/real-extras.json`, plus any `worlds-private/logos/*.png`.
+- **Reports in any world:** `WORLD=file.json` for any test or report (`src/world/testWorld.ts`). The power four in the season and movers reports are now the four conferences with the highest mean prestige (`powerConferences`, `data/teams.ts`). Before, they were named, so another world counted every team outside the P4.
+
+Checks:
+- Typecheck clean; `npm test` 712 passed (twice). One earlier full run timed out once in `coaching.test.ts` "the user hires", which passes alone and in the reruns.
+- `npm run season` with no world: byte-identical to before the change (timing lines aside).
+- `npm run season` in the real-FBS world: no flags, numbers within noise of the default.
+- In the browser:
+  - the import check: clean, refused (unknown team id) and clamped (prestige 150 -> 97);
+  - ADD WORLD, then the title (the reel's caption reads the real rivalry name), the school picker, the exhibition with two test logos, the midfield logo;
+  - a dynasty in the real world: the hub, Alabama's program page with real history, Auburn's staff with its real head coach;
+  - a default-world slot that still loads as Tuscaloosa while the real world is active, and the slot cards;
+  - EXPORT of both worlds.
+
+Next:
+- Real file: 24 head coaches are marked to verify (`verify` in real-extras.json). Rows after the first 41 came from a summary of the Wikipedia list, so check them all against it.
+- Rosters in the real file are generated names, since the tag kept only the standouts. A roster list per team works if someone writes one.
+- Balance decisions still open: whether to loosen the guarded ranges (e.g. a custom tier-1 count) and whether a world may change the playoff size.
+- Later: adding and removing teams (v1 keeps the 138 slots), Steam Workshop, and a WORLD row in the new-dynasty settings (today the world is the active one, chosen on WORLDS).
+
+## Barely College Football: the fictional world (2026-12-28)
+Why: to sell the game on Steam without licenses. The real schools, mascots, players, bowls, awards, conferences and league names are trademarks or real people. The game is now **Barely College Football**, set in a fictional world fans can still place. Plan and every name: docs/WORLD.md.
+
+Done:
+- **Reference copy.** The real version is the git tag `real-world-2026` and branch `reference/real-world` (commit 66cea24). The research JSON, its tables and the two Python build scripts are deleted from `main` and live only there.
+- **138 teams renamed:** campus town (or a town nickname) plus a new mascot, sometimes a joke (Palo Alto Trees, Blacksburg Turkeys, Muncie Mason Jars). New abbreviations. Ids, colors, tiers and strengths unchanged.
+- **Conferences:** Magnolia, Big Eighteen, Coast to Coast, Big Sixteen, Pacific Rim, Continental, High Desert, Sunrise, Rust Belt, Interstate (short names `CONF_ABBR`, `data/fbs/profile.ts`). **Bowls** and **rivalries** renamed (Toaster Pastry Bowl, That Game Up North...). **Awards:** the Stiff-Arm Trophy (`TROPHY`, `data/world.ts`), Field General, Workhorse, Sure Hands, Golden Toe. Shown text says PLAYOFF, PRESS poll, PRO draft, NATIONALLY.
+- **Real players out:** the 581 standouts keep their position, class, archetype and tier but have generated names; their notes are gone. The team card says STANDOUT, not REAL PLAYER.
+- **Fictional history:** `npm run worldhist` (`src/worldHistory.ts`) writes `data/fbs/history.ts`: old titles and trophies by tier and prestige, 2014-2025 played league-wide so champions agree between pages. The setting is HISTORY or FRESH START.
+- **Pro draft cities fixed:** San Diego and New Jersey were wrong; the list is the 32 real markets, Los Angeles and New York twice each (`PRO_CITIES`, `season/draft.ts`).
+- **Rebrand:** title screen logo (`drawLogo`, `LOGO` in `render/menuScreen.ts`: BARELY in white over COLLEGE FOOTBALL in gold, both large, with a dark outline and drop shadow and no backing), window and HTML titles, `package.json` name, productName and appId. The desktop app copies saves from the old `Saturday Gridiron` app data folder once on first start.
+- **Program page:** the postseason column now uses the room the coach column leaves and keeps the game when a line is too long, instead of cutting at 26 characters.
+- **Guard:** `src/trademark.test.ts` fails if a team keeps its real school, mascot or name, a real player or trophy winner comes back (checked by hash), or a mark shows up in any shown string, the title reel or `index.html`.
+
+Checks:
+- Typecheck clean; `npm test` 706 passed.
+- `npm run season` against the tag: no flags either way, numbers within noise. Not byte-identical, because conference title game ids contain the conference name and games are seeded by id. Team names, player names and bowls alone change nothing (checked by swapping each into the reference copy).
+- In the browser: title screen, school picker, a program page's OVERVIEW and HISTORY.
+
+Next:
+- Have an IP lawyer review the names and run a USPTO search, the closest puns first (docs/WORLD.md). Same for the Steam page copy.
+- The world-file importer: done, see World files above.
+- Not looked at in the app yet: the awards page, a bowl and the playoff at season's end, the draft page.
+
 ## Sound fixes (2026-12-28)
 - **Volume settings now last between launches.** `setAudioPref` wrote the `audio` key, but `main.ts` never preloaded it, so every launch read the defaults. It's now in `initStore`'s boot keys.
 - **Removed as annoying:** the whistle at the end of every play and kick (OFFSIDE keeps its whistle), the whole stadium crowd (`game/crowd.ts`, its files, the `crowd` bus, the CROWD volume row and its credit), and the menu sound for the mouse wheel (`scroll`). The other menu sounds stay.

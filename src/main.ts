@@ -11,6 +11,7 @@ import { STARRED_KEY } from './game/starred';
 import { overLink } from './render/links';
 import { text } from './render/text';
 import { BOOT_KEYS, migrateLegacySave } from './season/save';
+import { ACTIVE_KEY, bootWorld, WORLDS_KEY } from './world/store';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 canvas.width = VIEW_W * RENDER_SCALE;
@@ -33,8 +34,10 @@ async function boot(): Promise<void> {
   } catch {
     // Fall back to monospace if the font fails to load.
   }
-  await initStore([...BOOT_KEYS, STARRED_KEY, AUDIO_KEY]);
+  await initStore([...BOOT_KEYS, STARRED_KEY, AUDIO_KEY, WORLDS_KEY, ACTIVE_KEY]);
   migrateLegacySave();
+  // The world in use (docs/WORLDFILE.md), before anything draws a team.
+  await bootWorld();
   let saveFailed = -Infinity;
   onStoreError(() => {
     saveFailed = performance.now();

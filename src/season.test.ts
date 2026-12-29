@@ -145,7 +145,7 @@ describe('season', () => {
     });
     // LSU 1-0; Alabama and Georgia 1-1, Alabama won their game; Auburn 0-1.
     s.games = [g('alabama', 'georgia', 24, 20), g('lsu', 'alabama', 30, 3), g('georgia', 'auburn', 40, 0)];
-    const rows = standings(s, 'SEC').map((r) => r.team);
+    const rows = standings(s, 'Magnolia').map((r) => r.team);
     expect(rows.slice(0, 3)).toEqual(['lsu', 'alabama', 'georgia']);
     expect(rows.indexOf('auburn')).toBeGreaterThan(2);
   });

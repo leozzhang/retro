@@ -6,7 +6,7 @@ Everything here is **display only**. The sim never reads the history, the chroni
 
 | Piece | Where |
 | --- | --- |
-| Real history through 2025 | `docs/research/history_*.json` → `scripts/build_history.py` → `src/data/fbs/history.ts` (`TEAM_HISTORY`, type in `programHistory.ts`) |
+| The world's history through 2025 | `src/worldHistory.ts` → `npm run worldhist` → `src/data/fbs/history.ts` (`TEAM_HISTORY`, type in `programHistory.ts`) |
 | Each team's season in the dynasty | `SeasonSummary.teams` (`TeamYear`), written by `seasonRows` when the season completes (`season/season.ts`) |
 | Seasons, trophies, coach tenure, news salience, the chronicle | `season/program.ts` (`PROGRAM`) |
 | The fan pulse | `season/fanPulse.ts` (`PULSE`), its stories `season/fanStories.ts` (`STORIES`) |
@@ -14,20 +14,20 @@ Everything here is **display only**. The sim never reads the history, the chroni
 | The page | `render/programScreen.ts`; the registry tab is `render/careerScreen.ts` |
 | Clickable names | `render/links.ts` |
 
-## The real history
-- **Research.** It covers all 138 teams through the 2025 season, mostly from Wikipedia. Sports-reference blocked the research agents. Each team's research row has `notes` (the figures it's unsure of) and `sources`. The fields:
-  - claimed national titles
-  - lower-division titles (FCS, I-AA, Division II, small college)
+## The world's history
+- **Generated** for the fictional world (docs/WORLD.md) by `worldHistory()` (`WORLD_HISTORY`, src/worldHistory.ts), seeded, and committed as `data/fbs/history.ts`; a test holds the file to the generator. Old history (national titles, top-award winners, conference titles, bowls, all-time records, lower-division titles) is drawn per team from its tier and prestige, calibrated to the real tiers' averages. 2014-2025 is played league-wide (records, a press top 25, conference champions, a 4-team then 12-team playoff, bowls), so champions agree between pages. The fields:
+  - national titles (one a year)
+  - lower-division titles, for some tier 4-5 programs
   - conference titles and the last one
-  - CFP appearances
+  - playoff appearances
   - bowl record
-  - Heismans
+  - top-award winners (generated names)
   - all-time record
   - the 2026 head coach's first season (`coachSince`)
-  - the 2021–2025 seasons: conference that year, W-L, conference W-L, final AP rank and the postseason in a few words
-- **Weakest numbers.** All-time records are the least reliable: sources disagree by a few games, and some schools count vacated wins and some don't. Bowl records differ by how a school counts CFP first-round games. Fix a team in its JSON and rerun the script.
-- **Head coaches.** The game's coaches are fictional, so real seasons show no coach. `coachSince` gives the generated head coach his real tenure (a coach hired for 2026 is in year one), and his record there counts those seasons too (`priorRecord`): the real ones from `recent`, and before 2021 seeded ones around his recent win rate blended with the program's all-time rate. Once the carousel replaces him, tenure comes from `coachCareers`.
-- **HISTORY setting.** It's a new-dynasty-only setting, REAL or FRESH START (`SeasonConfig.history`). FRESH ignores `TEAM_HISTORY`, so every page starts empty. Every head coach then starts in his first year at 0-0.
+  - the 2021–2025 seasons: conference, W-L, conference W-L, final press rank and the postseason in a few words
+- The real history that was here before is on the `real-world-2026` git tag, for reference only.
+- **Head coaches.** The game's coaches are fictional, so history seasons show no coach. `coachSince` gives the generated head coach his real tenure (a coach hired for 2026 is in year one), and his record there counts those seasons too (`priorRecord`): the real ones from `recent`, and before 2021 seeded ones around his recent win rate blended with the program's all-time rate. Once the carousel replaces him, tenure comes from `coachCareers`.
+- **HISTORY setting.** It's a new-dynasty-only setting, HISTORY or FRESH START (`SeasonConfig.history`). FRESH ignores `TEAM_HISTORY`, so every page starts empty. Every head coach then starts in his first year at 0-0.
 
 ## The dynasty's history
 - **Each season.** When a season completes, `seasonRows` records each team's:
@@ -37,8 +37,8 @@ Everything here is **display only**. The sim never reads the history, the chroni
   - playoff seed and last round reached, and the national title
   - non-playoff bowl and its result
   - head coach (`YOU` for the user)
-- **Postseason text.** `postText` writes the same short strings as the research ("W SEC TITLE, L CFP QF").
-- **Trophies.** They're the real history plus these seasons. Every playoff game counts as a bowl, as most record books count them. First-round NFL picks come from `history[].draft`, and the Heisman from `SeasonSummary.heismanTeam`.
+- **Postseason text.** `postText` writes the same short strings as the history ("W MAGNOLIA TITLE, L PLAYOFF QF").
+- **Trophies.** They're the world's history plus these seasons. Every playoff game counts as a bowl, as most record books count them. First-round pro picks come from `history[].draft`, and the top award (`TROPHY`) from `SeasonSummary.heismanTeam`.
 - **The chronicle** (`SeasonState.chronicle`). When the next season starts, `archiveChronicle` keeps each team's news from the season and offseason:
   - only items whose `newsWeight` is at least `PROGRAM.keepWeight` (3)
   - at most `perYear` (12) per team, the heaviest first

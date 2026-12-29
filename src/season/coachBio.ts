@@ -1,4 +1,5 @@
 import { generatedAthlete } from '../data/depth';
+import { worldCache } from '../world/registry';
 import { anyCoach, COACH_ROLES, parseCoachId, type AnyRole } from '../data/coaches';
 import { REGION, TEAM_STATE } from '../data/fbs/geo';
 import { TEAM_HISTORY } from '../data/fbs/history';
@@ -7,7 +8,7 @@ import { CALENDAR } from '../data/season/calendar';
 import { TEAMS, type Team } from '../data/teams';
 import { hashString, mulberry32, type Rng } from '../engine/math';
 import { coachTraits } from './coaching';
-import { NFL_CITIES } from './draft';
+import { PRO_CITIES } from './draft';
 import type { SeasonState } from './types';
 
 /**
@@ -18,7 +19,7 @@ import type { SeasonState } from './types';
  * - **Stops before the save:** chairs going back from the chair he was generated in (a generated coach
  *   has sat in it `tenure` seasons), each 2–5 years, stepping down the ladder and down in program the
  *   further back, ending at a GA job in his twenties. An outside hire's stops are outside FBS.
- * - Records for FBS stops come from the real history (2021–2025) where it has them.
+ * - Records for stops in the league come from the world's history (2021–2025) where it has them.
  * The stops since the save began are his career rows (`coachStops`).
  */
 export const BIO = {
@@ -82,10 +83,10 @@ const STEP_DOWN: Record<AnyRole, AnyRole[]> = {
 };
 
 /** Stops outside FBS for an outside hire's last jobs: where, and the chair when it isn't his. */
-const OUTSIDE_HC: { label: string; role?: AnyRole }[] = [{ label: 'FCS', role: 'HC' }, { label: 'NFL' }, { label: 'DIVISION II', role: 'HC' }];
-const OUTSIDE_ANY: { label: string; role?: AnyRole }[] = [{ label: 'FCS' }, { label: 'FCS' }, { label: 'NFL' }, { label: 'DIVISION II' }, { label: 'HIGH SCHOOL', role: 'HC' }];
+const OUTSIDE_HC: { label: string; role?: AnyRole }[] = [{ label: 'SMALL COLLEGE', role: 'HC' }, { label: 'THE PROS' }, { label: 'DIVISION II', role: 'HC' }];
+const OUTSIDE_ANY: { label: string; role?: AnyRole }[] = [{ label: 'SMALL COLLEGE' }, { label: 'SMALL COLLEGE' }, { label: 'THE PROS' }, { label: 'DIVISION II' }, { label: 'HIGH SCHOOL', role: 'HC' }];
 
-const cache = new Map<string, CoachBio>();
+const cache = worldCache(new Map<string, CoachBio>());
 
 const pickOf = <T>(rng: Rng, xs: T[]): T => xs[Math.floor(rng() * xs.length)];
 const between = (rng: Rng, [a, b]: [number, number]) => a + Math.floor(rng() * (b - a + 1));
@@ -143,7 +144,7 @@ export function coachBio(id: string): CoachBio {
     const r = rng();
     const line = r < BIO.walkOn ? 'WALK-ON' : r < BIO.walkOn + BIO.allConf ? 'ALL-CONFERENCE' : r < BIO.walkOn + BIO.allConf + BIO.starter4 ? '4-YR STARTER' : rng() < 0.55 ? 'STARTER' : 'RESERVE';
     const nflOdds = line === 'ALL-CONFERENCE' ? BIO.nfl * 3.5 : line === '4-YR STARTER' ? BIO.nfl * 1.5 : line === 'WALK-ON' ? BIO.nfl * 0.2 : BIO.nfl * 0.5;
-    const nfl = !at.ga && rng() < nflOdds ? { city: pickOf(rng, NFL_CITIES), years: between(rng, [1, 8]) } : undefined;
+    const nfl = !at.ga && rng() < nflOdds ? { city: pickOf(rng, PRO_CITIES), years: between(rng, [1, 8]) } : undefined;
     out.played = { team: school.id, pos, from, to, line, ...(nfl ? { nfl } : {}) };
   }
 

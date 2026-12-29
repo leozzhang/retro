@@ -1,4 +1,5 @@
 import { applyCoachDelta, buildHeadCoach, buildStaff, COACH_ROLES, coachAs, GA, GROUPS, type Coach, type HeadCoach, type Staff } from '../data/coaches';
+import { worldCache } from '../world/registry';
 import { CALENDAR } from '../data/season/calendar';
 import type { Athlete } from '../data/athletes';
 import { buildDepth, buildSquad, generatedAthlete, type Squad } from '../data/depth';
@@ -134,7 +135,7 @@ function rosterKey(ts: { roster?: unknown } | undefined): string {
   return ts?.roster ? JSON.stringify(ts.roster) : '';
 }
 
-const rosterCache = new Map<string, { key: string; squad: Squad }>();
+const rosterCache = worldCache(new Map<string, { key: string; squad: Squad }>());
 
 /**
  * A team's coaching staff this season: the generated staff (data/coaches.ts) with the carousel's
@@ -161,7 +162,7 @@ export function staffFor(state: SeasonState, teamId: string): Staff {
   return staff;
 }
 
-const staffCache = new Map<string, { key: string; staff: Staff }>();
+const staffCache = worldCache(new Map<string, { key: string; staff: Staff }>());
 
 /** The program's graduate assistants: its own list, or the generated pair who joined before the first season. */
 export function gasFor(state: SeasonState, teamId: string): string[] {

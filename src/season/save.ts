@@ -1,4 +1,8 @@
 import { getItem, loadItem, removeItem, setItem } from '../engine/storage';
+import { teamById } from '../data/teams';
+import { activeWorld } from '../world/apply';
+import { checkWorld } from '../world/validate';
+import type { WorldFile } from '../world/schema';
 import { latestPoll, rankIn } from './polls';
 import { phaseLabel } from './season';
 import { records, recordText } from './standings';
@@ -23,6 +27,11 @@ export const BOOT_KEYS = [SEASON_KEY, ...Array.from({ length: SLOTS }, (_, i) =>
 /** What a save-slot card shows, written with every save. */
 export interface SlotMeta {
   teamId: string;
+  /** The school's name in the dynasty's world, which may not be the one in use when the cards are drawn. */
+  school?: string;
+  mascot?: string;
+  /** The dynasty's world (docs/WORLDFILE.md), if not the default. */
+  world?: string;
   year: number;
   phase: string;
   record: string;
@@ -81,7 +90,7 @@ function parse(raw: string | null): SeasonState | null {
 export function metaOf(s: SeasonState): SlotMeta {
   const u = s.config.userTeamId;
   return {
-    teamId: u, year: s.year, phase: phaseLabel(s), record: recordText(records(s).get(u)!), rank: rankIn(latestPoll(s, 'ap'), u),
+    teamId: u, school: teamById(u).school, mascot: teamById(u).mascot, ...(activeWorld() ? { world: activeWorld()!.name } : {}), year: s.year, phase: phaseLabel(s), record: recordText(records(s).get(u)!), rank: rankIn(latestPoll(s, 'ap'), u),
     // The current season is in `history` once it's over, so count it once.
     seasons: s.history.filter((h) => h.year !== s.year).length + 1, savedAt: Date.now(),
   };
@@ -110,6 +119,27 @@ export async function loadSlot(slot: number): Promise<SeasonState | null> {
 export function deleteSlot(slot: number): void {
   removeItem(slotKey(slot));
   removeItem(metaKey(slot));
+  removeItem(worldKey(slot));
+}
+
+/** A slot's world (docs/WORLDFILE.md): a copy kept with the dynasty, so it always loads in the world it began in. */
+const worldKey = (slot: number) => `slot-world-v${SAVE_VERSION}-${slot}`;
+
+/** Keeps the dynasty's world with its slot, once, as it starts (null: the default world). */
+export function pinSlotWorld(slot: number, w: WorldFile | null): void {
+  if (w) setItem(worldKey(slot), JSON.stringify(w));
+  else removeItem(worldKey(slot));
+}
+
+/** The slot's world, or null for the default (and for every slot from before worlds). */
+export async function loadSlotWorld(slot: number): Promise<WorldFile | null> {
+  const raw = await loadItem(worldKey(slot));
+  if (!raw) return null;
+  try {
+    return checkWorld(JSON.parse(raw)).world ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** The slot saved most recently (the main menu's CONTINUE), or 0 if every slot is empty. */

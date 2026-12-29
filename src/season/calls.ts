@@ -20,6 +20,7 @@ import { heismanRace } from './awards';
 import { CALENDAR } from '../data/season/calendar';
 import { records } from './standings';
 import { latestPoll, rankIn } from './polls';
+import { LABELS, TROPHY_SHORT_UP } from '../data/world';
 
 /**
  * Coach's calls (docs/CALLS.md): quick decisions that come up during the week, a missed curfew, a
@@ -560,8 +561,8 @@ function heismanKeep(c: Ctx, a: Athlete): Call | undefined {
 /** The school's media staff want a Heisman campaign. */
 function heismanCampaign(c: Ctx, a: Athlete, spot: number): Call {
   return {
-    type: 'hzCampaign', title: 'THE HEISMAN CAMPAIGN', star: a, staff: 'quiet',
-    prompt: `${named(a)} IS NO. ${spot} IN THE HEISMAN RACE. THE SCHOOL WANTS TO CAMPAIGN: VIDEOS, A WEBSITE, MAILERS TO VOTERS.`,
+    type: 'hzCampaign', title: `THE ${TROPHY_SHORT_UP} CAMPAIGN`, star: a, staff: 'quiet',
+    prompt: `${named(a)} IS NO. ${spot} IN THE ${TROPHY_SHORT_UP} RACE. THE SCHOOL WANTS TO CAMPAIGN: VIDEOS, A WEBSITE, MAILERS TO VOTERS.`,
     options: [
       { id: 'go', label: 'CAMPAIGN FOR HIM', sub: 'HIS FACE ON EVERYTHING THE SCHOOL PUTS OUT.', eff: [{ k: 'hexposure', id: a.id, v: HEISMAN_CALLS.exposure }, { k: 'mood', id: a.id, v: CALLS.mood.little }, { k: 'team', v: -CALLS.team.little }] },
       { id: 'quiet', label: 'LET HIS PLAY TALK', sub: 'NO CAMPAIGN. THE TEAM COMES FIRST.', eff: [{ k: 'team', v: CALLS.team.little / 2 }] },
@@ -579,7 +580,7 @@ function heismanTalk(c: Ctx, a: Athlete): Call | undefined {
   const want = a.pos === 'QB' && ask === 'run' ? 'run' : a.pos === 'QB' ? 'throw' : ask;
   return {
     type: 'hzTalk', title: 'TEAMMATES TALKING', star: b, other: a, staff: 'ignore',
-    prompt: `${named(b)} FEELS LIKE AN AFTERTHOUGHT WHILE THE OFFENSE RUNS THROUGH ${short(a)}'S HEISMAN RUN.`,
+    prompt: `${named(b)} FEELS LIKE AN AFTERTHOUGHT WHILE THE OFFENSE RUNS THROUGH ${short(a)}'S ${TROPHY_SHORT_UP} RUN.`,
     options: [
       { id: 'sit', label: `SIT DOWN WITH ${short(b)}`, sub: `HE ASKS FOR ${PROMISE_LABEL[want]}.`, eff: [{ k: 'promise', id: b.id, kind: want }, { k: 'mood', id: b.id, v: CALLS.mood.little }] },
       { id: 'meet', label: 'A TEAM MEETING', sub: 'NOBODY IS BIGGER THAN THE TEAM, NOT EVEN HIM.', eff: [{ k: 'team', v: CALLS.team.little }, { k: 'mood', id: a.id, v: -CALLS.mood.little }] },
@@ -594,8 +595,8 @@ function heismanAfter(c: Ctx, a: Athlete): Call | undefined {
   if (state.phase !== 'postseason' || a.year === 'SR' || !heismanPlace(state, a.id)) return undefined;
   const won = heismanPlace(state, a.id) === 1;
   return {
-    type: 'hzAfter', title: won ? 'THE HEISMAN WINNER' : 'BACK FROM NEW YORK', star: a, staff: 'quiet',
-    prompt: `${named(a)} ${won ? 'WON THE HEISMAN' : 'WAS A HEISMAN FINALIST'}. NFL TEAMS ARE ASKING ABOUT HIM. HE HAS ELIGIBILITY LEFT.`,
+    type: 'hzAfter', title: won ? `THE ${TROPHY_SHORT_UP} WINNER` : 'BACK FROM NEW YORK', star: a, staff: 'quiet',
+    prompt: `${named(a)} ${won ? `WON THE ${TROPHY_SHORT_UP}` : `WAS A ${TROPHY_SHORT_UP} FINALIST`}. ${LABELS.pro} TEAMS ARE ASKING ABOUT HIM. HE HAS ELIGIBILITY LEFT.`,
     options: [
       { id: 'back', label: 'ASK HIM FOR ONE MORE RUN', sub: 'TELL HIM WHAT ANOTHER SEASON HERE COULD BE.', eff: [{ k: 'pull', id: a.id, v: -CALLS.pull * 2 }, { k: 'mood', id: a.id, v: -CALLS.mood.little }] },
       { id: 'bless', label: 'GIVE HIM YOUR BLESSING', sub: 'WHATEVER HE DECIDES, YOU ARE BEHIND HIM.', eff: [{ k: 'pull', id: a.id, v: CALLS.pull }, { k: 'word', v: POACH.word / 4 }, { k: 'team', v: CALLS.team.little }] },
@@ -732,7 +733,7 @@ export function fxLines(fx: CallFx[], who: (id: string) => string): CallLine[] {
       case 'word': out.push({ t: `YOUR WORD WITH PLAYERS: ${dir(f.v, POACH.word / 2)}`, tone: tone(f.v) }); break;
       case 'tamper': out.push({ t: `${SCHOOL(f.from)} ACCUSES YOU OF TAMPERING`, tone: 'down' }); break;
       case 'keep': out.push({ t: `SIMULATED GAME: ${who(f.id)} PLAYS THROUGH A BIG LEAD. MORE STATS, MORE HITS`, tone: 'flat' }); break;
-      case 'hexposure': out.push({ t: `${who(f.id)} HEISMAN VOTES: UP ABOUT ${Math.round(HEISMAN.exAward * f.v * 100)}%`, tone: 'up' }); break;
+      case 'hexposure': out.push({ t: `${who(f.id)} ${TROPHY_SHORT_UP} VOTES: UP ABOUT ${Math.round(HEISMAN.exAward * f.v * 100)}%`, tone: 'up' }); break;
     }
   }
   return out;

@@ -106,7 +106,7 @@ export function stageMoments(state: SeasonState, stage: OffseasonStage, cards?: 
             const a = athleteOf(state, u, id);
             return { text: `${a ? athleteName(a).toUpperCase() : cards?.get(id)?.name ?? id} ${a?.pos ?? cards?.get(id)?.pos ?? ''}`, val: 'BACK', me: true };
           }),
-          ...gone.sort((a, b) => b.ovr - a.ovr).map((d) => ({ text: `${d.name.toUpperCase()} ${d.pos}`, val: d.why === 'grad' ? 'GRAD' : 'NFL', me: false })),
+          ...gone.sort((a, b) => b.ovr - a.ovr).map((d) => ({ text: `${d.name.toUpperCase()} ${d.pos}`, val: d.why === 'grad' ? 'GRAD' : 'PROS', me: false })),
         ],
       });
     }

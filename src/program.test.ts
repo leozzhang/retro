@@ -98,7 +98,7 @@ describe('program history', () => {
 
   it('counts a rivalry streak across seasons and the fans talk about it', () => {
     const { next } = offseason();
-    const row = (w: number) => ({ conf: 'SEC', w, l: 12 - w, cw: 4, cl: 4 });
+    const row = (w: number) => ({ conf: 'Magnolia', w, l: 12 - w, cw: 4, cl: 4 });
     // Alabama lost the last two to Auburn.
     next.history[0].teams!.alabama.rv = { auburn: 0 };
     next.history[0].teams!.auburn.rv = { alabama: 1 };
@@ -150,7 +150,7 @@ describe('offseason news carried forward', () => {
 
 describe('fan pulse', () => {
   it('holds a program that keeps winning to its own standard', () => {
-    const row = (w: number, l: number) => ({ year: 0, conf: 'ACC', w, l, cw: 0, cl: 0 });
+    const row = (w: number, l: number) => ({ year: 0, conf: 'Coast to Coast', w, l, cw: 0, cl: 0 });
     const rec = { w: 11, l: 1 } as Parameters<typeof fanBar>[1];
     // Three wins over the odds alone would be a shock; after 11-2 and 11-1 it's what fans expected.
     expect(fanBar([], rec, 3).fx).toBeGreaterThanOrEqual(PULSE.wayAhead);
@@ -264,11 +264,12 @@ describe('fan pulse', () => {
 describe('links in text', () => {
   it('matches the longest name and keeps names whole', () => {
     const s = season();
-    const up = 'GEORGIA TECH STUNS #3 GEORGIA 24-21';
-    const spans = findSpans(s, up, ['georgiatech', 'georgia']);
+    // One school's name is inside another's: the longer one wins.
+    const up = 'WEST LAFAYETTE STUNS #3 LAFAYETTE 24-21';
+    const spans = findSpans(s, up, ['purdue', 'louisiana']);
     expect(spans.map((x) => [up.slice(x.start, x.start + x.len), x.link])).toEqual([
-      ['GEORGIA TECH', { kind: 'team', id: 'georgiatech' }],
-      ['GEORGIA', { kind: 'team', id: 'georgia' }],
+      ['WEST LAFAYETTE', { kind: 'team', id: 'purdue' }],
+      ['LAFAYETTE', { kind: 'team', id: 'louisiana' }],
     ]);
     const a = squadFor(s, USER).athletes[0];
     const name = athleteName(a).toUpperCase();

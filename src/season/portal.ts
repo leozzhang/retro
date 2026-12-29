@@ -1,4 +1,5 @@
 import { makeupScore, PLAN, planOf, staffTime, traitFor, traitScore } from './recruitPlan';
+import { worldCache } from '../world/registry';
 import { credPortal, makePromise, portalPull, offseasonHonest, promiseBlock, retentionAsk, retentionHold } from './meetings';
 import { CULTURE, fitScore, simCulture, transferLean, type Culture } from './culture';
 import { standingOf as programStanding } from './standing';
@@ -158,7 +159,7 @@ export const REASON_LABEL: Record<PortalReason, string> = {
 const MOTIVE_REASON: Record<Motive, PortalReason> = { PT: 'buried', WIN: 'contender', DEV: 'develop', HOME: 'home' };
 
 const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
-const motiveCache = new Map<string, Record<Motive, number>>();
+const motiveCache = worldCache(new Map<string, Record<Motive, number>>());
 
 /**
  * What he wants from a school, weights summing to 1. Hidden and drawn from his id, never stored, like
@@ -1240,7 +1241,7 @@ function dropFrom(ts: TeamState, id: string): void {
 /** He leaves FBS: off his roster, and his records with him. */
 function leaveFbs(state: SeasonState, id: string, from: string): void {
   dropPlayer(state, id, from);
-  tell(state, id, { team: from, kind: 'left', text: 'Leaves FBS' });
+  tell(state, id, { team: from, kind: 'left', text: 'Drops down a level' });
 }
 
 /** Off his roster for good (out of FBS, graduated or drafted), with his progress, morale and health. */

@@ -195,7 +195,7 @@ export const LUCK_UP: LuckStory[] = [
   { text: `The team chaplain, a lineman from the '80s, has become the most quoted man in every postgame locker room.` },
   { text: `A sports psychologist was hired quietly in the spring, and the team stopped tightening up when it matters.` },
   { text: `The seniors started a players-only Tuesday dinner, and the freshmen haven't missed one.` },
-  { text: `A former NFL star came back to finish his degree, and he spends every afternoon with the position groups.`, need: 'history' },
+  { text: `A former pro star came back to finish his degree, and he spends every afternoon with the position groups.`, need: 'history' },
   { text: `A few players' podcast went viral, and the crowds, the recruits and the swagger followed.` },
   { text: `A stray dog wandered into fall camp and became the team dog. It hasn't seen a loss up close since.` },
   { text: `The head coach found a legendary predecessor's lucky ring in a desk drawer, and he wears it every Saturday.`, need: 'history' },
@@ -215,7 +215,7 @@ export const LUCK_DOWN: LuckStory[] = [
   { text: `A documentary crew followed the team all season, and the players admit some of them played for the cameras.` },
   { text: `Two starters started a rap feud on social media, and the locker room picked sides.` },
   { text: `A scandal elsewhere on campus put the school in the headlines every week, and the players couldn't escape the questions.` },
-  { text: `The head coach's name keeps coming up for NFL jobs, and the players can tell his mind is somewhere else.` },
+  { text: `The head coach's name keeps coming up for pro jobs, and the players can tell his mind is somewhere else.` },
   { text: `Conference realignment rumors have everybody looking at next year instead of this one.` },
   { text: `The founder's statue was moved for a parking lot, and the fans date the slide to that very week.`, need: 'history' },
   { text: `A stomach bug kept sweeping the roster at the worst possible times, and the trainers still can't find the source.` },
@@ -566,7 +566,7 @@ export function whyProgram(state: SeasonState, id: string): ProgramWhy {
       reasons.push({
         kind: 'recruiter', v: clsV * 1.1,
         text: pick([
-          `${coach} is a legend in ${where}: he played eight seasons in the NFL, every high school coach in the state takes his call, and the ${top.year} class is the proof.`,
+          `${coach} is a legend in ${where}: he played eight seasons in the pros, every high school coach in the state takes his call, and the ${top.year} class is the proof.`,
           `In ${where}, ${coach} is family. He coached half the state's high school coaches, and their best players keep signing with him.`,
         ], `${key}:pipe`),
       });

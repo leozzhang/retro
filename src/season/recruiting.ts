@@ -1,4 +1,5 @@
 import { credRecruit, MEETINGS } from './meetings';
+import { worldCache } from '../world/registry';
 import { CULTURE, fitScore, recruitLean, simCulture, type Culture } from './culture';
 import { climbOn, standingOf as programStanding, TIER_PRESTIGE } from './standing';
 import { GROUPS, parseCoachId, type Group } from '../data/coaches';
@@ -194,7 +195,7 @@ export function coachPipe(state: SeasonState, coachId: string): Record<string, n
   return out;
 }
 
-const pipeCache = new Map<string, Record<string, number>>();
+const pipeCache = worldCache(new Map<string, Record<string, number>>());
 const TALENT_STATES = Object.keys(TALENT).filter((s) => CITIES[s]);
 
 function seededPipe(coachId: string): Record<string, number> {
@@ -496,7 +497,7 @@ export function appealTerms(s: RSchool, p: Prospect): Record<AppealTerm, number>
   };
 }
 
-const leans = new Map<string, Culture>();
+const leans = worldCache(new Map<string, Culture>());
 /** His leanings by axis (season/culture.ts), centered within his star level. */
 export function prospectLean(p: Prospect): Culture {
   let l = leans.get(p.id);
@@ -611,7 +612,7 @@ export function topSchools(state: SeasonState, p: Prospect, n = 3): string[] {
 
 // ---------------------------------------------------------------- evaluation
 
-const estCache = new Map<string, { lvl: number; pot: number }>();
+const estCache = worldCache(new Map<string, { lvl: number; pot: number }>());
 
 /**
  * A staff's read of a prospect: his level and ceiling as its position coach sees them. A lasting `bias`

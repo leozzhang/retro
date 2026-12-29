@@ -104,7 +104,7 @@ export function leagueRows(s: SeasonState): NewsItem[] {
 }
 
 const fromText = (from: string) => {
-  if (from === 'outside') return 'NON-FBS';
+  if (from === 'outside') return 'SMALL SCHOOL';
   if (from === 'ga') return 'YOUR GA';
   if (from === 'free') return 'OUT OF JOB';
   const { team, role } = splitChair(from);
@@ -252,7 +252,7 @@ function drawCandidate(g: CanvasRenderingContext2D, s: SeasonState, v: CarouselV
   g.fillStyle = '#151c27';
   g.fillRect(4, y0, VIEW_W - 8, 340 - y0);
   text(g, `${coach.first.toUpperCase()} ${coach.last.toUpperCase()}, ${coach.age}  FOR ${titleOf(role)}`, 10, y0 + 4);
-  const now = c.from === 'outside' ? 'OUTSIDE FBS' : c.from === 'ga' ? 'YOUR GRAD ASSISTANT' : c.from === 'free' ? 'OUT OF A JOB' : `${teamById(splitChair(c.from).team).abbr} ${titleOf(splitChair(c.from).role)}`;
+  const now = c.from === 'outside' ? 'SMALL SCHOOLS' : c.from === 'ga' ? 'YOUR GRAD ASSISTANT' : c.from === 'free' ? 'OUT OF A JOB' : `${teamById(splitChair(c.from).team).abbr} ${titleOf(splitChair(c.from).role)}`;
   text(g, `NOW: ${now}  REP ${Math.round(c.rep)}`, 10, y0 + 14, { color: SOFT });
   // Interest, with the terms on the offer (a what-if before he has one).
   const it = interestOf(s, c, chair);

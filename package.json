@@ -1,6 +1,6 @@
 {
-  "name": "saturday-gridiron",
-  "productName": "Saturday Gridiron",
+  "name": "barely-college-football",
+  "productName": "Barely College Football",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -27,11 +27,13 @@
     "drives": "vitest run src/drives.test.ts",
     "userdef": "vitest run src/userdefReport.test.ts",
     "reel": "vitest run src/reel.test.ts",
+    "worldhist": "vitest run src/worldHistory.test.ts -t \"world history\"",
+    "realworld": "vitest run src/world/realWorld.test.ts",
     "kicks": "vitest run src/kicks.test.ts"
   },
   "build": {
-    "appId": "com.leo.saturdaygridiron",
-    "productName": "Saturday Gridiron",
+    "appId": "com.leo.barelycollegefootball",
+    "productName": "Barely College Football",
     "directories": {
       "output": "release"
     },

@@ -61,7 +61,7 @@ export function referenceRoster(level: number): Record<string, RosterPlayer> {
   return out;
 }
 
-/** The reference matchup: offense 90 against defense 88, the gap the playbook was balanced at (uniforms: Georgia vs Alabama). */
+/** The reference matchup: offense 90 against defense 88, the gap the playbook was balanced at (uniforms: Athens vs Tuscaloosa). */
 export const REF_OFF = 90;
 export const REF_DEF = 88;
 export function referenceMatchup(off = REF_OFF, def = REF_DEF): Matchup {

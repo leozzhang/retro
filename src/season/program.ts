@@ -2,6 +2,7 @@ import { CALENDAR } from '../data/season/calendar';
 import { clamp, gauss, hashString, mulberry32 } from '../engine/math';
 import { RIVALRIES } from '../data/season/rivalries';
 import { TEAM_HISTORY } from '../data/fbs/history';
+import { TROPHY } from '../data/world';
 import type { PastSeason, ProgramHistory } from '../data/fbs/programHistory';
 import { TEAMS, teamById } from '../data/teams';
 import { coachTraits } from './coaching';
@@ -9,9 +10,10 @@ import { latestPoll, rankIn } from './polls';
 import { records } from './standings';
 import type { ChronItem, NewsItem, SeasonState, TeamYear } from './types';
 import { headCoachFor } from './world';
+import { CONF_ABBR, type Conference } from '../data/fbs/profile';
 
 /**
- * A program's history and story for its team page (render/programScreen.ts): the real history
+ * A program's history and story for its team page (render/programScreen.ts): the world's history
  * through 2025 (data/fbs/history.ts), the dynasty's seasons (`SeasonSummary.teams`) and its big news
  * kept past each season (`SeasonState.chronicle`). History only: nothing in the sim reads any of it.
  * See docs/PROGRAM.md.
@@ -24,7 +26,7 @@ export const PROGRAM = {
   years: 10,
 };
 
-/** The real history, unless the dynasty started fresh. */
+/** The world's history, unless the dynasty started fresh. */
 export function baseline(state: SeasonState, id: string): ProgramHistory | undefined {
   return state.config.history === 'fresh' ? undefined : TEAM_HISTORY[id];
 }
@@ -95,13 +97,13 @@ export function yearExtras(state: SeasonState, id: string): Pick<TeamYear, 'rv' 
   return out;
 }
 
-const ROUND = ['CFP FIRST ROUND', 'CFP QF', 'CFP SEMI', 'NATIONAL TITLE'];
+const ROUND = ['PLAYOFF R1', 'PLAYOFF QF', 'PLAYOFF SEMI', 'NATIONAL TITLE'];
 
-/** The postseason in a word or three, like the research's: "W SEC TITLE, L CFP QF". */
+/** The postseason in a word or three, "W MAG TITLE, L PLAYOFF QF". */
 export function postText(y: TeamYear): string | undefined {
   const parts: string[] = [];
   // A national title says it all (and the line stays short).
-  if (y.cc && !y.nc) parts.push(`W ${y.conf.toUpperCase()} TITLE`);
+  if (y.cc && !y.nc) parts.push(`W ${(CONF_ABBR[y.conf as Conference] ?? y.conf).toUpperCase()} TITLE`);
   if (y.seed) {
     const rd = y.rd ?? 0;
     parts.push(y.nc ? 'W NATIONAL TITLE' : `L ${ROUND[Math.min(rd, 3)]}`);
@@ -111,7 +113,7 @@ export function postText(y: TeamYear): string | undefined {
 
 export interface SeasonRow extends PastSeason {
   hc?: string;
-  /** Played in the dynasty (not the real history). */
+  /** Played in the dynasty (not the world's history). */
   dyn?: boolean;
   /** This season, still being played. */
   live?: boolean;
@@ -123,7 +125,7 @@ export interface SeasonRow extends PastSeason {
 /** Every season on record, oldest first: the real ones, the dynasty's, and this one while it's played. */
 export function pastSeasons(state: SeasonState, id: string, live = true): SeasonRow[] {
   const out: SeasonRow[] = (baseline(state, id)?.recent ?? []).map((r) => ({
-    ...r, nc: /W NATIONAL TITLE/.test(r.post ?? ''), cc: /W [A-Z0-9 -]+ TITLE/.test((r.post ?? '').replace(/W NATIONAL TITLE/, '')), playoff: /CFP|NATIONAL TITLE/.test(r.post ?? ''),
+    ...r, nc: /W NATIONAL TITLE/.test(r.post ?? ''), cc: /W [A-Z0-9 -]+ TITLE/.test((r.post ?? '').replace(/W NATIONAL TITLE/, '')), playoff: /PLAYOFF|NATIONAL TITLE/.test(r.post ?? ''),
   }));
   for (const h of state.history) {
     const y = h.teams?.[id];
@@ -152,7 +154,7 @@ export interface Trophies {
   firstRound: { name: string; pos: string; year: number; pick: number }[];
 }
 
-/** The real history plus the dynasty's finished seasons. */
+/** The world's history plus the dynasty's finished seasons. */
 export function trophies(state: SeasonState, id: string): Trophies {
   const b = baseline(state, id);
   const t: Trophies = {
@@ -195,7 +197,7 @@ export interface Tenure {
   year: number;
   /** The user's program: the user is its head coach. */
   user: boolean;
-  /** His record here: the dynasty's seasons (this one's included), plus his seasons before it with the real history (`priorRecord`). */
+  /** His record here: the dynasty's seasons (this one's included), plus his seasons before it with the world's history (`priorRecord`). */
   w: number;
   l: number;
 }
@@ -223,7 +225,7 @@ export function coachTenure(state: SeasonState, id: string): Tenure {
     w += rows[i].w;
     l += rows[i].l;
   }
-  // The generated head coach was already there when the game began (with the real history only:
+  // The generated head coach was already there when the game began (with the world's history only:
   // a fresh start opens every coach at his first year, 0-0).
   let before = 0;
   if (c.id === `${id}-hc` && here === rows.length && state.config.history !== 'fresh') {
@@ -349,7 +351,7 @@ export function newsWeight(n: Pick<NewsItem, 'kind' | 'text' | 'teams'>, team: s
       if (/national championship/.test(t)) return 10;
       return /PLAYOFF FIELD/.test(t) ? 6 : 2;
     case 'heisman':
-      return /wins the Heisman/.test(t) ? 9 : n.teams[0] === team ? 2 : 1;
+      return t.includes(`wins the ${TROPHY}`) ? 9 : n.teams[0] === team ? 2 : 1;
     case 'carousel':
       if (/^(FIRED|HIRED|RETIRED)/.test(t) || /head coach/i.test(t)) return 8;
       return /coordinator/.test(t) ? 3 : 1;
@@ -361,7 +363,7 @@ export function newsWeight(n: Pick<NewsItem, 'kind' | 'text' | 'teams'>, team: s
     case 'upset':
       return n.teams[0] === team ? 4 : 3;
     case 'result':
-      return /Championship|Bowl|CFP/.test(t) ? 6 : /#\d+ .* beats #\d+/.test(t) ? 2 : 1;
+      return /Championship|Bowl|Playoff/.test(t) ? 6 : /#\d+ .* beats #\d+/.test(t) ? 2 : 1;
     case 'poll':
       return /No\. 1/.test(t) ? 5 : 1;
     case 'injury':

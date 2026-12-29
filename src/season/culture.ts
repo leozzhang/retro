@@ -1,4 +1,5 @@
 import type { Athlete } from '../data/athletes';
+import { worldCache } from '../world/registry';
 import { buildSquad, originTeam, starters } from '../data/depth';
 import { TEAM_STATE } from '../data/fbs/geo';
 import type { OffScheme } from '../data/fbs/profile';
@@ -426,7 +427,7 @@ export function recruitLean(m: Makeup, stars: number): Culture {
 }
 
 let transferRef: Ref | undefined;
-const leanCache = new Map<string, Culture>();
+const leanCache = worldCache(new Map<string, Culture>());
 /** A player's leanings in the portal, centered within his origin's tier (0: an HS signee or unknown). */
 export function transferLean(a: Pick<Athlete, 'id'>): Culture {
   const hit = leanCache.get(a.id);

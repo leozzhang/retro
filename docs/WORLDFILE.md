@@ -1,0 +1,65 @@
+# World files
+
+A world file is one JSON file that renames and reshapes the game's world: teams, mascots, conferences, bowls, rivalries, award names, poll and draft labels, head coaches, assistants, roster names, uniforms, logos and, within limits, team strength. The game ships only its fictional default world (docs/WORLD.md). Real names come from files players make or share themselves.
+
+Code: `src/world/`: `schema.ts` (the format), `validate.ts` (the check), `apply.ts` (putting a world in place), `export.ts`, `store.ts` (installed worlds, the one in use), `files.ts` (file dialogs), `logos.ts`, `registry.ts` (caches that reset). Screen: `render/worldsScreen.ts`, the WORLDS item on the title menu.
+
+## Using one
+- **WORLDS** on the title menu lists the default world and every imported one. IMPORT checks a file first. It shows what refuses the file, what was brought into range, and what's worth knowing; ADD WORLD installs it and puts it in use. USE switches worlds. EXPORT saves a world as one file. DELETE removes an imported world.
+- The world in use is the one the title, exhibitions and **new** dynasties get. A dynasty keeps a copy of the world it started in (`slot-world-v1-N`) and always loads in it. Deleting or changing a world never touches a save, and slots from before worlds load in the default.
+- Logos: put PNGs named by team id (`alabama.png`) in a `logos/` folder next to the file (desktop), or pick them together with the file (browser). They're folded into the world, so EXPORT gives one self-contained file.
+
+## Making one
+Start from the template: EXPORT the DEFAULT WORLD. It lists every team by id with all its fields, every conference, bowl, rivalry, label, award and name pool. Edit what you want, delete what you don't. **Any field left out keeps the default**, so a file can be as small as a few renames:
+
+```json
+{ "format": "bcf-world", "version": 1, "name": "My World",
+  "teams": { "stanford": { "school": "Palo Alto", "mascot": "Redwoods" } } }
+```
+
+| Field | What it is |
+|---|---|
+| `format`, `version`, `name` | Required: `"bcf-world"`, `1`, and the name shown in the list (40 characters). `author`, `description` are optional. |
+| `labels` | `press` (the writers' poll, "PRESS TOP 25"), `playoff` (the committee's rankings), `pro` (the pro league: "THE PRO DRAFT"). 10 characters each. |
+| `awards` | By id: `heisman` (the top award; `name` and `short`, the word fans say, "won the Stiff-Arm"), `obrien`, `walker`, `biletnikoff`, `groza`. |
+| `conferences` | The whole list, if given: `name`, `abbr` (5), `confGames`, `champGame`, `independent`. Teams and bowl tie-ins name conferences by `name`. |
+| `teams` | By team id (the 138 ids in the template; adding or removing teams comes later). Fields below. |
+| `bowls` | The whole list, best pick first: `name`, `tieIns` (two conference names or `null`). |
+| `rivalries` | The whole list: `a`, `b` (team ids), `name`, `rivalryWeek` (played the last regular-season week; one a team). |
+| `draft.cities` | The pro teams that pick, one pick each a round (24-40). |
+| `names` | `first` and `last` name pools for generated players, recruits and coaches (20+ each). |
+
+A team: `school`, `mascot`, `abbr` (5, unique), `conference`, `state` (two letters: hometowns and pipelines), `colors` (`primary`, `secondary`), `uniform` (any of `helmet`, `stripe`, `logo`, `mask`, `jerseyHome`, `trimHome`, `jerseyAway`, `trimAway`, `pantsHome`, `pantsAway`, `socks`; the rest derive from `colors`), `logo` (a PNG data URL, at most 128x64; drawn at midfield, on the team panels and the program page; pixel art at 2x-4x scale looks best), `tier`, `prestige`, `target`, `offense`, `units`, `standouts`, `coach` (the head coach as the first season opens: `first`, `last`), `staff` (assistants by chair: `OC`, `DC`, `QB`, `RB`, `WR`, `TE`, `OL`, `DL`, `LB`, `DB`, `ST`, `TRAINER`), `roster` (names, below), `history` (below).
+
+**Roster names.** `roster` is a list of `{ "name", "pos", "num"? }`. At each position the generated players, best first, take the names in order; standouts keep their own. A number sticks only if nobody else wears it. Names only: ratings are as generated, so a roster of names never changes the sim.
+
+**History.** A team's `history` is a full `ProgramHistory` (data/fbs/programHistory.ts: national titles, conference titles, playoff years, bowls, top-award winners, all-time record, the coach's first year, the last five seasons). Left out, it's generated for the world (src/worldHistory.ts) from the teams' tiers, conferences and bowls, so a world's history agrees with itself. Given for some teams only, those teams' pages show the file's and the rest are generated.
+
+## Guarded strength
+Team strength (`tier`, `prestige`, `target`, `units`, `standouts`) drives recruiting, polls, standing, the carousel and every number the season report checks against real FBS. A world may set it, but only inside the default world's own ranges (`RANGES` in world/defaults.ts): prestige and each `target` between the default's lowest and highest, units -2..2, a team's standouts and elite standouts no more than the most the default gives one team. Out-of-range values are brought in and listed on the import screen. Some files are refused outright: a bad format, an unknown team id, a team in a conference the file doesn't list, a tie-in or rivalry naming an unknown team or conference, a bad color, a logo that isn't a PNG or is too big, or two teams with the same abbreviation.
+
+The import screen also warns, without refusing, when:
+- the league's mean target is more than 2 off the default, or a tier holds more than twice the default's count (ratings shift league-wide; records and recruiting still work);
+- a conference has fewer than 4 or more than 20 teams;
+- there are more bowl slots than eligible teams most years, or very few bowls;
+- a team has more than 4 rivalry games;
+- a name pool is too small (the default is used).
+
+Conferences adjust to their size: `confGames` is cut to size − 1 (and at most 10), and no title game under 4 teams. A team can move to any conference, and the schedule still gives everyone 12 games (world/world.test.ts).
+
+To see what a world does to the sim, run any report in it: `WORLD=path/to/file.json npm run season` (src/world/testWorld.ts applies it in every test file).
+
+## How it works
+`applyWorld` (world/apply.ts) resets the data to the default world (copied in world/defaults.ts before anything changes it), lays the file over it **in place** (`PROFILES`, `TEAMS`, `CONFERENCES`, `CONF_ABBR`, `CONF_RULES`, `BOWLS`, `RIVALRIES`, `TEAM_HISTORY`, `TEAM_STATE`, the name pools, `PRO_CITIES`, `AWARDS`, `LABELS` and `TROPHY` in data/world.ts), then clears every cache built from them (`worldCache` in world/registry.ts). So:
+- A new cache keyed by team, coach, athlete or recruit wraps its `Map` in `worldCache(...)`.
+- Display names are read when drawn: no constant built at load from a team, conference, label or trophy name (a getter where an object needs one, as `TIPS` in render/staffScreen.ts).
+- Conferences are strings named by the world. Test `isIndependent(c)` (data/season/conferences.ts), never a name.
+- Names drawn from rng (players, coaches) are replaced after generation, so a world that only renames leaves every rating and result the same. The default world exported and applied again changes nothing (world/world.test.ts), and with no world applied the season report is byte-identical to before worlds.
+
+## The real-FBS test file
+`npm run realworld` (src/world/realWorld.test.ts) builds `worlds-private/real-fbs-2026.bcfworld.json` from the reference tag `real-world-2026` (real schools, mascots, conferences, bowls, rivalries, award names, standouts and program history) and `worlds-private/research/real-extras.json` (2026 head coaches, real conference abbreviations, the AP/CFP/NFL labels). It writes the import check to `worlds-private/real-fbs-2026.txt`. `worlds-private/` is gitignored and outside `public/`, so it's never committed or built. The generator holds no real names itself. Import the file from WORLDS to test. Never ship or share it.
+
+The head coaches came from Wikipedia's list of current FBS coaches (through week 15 of 2026). Where it already lists a hire for 2027, the coach of the 2026 season was filled in by hand; those teams are listed under `verify` in real-extras.json.
+
+## Later
+Adding and removing teams, the playoff's size and auto-bids, conference divisions, a spreadsheet route (CSV in and out), Steam Workshop, and a per-team logo picker in the game.

@@ -5,7 +5,7 @@ import { packSeason } from './season/save';
 import { buildSquad, generatedAthlete, healthOf, healthy, HEALTH, positionOrder, reorderPosition, starters, teamRatings } from './data/depth';
 import { overallRaw, POS_ROLE, POSITIONS } from './data/positions';
 import { CALENDAR } from './data/season/calendar';
-import { teamById, TEAMS } from './data/teams';
+import { powerConferences, teamById, TEAMS } from './data/teams';
 import { AP_WEIGHTS, gameValue, latestPoll, opponentRanks, powerRatings, rankIn } from './season/polls';
 import { champions } from './season/postseason';
 import { advanceWeek, defaultConfig, newSeason, nextSeason, seasonOver, simSeason } from './season/season';
@@ -1021,7 +1021,7 @@ function portalReport(n: number): string[] {
     `promises (the user's staff promises everyone on the leaving list): ${promises.made} made, ${judged} judged, ` +
       `kept ${pctText(promises.kept / Math.max(1, judged))}, broken ${pctText(promises.broken / Math.max(1, judged))}`,
     '', `DEPARTURES (docs/RECRUITING_PLAN.md, phase 1), the same career. Targets (approximate): about 80-110 early entrants a year,`,
-    'about 257 picks with the SEC and Big Ten on top and some from the Group of 5, and the class ladder holding.',
+    'about 257 picks with the Magnolia and Big Eighteen on top and some from the small conferences, and the class ladder holding.',
     `per team-offseason: graduates ${(dep.grads / TEAMS.length / n).toFixed(1)}, early entrants ${(dep.declared / TEAMS.length / n).toFixed(2)}, redshirts ${(dep.redshirts / TEAMS.length / n).toFixed(1)}`,
     `per draft: early entrants ${(dep.declared / n).toFixed(0)}` + (dep.declared / n < 80 || dep.declared / n > 110 ? '  <-- off target' : '') +
       `, underclassmen drafted ${(dep.early / n).toFixed(0)}, of them in round 1 ${(dep.earlyR1 / n).toFixed(1)}`,
@@ -1717,7 +1717,7 @@ function storyReport(seasons: SeasonState[]): string[] {
  * the final top 25's conferences, and losses judged again as the opponent rose. Targets in docs/SEASON.md.
  */
 function pollReport(seasons: SeasonState[]): string[] {
-  const P4 = new Set(['SEC', 'Big Ten', 'ACC', 'Big 12']);
+  const P4 = powerConferences();
   type Bucket = { hi: number; drop: number; lo: number; out: number };
   const buckets = new Map<string, Bucket>();
   // Teams ranked 1-15 by spots dropped (out = 26), teams ranked 16-25 by the share falling out.

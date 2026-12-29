@@ -1,4 +1,5 @@
 import { coachAs } from '../data/coaches';
+import { isIndependent } from '../data/season/conferences';
 import { athleteName } from '../data/depth';
 import { TEAM_STATE } from '../data/fbs/geo';
 import { prospect } from '../data/recruits';
@@ -9,6 +10,7 @@ import { latestPoll, rankIn } from './polls';
 import { bowlGame, coachStart, coachTenure, pastSeasons, rivalrySeries, splitRecord } from './program';
 import type { SeasonState } from './types';
 import { headCoachFor } from './world';
+import { LABELS, TROPHY_SHORT_UP } from '../data/world';
 
 /**
  * The fan pulse's stories (season/fanPulse.ts): what makes a program's talk its own. Its rivals'
@@ -193,7 +195,7 @@ function peers(c: Ctx): void {
     let best: { p: string; diff: number; theirs: [number, number]; mine: [number, number]; name: string; ps: number } | undefined;
     for (const p of TEAMS) {
       if (p.id === id || Math.abs(p.profile.tier - tier) > 1) continue;
-      if (!((t.conference !== 'Independent' && p.conference === t.conference) || rivalIds.has(p.id))) continue;
+      if (!((!isIndependent(t.conference) && p.conference === t.conference) || rivalIds.has(p.id))) continue;
       const pt = coachTenure(state, p.id);
       const ps = coachStart(state, p.id, pt);
       if (Math.abs(ps - start) > S.peerGap || ps > state.year) continue;
@@ -268,8 +270,8 @@ function draft(c: Ctx): void {
   const most = Math.max(...by.values());
   const confMost = Math.max(...[...by].filter(([k]) => teamById(k).conference === t.conference).map(([, n]) => n));
   if (ours.length >= S.haulNation && ours.length === most) say('draftHaul', 0.5, 1.6, [`LED THE NATION WITH ${ours.length} DRAFT PICKS.`, `${ours.length} PLAYERS DRAFTED, MORE THAN ANYONE. RECRUITS NOTICE.`]);
-  else if (ours.length >= S.haulConf && ours.length === confMost && t.conference !== 'Independent') say('draftHaul', 0.35, 1.1, [`THE MOST DRAFT PICKS IN THE ${t.conference.toUpperCase()}: ${ours.length}.`, `${ours.length} PICKS, THE MOST IN THE ${t.conference.toUpperCase()}.`]);
-  else if (firsts.length >= 2) say('draft', 0.35, 1, [`${count(firsts.length)} FIRST-ROUND PICKS. THE NFL PIPELINE IS REAL.`, `${count(firsts.length)} FIRST-ROUNDERS. THE PROGRAM BUILDS PROS.`]);
+  else if (ours.length >= S.haulConf && ours.length === confMost && !isIndependent(t.conference)) say('draftHaul', 0.35, 1.1, [`THE MOST DRAFT PICKS IN THE ${t.conference.toUpperCase()}: ${ours.length}.`, `${ours.length} PICKS, THE MOST IN THE ${t.conference.toUpperCase()}.`]);
+  else if (firsts.length >= 2) say('draft', 0.35, 1, [`${count(firsts.length)} FIRST-ROUND PICKS. THE ${LABELS.pro} PIPELINE IS REAL.`, `${count(firsts.length)} FIRST-ROUNDERS. THE PROGRAM BUILDS PROS.`]);
   // First-rounders draft after draft.
   let run = 0;
   for (let i = drafts.length - 1; i >= 0 && drafts[i].draft!.some((p) => p.team === id && p.round === 1); i--) run++;
@@ -277,7 +279,7 @@ function draft(c: Ctx): void {
   // An early entrant who went late.
   const early = ours.filter((p) => p.early && p.round >= 4)[0];
   if (early) say('early', -0.3, 1, [`${early.name.toUpperCase()} LEFT EARLY AND WENT IN ROUND ${early.round}. FANS WISH HE'D STAYED.`, `${early.name.toUpperCase()} COULD HAVE USED ONE MORE YEAR. ROUND ${early.round}.`]);
-  if (tier === 1 && ours.length <= 1) say('noPicks', -0.4, 1.3, [ours.length ? `ONE DRAFT PICK? AT A PLACE LIKE THIS?` : `NOBODY DRAFTED? AT A PLACE LIKE THIS?`, `A THIN DRAFT FOR A PROGRAM THAT SELLS NFL DREAMS.`]);
+  if (tier === 1 && ours.length <= 1) say('noPicks', -0.4, 1.3, [ours.length ? `ONE DRAFT PICK? AT A PLACE LIKE THIS?` : `NOBODY DRAFTED? AT A PLACE LIKE THIS?`, `A THIN DRAFT FOR A PROGRAM THAT SELLS PRO DREAMS.`]);
 }
 
 // ------------------------------------------------------------ this season's texture
@@ -367,7 +369,7 @@ function history(c: Ctx): void {
   const conf = t.conference;
   let years = 1;
   for (let i = prior.length - 1; i >= 0 && prior[i].conf === conf; i--) years++;
-  if (years <= 3 && years <= prior.length && conf !== 'Independent') {
+  if (years <= 3 && years <= prior.length && !isIndependent(conf)) {
     const C = conf.toUpperCase();
     const from = prior[prior.length - years]?.conf.toUpperCase();
     if (gp >= 3 && rec.cw + rec.cl >= 2 && rec.cw > rec.cl) say('newConf', 0.4, 1.3, [`YEAR ${count(years)} IN THE ${C}, AND PROVING WE BELONG.`, `${rec.cw}-${rec.cl} IN THE ${C}. THE MOVE FROM THE ${from} WAS RIGHT.`]);
@@ -390,8 +392,8 @@ function history(c: Ctx): void {
   }
   // Heismans in the case.
   const h = tro.heisman;
-  if (pre && h.length >= S.heismans) say('heismanLore', 0.2, 0.9, [`${count(h.length)} HEISMANS IN THE CASE. WHO'S NEXT?`, `${count(h.length)} HEISMANS, THE LAST ${h[h.length - 1].name.toUpperCase()}. FANS WANT ANOTHER.`]);
-  else if (pre && h.length && state.year - h[h.length - 1].year <= 5) say('heismanLore', 0.2, 0.9, [`STILL TALKING ABOUT ${h[h.length - 1].name.toUpperCase()}'S HEISMAN YEAR.`]);
+  if (pre && h.length >= S.heismans) say('heismanLore', 0.2, 0.9, [`${count(h.length)} ${TROPHY_SHORT_UP}S IN THE CASE. WHO'S NEXT?`, `${count(h.length)} ${TROPHY_SHORT_UP}S, THE LAST ${h[h.length - 1].name.toUpperCase()}. FANS WANT ANOTHER.`]);
+  else if (pre && h.length && state.year - h[h.length - 1].year <= 5) say('heismanLore', 0.2, 0.9, [`STILL TALKING ABOUT ${h[h.length - 1].name.toUpperCase()}'S ${TROPHY_SHORT_UP} YEAR.`]);
   // All-time wins.
   if (tro.allTime.w >= 300) {
     const sofar = tro.allTime.w + (over ? 0 : rec.w);

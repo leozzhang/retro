@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { buildDepth, starters, TEAM_WEIGHTS, fitRatings, returnRating } from './data/depth';
 import { overall, SLOT_POS } from './data/positions';
-import { teamById, TEAMS } from './data/teams';
+import { powerConferences, teamById, TEAMS } from './data/teams';
 import { GROUPS } from './data/coaches';
 import { prospect } from './data/recruits';
 import { advanceWeek, defaultConfig, newSeason, seasonOver } from './season/season';
@@ -23,7 +23,7 @@ import type { SeasonState } from './season/types';
  * MOVERS_CAREERS (default 3), MOVERS_SEASONS (default 12), MOVERS_SEED (default 1), MOVERS_ABLATE=0 skips the ablation.
  */
 
-const G5 = (id: string) => !['SEC', 'Big Ten', 'ACC', 'Big 12'].includes(teamById(id).conference) && id !== 'notre-dame';
+const G5 = (id: string) => !powerConferences().has(teamById(id).conference);
 const QB_SHARE = 0.45 * TEAM_WEIGHTS.off.QB / Object.values(TEAM_WEIGHTS.off).reduce((a, b) => a + b, 0);
 
 /** `teamRatings` without the rounding, on a bare roster (the staff chart rebuilt), everyone healthy. */

@@ -24,6 +24,7 @@ import { dotted, drawTooltip, type Tip } from './tooltip';
 import { ovrColor, shortName } from './rosterScreen';
 import { inBox } from './teamScreen';
 import { text } from './text';
+import { LABELS, TROPHY_SHORT, TROPHY_SHORT_UP } from '../data/world';
 
 /**
  * The STAFF tab of a program page (render/programScreen.ts), for any team; the hub's STAFF item opens the
@@ -148,7 +149,7 @@ export function resumeLine(s: SeasonState, id: string): string {
 function creditText(c: RoomCredit): string {
   if (c.k === 'draft') return `RD ${c.round}`;
   if (c.k === 'att') return c.stage === 2 ? 'NATIONAL NAME' : 'NATIONAL BUZZ';
-  return c.place === 1 ? 'WON HEISMAN' : 'HEIS FINALIST';
+  return c.place === 1 ? `WON ${TROPHY_SHORT_UP}` : 'HEIS FINALIST';
 }
 
 function creditName(c: RoomCredit): string {
@@ -200,7 +201,7 @@ function tipAt(g: CanvasRenderingContext2D, x: number, y: number, chars: number,
 const TIPS = {
   yrs: { title: 'YEARS', body: 'Seasons in this job, this one included.' },
   ovr: { title: 'COACH OVERALL', body: 'His ratings that matter in this job, weighted.' },
-  credit: { title: 'ROOM CREDIT', body: 'Players he coached in the last 3 drafts who were drafted, became national names or Heisman finalists. Recruits and transfers at his position read half the program\'s record and half his. His half leaves with him.' },
+  credit: { title: 'ROOM CREDIT', get body() { return `Players he coached in the last 3 drafts who were drafted, became national names or ${TROPHY_SHORT} finalists. Recruits and transfers at his position read half the program's record and half his. His half leaves with him.`; } },
   rep: { title: 'REPUTATION', body: 'What other programs think he\'s worth. Job offers and hiring read it, not his true ratings.' },
   pipes: { title: 'PIPELINES', body: 'States where he recruits best: more interest and sharper reads there. They move with him.' },
   project: { title: 'PROJECT', body: 'A player his coach works with most this season. He takes 8% of his roommates\' game XP, builds trust in his coach (less likely to transfer), and may unlock hidden upside: potential the roster doesn\'t show.' },
@@ -212,7 +213,7 @@ const TIPS = {
   dstyle: { title: 'DEFENSIVE STYLE', body: 'How often his defense pressures and how much it gives up deep.' },
   tree: { title: 'COACHING TREE', body: 'Coaches who worked under him and moved on to other programs.' },
   under: { title: 'WORKED UNDER', body: 'Head coaches and coordinators he has worked for, most recent first.' },
-  nfl: { title: 'PLAYERS HE COACHED', body: 'Drafted players, national names and Heisman finalists he coached, anywhere.' },
+  nfl: { title: 'PLAYERS HE COACHED', get body() { return `Drafted players, national names and ${TROPHY_SHORT} finalists he coached, anywhere.`; } },
   draw: { title: 'DRAW', body: 'How much recruits and transfers on his side of the ball want to play for him, against the other coordinators at programs of this tier (0 is average, +1 is the top sixth). From his RECRUIT, his reputation and the players he coached who were drafted. It also keeps his own players from transferring.' },
   scheme: { title: 'SCHEME PULL', body: 'His scheme draws a little more interest at the positions it features and a little less at the ones it uses least.' },
   churn: { title: 'STAFF TURNOVER', body: 'Each coordinator change past the first in 3 years costs some interest with every recruit and transfer.' },
@@ -462,7 +463,7 @@ function careerLines(s: SeasonState, row: StaffRow): Line[] {
     out.push({ t: `${t.school.toUpperCase()}`.slice(0, 22), link: { kind: 'team', id: p.team }, parts: [{ at: 24, t: p.pos, c: SOFT }], r: `${p.from}-${String(p.to).slice(2)}` });
     out.push({ t: p.line, c: p.line === 'ALL-CONFERENCE' || p.player ? GOLD : SOFT });
     if (p.player) out.push({ t: 'HIS PLAYER CARD', link: playerLink(p.team, p.player) });
-    if (p.nfl) out.push({ t: `NFL: ${p.nfl.years} SEASON${p.nfl.years > 1 ? 'S' : ''}, ${p.nfl.city.toUpperCase()}`, c: GOLD });
+    if (p.nfl) out.push({ t: `${LABELS.pro}: ${p.nfl.years} SEASON${p.nfl.years > 1 ? 'S' : ''}, ${p.nfl.city.toUpperCase()}`, c: GOLD });
   } else {
     out.push({ t: 'DID NOT PLAY IN COLLEGE', c: SOFT });
   }

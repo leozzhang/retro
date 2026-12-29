@@ -246,7 +246,7 @@ export function runDepartures(state: SeasonState): void {
   for (const x of pool) {
     gone.push({ id: x.a.id, team: x.team, name: athleteName(x.a), pos: x.a.pos, ovr: overall(x.a.r, x.a.pos), why: x.grad ? 'grad' : 'declare' });
     left[x.team] = (left[x.team] ?? 0) + 1;
-    tell(state, x.a.id, { team: x.team, kind: x.grad ? 'graduated' : 'declared', text: x.grad ? 'Out of eligibility: his college career is over' : 'Declares for the NFL draft' });
+    tell(state, x.a.id, { team: x.team, kind: x.grad ? 'graduated' : 'declared', text: x.grad ? 'Out of eligibility: his college career is over' : 'Declares for the pro draft' });
     const pk = taken.get(x.a.id);
     if (pk) tell(state, x.a.id, { team: x.team, kind: 'drafted', text: `Drafted by ${pk.city}: round ${pk.round}, pick ${pk.pick}` });
     else if (!x.grad) tell(state, x.a.id, { team: x.team, kind: 'drafted', text: 'Goes undrafted' });
@@ -266,7 +266,7 @@ function draftNews(state: SeasonState, picks: DraftPick[], gone: Departure[]): N
   const news = (text: string, teams: string[]): NewsItem => ({ week: 0, kind: 'draft', text, teams });
   const out: NewsItem[] = [];
   const grads = gone.filter((g) => g.why === 'grad').length;
-  out.push(news(`DEPARTURES: ${grads} seniors run out of eligibility and ${gone.length - grads} underclassmen declare for the NFL draft`, []));
+  out.push(news(`DEPARTURES: ${grads} seniors run out of eligibility and ${gone.length - grads} underclassmen declare for the pro draft`, []));
   const mine = gone.filter((g) => g.team === user);
   if (mine.length) {
     const dec = mine.filter((g) => g.why === 'declare').length;

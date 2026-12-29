@@ -82,7 +82,7 @@ export interface SeasonConfig {
   /** The CPU defense disguises its coverage before the snap in live games (data/defenses.ts `Disguise`). Missing means on. */
   disguises?: boolean;
   /**
-   * Program history on the team pages (season/program.ts): the real history through 2025
+   * Program history on the team pages (season/program.ts): the world's history through 2025
    * (data/fbs/history.ts), or every team starting from nothing. Set when the dynasty starts. Missing means real.
    */
   history?: 'real' | 'fresh';

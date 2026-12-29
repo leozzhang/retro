@@ -151,7 +151,7 @@ function bubble(k: StoryKit): void {
     add({
       id: `bubble:${state.year}`, kind: 'bubble', team: u, title: 'THE PLAYOFF PICTURE', stakes: `IF IT ENDED TODAY: ${status}`,
       meter: f.seed ? { at: 13 - f.seed, of: 12, label: `NO. ${f.seed} SEED` } : undefined, k: { seed: f.seed },
-    }).beats.push({ week, text: `CFP NO. ${f.rank}: ${status}`, tone: f.seed ? 'up' : 'flat' });
+    }).beats.push({ week, text: `PLAYOFF NO. ${f.rank}: ${status}`, tone: f.seed ? 'up' : 'flat' });
     return;
   }
   const kk = (s.k ??= {});
@@ -159,8 +159,8 @@ function bubble(k: StoryKit): void {
   kk.seed = f.seed;
   s.stakes = `IF IT ENDED TODAY: ${status}`;
   s.meter = f.seed ? { at: 13 - f.seed, of: 12, label: `NO. ${f.seed} SEED` } : undefined;
-  if (!was && f.seed) beat(s, `INTO THE FIELD: NO. ${f.seed} SEED`, 'up', { tier: 2, w: 2.5, sub: `INTO THE PLAYOFF FIELD AS THE NO. ${f.seed} SEED`, lines: [`CFP NO. ${f.rank}`] });
-  else if (was && !f.seed) beat(s, `OUT OF THE FIELD: ${status}`, 'down', { tier: 2, w: 2.5, sub: `OUT OF THE PLAYOFF FIELD: ${status}`, lines: [f.rank ? `CFP NO. ${f.rank}` : 'UNRANKED'] });
+  if (!was && f.seed) beat(s, `INTO THE FIELD: NO. ${f.seed} SEED`, 'up', { tier: 2, w: 2.5, sub: `INTO THE PLAYOFF FIELD AS THE NO. ${f.seed} SEED`, lines: [`PLAYOFF NO. ${f.rank}`] });
+  else if (was && !f.seed) beat(s, `OUT OF THE FIELD: ${status}`, 'down', { tier: 2, w: 2.5, sub: `OUT OF THE PLAYOFF FIELD: ${status}`, lines: [f.rank ? `PLAYOFF NO. ${f.rank}` : 'UNRANKED'] });
   else if (f.seed && f.seed !== was) s.beats.push({ week, text: `NO. ${f.seed} SEED`, tone: f.seed < was ? 'up' : 'down' });
 }
 

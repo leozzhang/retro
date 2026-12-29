@@ -322,7 +322,7 @@ export function closeAttention(state: SeasonState): { records: AttentionRecord[]
 /** The news line for stage 1: the run in numbers. */
 export function attentionNews(e: AttentionEvent): string {
   const t = teamById(e.team);
-  return `GAINING ATTENTION: ${athleteName(e.athlete).toUpperCase()} (${t.abbr} ${e.athlete.pos}), NO. ${e.rank} IN FBS AT HIS POSITION. POTENTIAL ${e.pot[0]} TO ${e.pot[1]}`;
+  return `GAINING ATTENTION: ${athleteName(e.athlete).toUpperCase()} (${t.abbr} ${e.athlete.pos}), NO. ${e.rank} NATIONALLY AT HIS POSITION. POTENTIAL ${e.pot[0]} TO ${e.pot[1]}`;
 }
 
 /** The news line for the season's close. */

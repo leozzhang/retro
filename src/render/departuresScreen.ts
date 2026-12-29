@@ -1,4 +1,5 @@
 import { classLabel } from '../data/athletes';
+import { LABELS } from '../data/world';
 import { athleteName } from '../data/depth';
 import { overall } from '../data/positions';
 import { teamById } from '../data/teams';
@@ -89,7 +90,7 @@ export function drawDepartures(g: CanvasRenderingContext2D, s: SeasonState, v: D
   g.fillRect(0, 0, VIEW_W, 360);
   g.fillStyle = team.colors.primary;
   g.fillRect(0, 0, VIEW_W, 30);
-  text(g, `${s.year} OFFSEASON: DEPARTURES AND THE NFL DRAFT`, 10, 6, { size: 8 });
+  text(g, `${s.year} OFFSEASON: DEPARTURES AND THE ${LABELS.pro} DRAFT`, 10, 6, { size: 8 });
   const sub = done(s)
     ? 'THEY HAVE LEFT. NEXT: THE TRANSFER PORTAL'
     : s.config.delegate.departures ? 'STAFF MEETS THE DECLARE WATCH' : `BEFORE ANYONE LEAVES  MEETINGS ${s.departures?.meets ?? 0}/${DEPARTURES.meet.n}`;
@@ -145,7 +146,7 @@ function drawWatch(g: CanvasRenderingContext2D, s: SeasonState, v: DeparturesVie
   const cols = { name: 10, pos: 132, ovr: 164, cls: 196, proj: 252, odds: 340, lean: 388, act: 486 };
   heads(g, cols, { name: 'NAME', pos: 'POS', ovr: 'OVR', cls: 'CLASS', proj: 'PROJECTS', odds: 'ODDS', lean: 'LEAN', act: '' });
   if (!ids.length) {
-    text(g, s.config.delegate.departures ? 'YOUR STAFF IS HANDLING IT (F: TAKE IT BACK)' : 'NOBODY ON YOUR ROSTER IS THINKING ABOUT THE NFL', VIEW_W / 2, 120, { align: 'center', color: SOFT });
+    text(g, s.config.delegate.departures ? 'YOUR STAFF IS HANDLING IT (F: TAKE IT BACK)' : 'NOBODY ON YOUR ROSTER IS THINKING ABOUT THE PROS', VIEW_W / 2, 120, { align: 'center', color: SOFT });
   }
   ids.slice(v.top, v.top + 14).forEach((id, i) => {
     const e = d!.watch[id];
@@ -162,7 +163,7 @@ function drawWatch(g: CanvasRenderingContext2D, s: SeasonState, v: DeparturesVie
     if (a) text(g, classLabel(a), cols.cls, y, { color: SOFT, shadow: false });
     text(g, projLabel(e.proj), cols.proj, y, { color: e.proj <= 64 ? GOLD : SOFT, shadow: false });
     text(g, `${Math.round(e.p * 100)}%`, cols.odds, y, { color: e.p >= 0.5 ? RED : ORANGE, shadow: false });
-    text(g, e.p >= 0.5 ? 'LEANING NFL' : 'TORN', cols.lean, y, { color: e.p >= 0.5 ? RED : ORANGE, shadow: false });
+    text(g, e.p >= 0.5 ? 'LEANING PRO' : 'TORN', cols.lean, y, { color: e.p >= 0.5 ? RED : ORANGE, shadow: false });
     let act = '';
     let c = GREEN;
     if (done(s)) {

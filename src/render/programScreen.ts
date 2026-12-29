@@ -1,4 +1,6 @@
 import { athleteName, positionOrder, starters, teamRatings } from '../data/depth';
+import { drawLogo } from '../world/logos';
+import { isIndependent } from '../data/season/conferences';
 import { overall } from '../data/positions';
 import { teamById } from '../data/teams';
 import { VIEW_W } from '../engine/constants';
@@ -18,6 +20,8 @@ import { drawRich, gameLink, linkText, newsRich, playerLink, teamLink, wrapSpans
 import { ovrColor } from './rosterScreen';
 import { drawStaffPage, STAFF_HINT, type StaffView } from './staffScreen';
 import { text } from './text';
+import { LABELS, TROPHY_SHORT_UP } from '../data/world';
+import { CONF_ABBR } from '../data/fbs/profile';
 
 /**
  * A program's page, for any team (the user's is PROGRAM on the hub): the header in its colors with
@@ -179,6 +183,8 @@ const HEAD_Y = PULSE_B + 6;
 function drawPulse(g: CanvasRenderingContext2D, s: SeasonState, id: string): void {
   const p = pulseOf(s, id);
   card(g, L_X, TOP, L_W, PULSE_B - TOP, 'FAN PULSE', `EXPECTATION: ${p.expect}`);
+  // A world file's logo (docs/WORLDFILE.md), beside the mood.
+  drawLogo(g, id, L_X + L_W - 40, TOP + 25, 64, 28);
   const x = L_X + 8;
   const w = L_W - 16;
   text(g, p.label, x, TOP + 20, { size: 16, color: moodColor(p.mood) });
@@ -221,11 +227,11 @@ function drawTrophies(g: CanvasRenderingContext2D, t: Trophies): void {
   const b = t.bowls;
   const rows: [string, string, string][] = [
     ['NATIONAL TITLES', String(t.nat.length), last(t.nat)],
-    ...(t.fcs.length ? [['FCS/DII TITLES', String(t.fcs.length), last(t.fcs)] as [string, string, string]] : []),
+    ...(t.fcs.length ? [['LOWER DIV TITLES', String(t.fcs.length), last(t.fcs)] as [string, string, string]] : []),
     ['CONF TITLES', String(t.conf), t.lastConf ? String(t.lastConf) : '-'],
     ['PLAYOFF TRIPS', String(t.playoffs.length), last(t.playoffs)],
     ['BOWL RECORD', `${b.w}-${b.l}${b.t ? `-${b.t}` : ''}`, b.last ? String(b.last) : '-'],
-    ['HEISMANS', String(t.heisman.length), last(t.heisman.map((x) => x.year))],
+    [`${TROPHY_SHORT_UP}S`, String(t.heisman.length), last(t.heisman.map((x) => x.year))],
   ];
   rows.slice(0, 6).forEach(([label, n, yr], i) => {
     const y = TOP + 20 + i * 11;
@@ -269,10 +275,10 @@ function drawIdentity(g: CanvasRenderingContext2D, s: SeasonState, id: string): 
   g.fillStyle = RULE;
   g.fillRect(x, ID_Y + 66, right - x, 1);
   const lines: [string, string][] = [
-    [`FR/SO STARTS ${pct(f.young)}`, `FBS ${pct(mean.young)}`],
-    [`TRANSFERS ${pct(f.transfer)} OF ROSTER`, `FBS ${pct(mean.transfer)}`],
-    [`IN-STATE ${pct(f.inState)} OF ROSTER`, `FBS ${pct(mean.inState)}`],
-    [`BENCHINGS ${f.bench === undefined ? '-' : f.bench.toFixed(2)} A GAME`, `FBS ${mean.bench === undefined ? '-' : mean.bench.toFixed(2)}`],
+    [`FR/SO STARTS ${pct(f.young)}`, `AVG ${pct(mean.young)}`],
+    [`TRANSFERS ${pct(f.transfer)} OF ROSTER`, `AVG ${pct(mean.transfer)}`],
+    [`IN-STATE ${pct(f.inState)} OF ROSTER`, `AVG ${pct(mean.inState)}`],
+    [`BENCHINGS ${f.bench === undefined ? '-' : f.bench.toFixed(2)} A GAME`, `AVG ${mean.bench === undefined ? '-' : mean.bench.toFixed(2)}`],
   ];
   if (coach) lines.push([`HEAD COACH LEANS ${leanWord(coach) ?? 'NOWHERE'}`, '']);
   lines.forEach(([l, r], i) => {
@@ -378,15 +384,15 @@ function drawSeasonTab(g: CanvasRenderingContext2D, s: SeasonState, v: ProgramVi
   const sh = 56;
   card(g, R_X, TOP, R_W, sh, 'WHERE THEY STAND');
   const x = R_X + 8;
-  const rows = t.conference === 'Independent' ? [] : standings(s, t.conference);
+  const rows = isIndependent(t.conference) ? [] : standings(s, t.conference);
   const place = rows.findIndex((r) => r.team === id);
   const rec = records(s).get(id)!;
   const high = s.polls.filter((p) => p.kind === 'ap').map((p) => rankIn(p, id)).filter((r) => r > 0);
   const cfp = rankIn(latestPoll(s, 'cfp'), id);
   text(g, place >= 0 ? `${ordinal(place + 1)} IN THE ${t.conference.toUpperCase()} (${rec.cw}-${rec.cl})` : 'INDEPENDENT', x, TOP + 20, { color: '#ffffff', shadow: false });
   const rank = rankIn(latestPoll(s, 'ap'), id);
-  text(g, `AP: ${rank ? `NO. ${rank}` : 'UNRANKED'}${high.length ? `  HIGH: NO. ${Math.min(...high)}` : ''}`, x, TOP + 31, { color: '#cfd6df', shadow: false });
-  text(g, `CFP: ${cfp ? `NO. ${cfp}` : latestPoll(s, 'cfp') ? 'UNRANKED' : 'NOT OUT YET'}  PF ${rec.pf} PA ${rec.pa}`, x, TOP + 42, { color: '#cfd6df', shadow: false });
+  text(g, `${LABELS.press}: ${rank ? `NO. ${rank}` : 'UNRANKED'}${high.length ? `  HIGH: NO. ${Math.min(...high)}` : ''}`, x, TOP + 31, { color: '#cfd6df', shadow: false });
+  text(g, `${LABELS.playoff}: ${cfp ? `NO. ${cfp}` : latestPoll(s, 'cfp') ? 'UNRANKED' : 'NOT OUT YET'}  PF ${rec.pf} PA ${rec.pa}`, x, TOP + 42, { color: '#cfd6df', shadow: false });
 
   drawLeaders(g, s, id, TOP + sh + 6);
 }
@@ -443,7 +449,7 @@ function drawLeaders(g: CanvasRenderingContext2D, s: SeasonState, id: string, y0
 
 // ------------------------------------------------------------ HISTORY
 
-const CONF_SHORT: Record<string, string> = { 'Mountain West': 'MWC', American: 'AAC', Independent: 'IND' };
+const CONF_SHORT: Record<string, string> = CONF_ABBR;
 
 const HIST_TABLE_Y = TOP + 104;
 const HIST_ROWS = Math.floor((BOTTOM - HIST_TABLE_Y - 24) / 11);
@@ -464,7 +470,7 @@ function drawHistoryTab(g: CanvasRenderingContext2D, s: SeasonState, v: ProgramV
     plain(`${label}: ${ys.join(' ')}`, chars).forEach((l) => lines.push({ t: l, c }));
   };
   add('NATIONAL TITLES', t.nat, GOLD);
-  add('FCS/DII TITLES', t.fcs, GOLD);
+  add('LOWER DIV TITLES', t.fcs, GOLD);
   add('PLAYOFFS', t.playoffs, GREEN);
   if (t.conf) lines.push({ t: `CONF TITLES: ${t.conf}${t.lastConf ? `, LAST ${t.lastConf}` : ''}`, c: '#cfd6df' });
   const b = t.bowls;
@@ -472,7 +478,7 @@ function drawHistoryTab(g: CanvasRenderingContext2D, s: SeasonState, v: ProgramV
   if (!lines.length) lines.push({ t: 'NO TITLES OR BOWLS ON RECORD YET', c: DIM });
   lines.slice(0, 6).forEach((l, i) => text(g, l.t, x, TOP + 32 + i * 10, { color: l.c, shadow: false }));
 
-  card(g, R_X, TOP, R_W, h, 'HEISMANS AND FIRST ROUNDERS');
+  card(g, R_X, TOP, R_W, h, `${TROPHY_SHORT_UP}S AND FIRST ROUNDERS`);
   const rx = R_X + 8;
   const names = [
     ...t.heisman.map((p) => ({ t: `${p.year} ${p.name.toUpperCase()}`, c: GOLD })),
@@ -486,14 +492,14 @@ function drawHistoryTab(g: CanvasRenderingContext2D, s: SeasonState, v: ProgramV
   // Every season on record, newest first.
   const rows = pastSeasons(s, id).slice().reverse();
   const ty = HIST_TABLE_Y;
-  card(g, L_X, ty, VIEW_W - 12, BOTTOM - ty, 'SEASON BY SEASON', s.config.history === 'fresh' ? 'FRESH START' : 'REAL HISTORY TO 2025');
+  card(g, L_X, ty, VIEW_W - 12, BOTTOM - ty, 'SEASON BY SEASON', s.config.history === 'fresh' ? 'FRESH START' : 'PROGRAM HISTORY TO 2025');
   const cols = { year: x, conf: x + 44, wl: x + 140, cwl: x + 196, ap: x + 248, post: x + 280, hc: VIEW_W - 14 };
   const hy = ty + 18;
   text(g, 'YEAR', cols.year, hy, { color: DIM, shadow: false });
   text(g, 'CONF', cols.conf, hy, { color: DIM, shadow: false });
   text(g, 'W-L', cols.wl, hy, { color: DIM, shadow: false });
   text(g, 'CONF', cols.cwl, hy, { color: DIM, shadow: false });
-  text(g, 'AP', cols.ap, hy, { color: DIM, shadow: false });
+  text(g, 'RK', cols.ap, hy, { color: DIM, shadow: false });
   text(g, 'POSTSEASON', cols.post, hy, { color: DIM, shadow: false });
   text(g, 'COACH', cols.hc, hy, { align: 'right', color: DIM, shadow: false });
   v.scroll = Math.max(0, Math.min(v.scroll, rows.length - HIST_ROWS));
@@ -508,10 +514,15 @@ function drawHistoryTab(g: CanvasRenderingContext2D, s: SeasonState, v: ProgramV
     }
     text(g, (CONF_SHORT[r.conf] ?? r.conf).toUpperCase().slice(0, 11), cols.conf, y, { color: SOFT, shadow: false });
     text(g, `${r.w}-${r.l}`, cols.wl, y, { color: r.w > r.l ? '#ffffff' : '#cfd6df', shadow: false });
-    text(g, r.conf === 'Independent' ? '-' : `${r.cw}-${r.cl}`, cols.cwl, y, { color: SOFT, shadow: false });
+    text(g, isIndependent(r.conf) ? '-' : `${r.cw}-${r.cl}`, cols.cwl, y, { color: SOFT, shadow: false });
     text(g, r.ap ? String(r.ap) : '-', cols.ap, y, { color: r.ap ? '#ffffff' : DIM, shadow: false });
-    text(g, (r.live ? 'IN PROGRESS' : r.post ?? '-').slice(0, 26), cols.post, y, { color: r.nc ? GOLD : r.playoff ? GREEN : r.post ? '#cfd6df' : DIM, shadow: false });
-    text(g, (r.hc ?? '').slice(0, 14), cols.hc, y, { align: 'right', color: SOFT, shadow: false });
+    const hc = (r.hc ?? '').slice(0, 14);
+    // The postseason gets the room the coach's name leaves (8 px a character); too long, it keeps the game.
+    const room = Math.floor((cols.hc - (hc ? hc.length * 8 + 8 : 0) - cols.post) / 8);
+    let post = r.live ? 'IN PROGRESS' : r.post ?? '-';
+    if (post.length > room && post.includes(', ')) post = post.slice(post.lastIndexOf(', ') + 2);
+    text(g, post.slice(0, room), cols.post, y, { color: r.nc ? GOLD : r.playoff ? GREEN : r.post ? '#cfd6df' : DIM, shadow: false });
+    text(g, hc, cols.hc, y, { align: 'right', color: SOFT, shadow: false });
   });
   if (!rows.length) text(g, 'NO SEASONS ON RECORD YET', x, hy + 12, { color: DIM, shadow: false });
   if (rows.length > HIST_ROWS) text(g, `${v.scroll + 1}-${Math.min(rows.length, v.scroll + HIST_ROWS)}/${rows.length}`, VIEW_W - 14, ty + 4, { align: 'right', color: DIM, shadow: false });

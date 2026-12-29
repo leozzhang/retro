@@ -5,7 +5,7 @@ import { freshmanId, joinYear, parseFreshman, walkOnId } from './data/rosterGen'
 import { TEAMS } from './data/teams';
 import { classIn, outOfEligibility } from './season/classes';
 import { DEPARTURES, meetOnWatch } from './season/departures';
-import { DRAFT_PICKS, NFL_CITIES, roundOf } from './season/draft';
+import { DRAFT_PICKS, PRO_CITIES, roundOf } from './season/draft';
 import { advanceOffseason, simOffseason, startOffseason } from './season/offseason';
 import { PORTAL } from './season/portal';
 import { offseasonGrowth } from './season/progression';
@@ -156,7 +156,7 @@ describe('departures', () => {
     picks.forEach((p, i) => {
       expect(p.pick).toBe(i + 1);
       expect(p.round).toBe(roundOf(p.pick));
-      expect(NFL_CITIES).toContain(p.city);
+      expect(PRO_CITIES).toContain(p.city);
     });
     // Each round opens in the same order; compensatory picks close rounds 3-7.
     for (let r = 2; r <= 7; r++) {

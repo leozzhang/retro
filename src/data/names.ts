@@ -1,4 +1,4 @@
-/** Name pools for generated players. Researched standouts keep their real names. */
+/** Name pools for generated players. Standouts have their names in the team profiles. */
 export const FIRST_NAMES = [
   'Jalen', 'Marcus', 'Tyler', 'Caleb', 'Jaylen', 'Drew', 'Bryce', 'Trey', 'Malik', 'Cole', 'Devin', 'Isaiah', 'Mason',
   'Xavier', 'Carson', 'Jordan', 'Kendrick', 'Luke', 'Darius', 'Quinn', 'Andre', 'Brady', 'Camden', 'DeShawn', 'Elijah',

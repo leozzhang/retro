@@ -122,7 +122,7 @@ export function buildReview(prev: SeasonState, state: SeasonState, gains: Offsea
     const old = before.staff[role];
     const h = hires.get(role);
     const changed = old && old !== id;
-    const from = h?.from && h.from.includes(':') ? `${roleWord(h.from.slice(h.from.indexOf(':') + 1))} AT ${ABBR(h.from.slice(0, h.from.indexOf(':')))}` : h?.from === 'outside' ? 'OUTSIDE FBS' : h?.from === 'free' ? 'OUT OF COACHING' : changed ? 'A PROMOTION' : undefined;
+    const from = h?.from && h.from.includes(':') ? `${roleWord(h.from.slice(h.from.indexOf(':') + 1))} AT ${ABBR(h.from.slice(0, h.from.indexOf(':')))}` : h?.from === 'outside' ? 'SMALL SCHOOLS' : h?.from === 'free' ? 'OUT OF COACHING' : changed ? 'A PROMOTION' : undefined;
     return { id, role, name: label(id), ...(changed && role !== 'HC' ? { hired: from ?? 'NEW', replaced: old } : {}), signees: [], pts: 0, followed: [], boughtIn: [] };
   });
   const coachBy = new Map(coaches.map((c) => [c.id, c]));
@@ -250,7 +250,7 @@ export function buildReview(prev: SeasonState, state: SeasonState, gains: Offsea
     const d = gone.get(r.id);
     const to = portal?.commits[r.id];
     const e = portal?.entrants.find((x) => x.id === r.id);
-    const why = pk ? `DRAFTED RD ${pk.round}, ${pk.city.toUpperCase()}` : d?.why === 'grad' ? 'GRADUATED' : d ? 'DECLARED, UNDRAFTED' : to && to !== u ? `TRANSFERRED TO ${ABBR(to)}` : e ? 'ENTERED THE PORTAL, NO FBS SCHOOL' : 'LEFT THE ROSTER';
+    const why = pk ? `DRAFTED RD ${pk.round}, ${pk.city.toUpperCase()}` : d?.why === 'grad' ? 'GRADUATED' : d ? 'DECLARED, UNDRAFTED' : to && to !== u ? `TRANSFERRED TO ${ABBR(to)}` : e ? 'ENTERED THE PORTAL, DROPPED DOWN' : 'LEFT THE ROSTER';
     const viaPortal = !pk && !d && (!!(to && to !== u) || !!e);
     out.push({ id: r.id, name: r.name, pos: r.pos, ovr: r.ovr, ...(r.slot ? { slot: r.slot } : {}), why, ...(to && to !== u ? { to } : {}), ...(viaPortal ? { portal: true } : {}) });
   }

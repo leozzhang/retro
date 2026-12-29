@@ -2,42 +2,42 @@
 
 /** Each school's state. */
 export const TEAM_STATE: Record<string, string> = {
-  // SEC
+  // Magnolia
   alabama: 'AL', arkansas: 'AR', auburn: 'AL', florida: 'FL', georgia: 'GA', kentucky: 'KY', lsu: 'LA',
   mississippistate: 'MS', missouri: 'MO', oklahoma: 'OK', olemiss: 'MS', southcarolina: 'SC', tennessee: 'TN',
   texas: 'TX', texasam: 'TX', vanderbilt: 'TN',
-  // Big Ten
+  // Big Eighteen
   illinois: 'IL', indiana: 'IN', iowa: 'IA', maryland: 'MD', michigan: 'MI', michiganstate: 'MI', minnesota: 'MN',
   nebraska: 'NE', northwestern: 'IL', ohiostate: 'OH', oregon: 'OR', pennstate: 'PA', purdue: 'IN', rutgers: 'NJ',
   ucla: 'CA', usc: 'CA', washington: 'WA', wisconsin: 'WI',
-  // ACC
+  // Coast to Coast
   bostoncollege: 'MA', california: 'CA', clemson: 'SC', duke: 'NC', floridastate: 'FL', georgiatech: 'GA',
   louisville: 'KY', miami: 'FL', northcarolina: 'NC', ncstate: 'NC', pittsburgh: 'PA', smu: 'TX', stanford: 'CA',
   syracuse: 'NY', virginia: 'VA', virginiatech: 'VA', wakeforest: 'NC',
-  // Big 12
+  // Big Sixteen
   arizona: 'AZ', arizonastate: 'AZ', baylor: 'TX', byu: 'UT', cincinnati: 'OH', colorado: 'CO', houston: 'TX',
   iowastate: 'IA', kansas: 'KS', kansasstate: 'KS', oklahomastate: 'OK', tcu: 'TX', texastech: 'TX', ucf: 'FL',
   utah: 'UT', westvirginia: 'WV',
   // Independents
   notredame: 'IN', uconn: 'CT',
-  // American
+  // Continental
   army: 'NY', charlotte: 'NC', eastcarolina: 'NC', fau: 'FL', memphis: 'TN', navy: 'MD', northtexas: 'TX',
   rice: 'TX', southflorida: 'FL', temple: 'PA', tulane: 'LA', tulsa: 'OK', uab: 'AL', utsa: 'TX',
-  // Pac-12
+  // Pacific Rim
   boisestate: 'ID', coloradostate: 'CO', fresnostate: 'CA', oregonstate: 'OR', sandiegostate: 'CA',
   texasstate: 'TX', utahstate: 'UT', washingtonstate: 'WA',
-  // Mountain West
+  // High Desert
   airforce: 'CO', hawaii: 'HI', nevada: 'NV', newmexico: 'NM', northernillinois: 'IL', sanjosestate: 'CA',
   unlv: 'NV', utep: 'TX', wyoming: 'WY', northdakotastate: 'ND',
-  // MAC
+  // Rust Belt
   akron: 'OH', ballstate: 'IN', bowlinggreen: 'OH', buffalo: 'NY', centralmichigan: 'MI', easternmichigan: 'MI',
   kentstate: 'OH', miamioh: 'OH', ohio: 'OH', toledo: 'OH', westernmichigan: 'MI', umass: 'MA',
   sacramentostate: 'CA',
-  // Sun Belt
+  // Sunrise
   appstate: 'NC', arkansasstate: 'AR', coastalcarolina: 'SC', georgiasouthern: 'GA', georgiastate: 'GA',
   jamesmadison: 'VA', louisiana: 'LA', louisianatech: 'LA', marshall: 'WV', olddominion: 'VA', southalabama: 'AL',
   southernmiss: 'MS', troy: 'AL', ulm: 'LA',
-  // C-USA
+  // Interstate
   delaware: 'DE', fiu: 'FL', jacksonvillestate: 'AL', kennesawstate: 'GA', liberty: 'VA', middletennessee: 'TN',
   missouristate: 'MO', newmexicostate: 'NM', samhouston: 'TX', westernkentucky: 'KY',
 };

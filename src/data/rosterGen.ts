@@ -1,4 +1,5 @@
 import { clamp, gauss, hashString, mulberry32, pick, type Rng } from '../engine/math';
+import { worldCache } from '../world/registry';
 import { ARCHETYPES, BUILD, buildNudge, templateValue, TEMPLATES, type Athlete, type ClassYear, type DevTrait } from './athletes';
 import { CITIES, REGION, TALENT, TEAM_STATE } from './fbs/geo';
 import type { Standout, TeamProfile, Unit } from './fbs/profile';
@@ -59,7 +60,7 @@ const CLASS_SHARE: [ClassYear, number][] = [['FR', 0.28], ['SO', 0.26], ['JR', 0
 const REDSHIRT_ODDS: Record<ClassYear, number> = { FR: 0.35, SO: 0.4, JR: 0.45, SR: 0.5 };
 /** Spread of talent within a position group, before calibration. */
 export const LEVEL_SD = 5;
-/** Researched standouts by tier: [floor, points over the unit target, cap]. */
+/** Profile standouts by tier: [floor, points over the unit target, cap]. */
 const STANDOUT_LEVEL: Record<Standout['tier'], [number, number, number]> = {
   elite: [84, 7, 97],
   star: [76, 3, 93],
@@ -401,7 +402,7 @@ export function generateAthletes(p: TeamProfile): Athlete[] {
     const delta = aim - top.reduce((x, y) => x + y, 0) / top.length;
     for (const a of made) shiftOverall(a.r, pos, delta);
   }
-  // A researched player starts: lift any standout who fell outside his position's starters.
+  // A standout starts: lift any standout who fell outside his position's starters.
   for (const a of athletes) {
     if (!a.real) continue;
     const others = athletes.filter((x) => x.pos === a.pos && !x.real).map((x) => overallRaw(x.r, a.pos)).sort((x, y) => y - x);
@@ -415,7 +416,27 @@ export function generateAthletes(p: TeamProfile): Athlete[] {
     a.stars = starsFor(a.potential, a.dev);
   });
   assignJerseys(p, athletes);
+  if (p.roster?.length) rosterNames(p, athletes);
   return athletes;
+}
+
+/**
+ * A world file's roster names (docs/WORLDFILE.md): at each position, the generated players best first take
+ * the names in order; standouts keep their own. A number is taken only if nobody else on the team wears
+ * it. Names and numbers only: ratings and the rng streams are as generated.
+ */
+function rosterNames(p: TeamProfile, athletes: Athlete[]): void {
+  const left = new Map<Position, Athlete[]>();
+  for (const r of p.roster ?? []) {
+    let pool = left.get(r.pos);
+    if (!pool) left.set(r.pos, (pool = athletes.filter((a) => a.pos === r.pos && !a.real).sort((x, y) => overallRaw(y.r, r.pos) - overallRaw(x.r, r.pos))));
+    const a = pool.shift();
+    if (!a) continue;
+    const parts = r.name.trim().split(/\s+/);
+    a.first = parts[0];
+    a.last = parts.slice(1).join(' ') || parts[0];
+    if (r.num !== undefined && !athletes.some((x) => x !== a && x.num === r.num)) a.num = r.num;
+  }
 }
 
 /** Walk-ons start this far under the position's unit target, give or take `WALK_ON.sd`. */
@@ -489,7 +510,7 @@ export function joinYear(id: string): number | undefined {
  * How far a team's generated true freshmen sit from their units' targets, on average: the level a
  * placeholder freshman starts at, so an incoming class matches the one the roster was generated with.
  */
-const freshmanOffsets = new Map<string, number>();
+const freshmanOffsets = worldCache(new Map<string, number>());
 function freshmanOffset(p: TeamProfile): number {
   let off = freshmanOffsets.get(p.id);
   if (off !== undefined) return off;

@@ -22,6 +22,7 @@ import { drawPips } from './momentArt';
 import { drawRich, gameLink, linkText, newsRich, playerLink, richText, teamLink, type RichLine } from './links';
 import { getSprite, teamUniform } from './sprites';
 import { text } from './text';
+import { LABELS, TROPHY_SHORT_UP } from '../data/world';
 
 /**
  * The season hub: the program up top, a sidebar on the left with every place to go, and the
@@ -107,7 +108,7 @@ function navGroups(s: SeasonState): { head: string; items: NavItem[] }[] {
         { id: 'settings', label: 'SETTINGS', page: 'settings', key: 'G' },
       ],
     },
-    { head: 'AROUND THE FBS', items: ['SCORES', 'STANDINGS', 'POLLS', 'NEWS', 'LEADERS', 'AWARDS', 'PLAYOFF'].map(panel) },
+    { head: 'AROUND THE COUNTRY', items: ['SCORES', 'STANDINGS', 'POLLS', 'NEWS', 'LEADERS', 'AWARDS', 'PLAYOFF'].map(panel) },
   ];
 }
 
@@ -441,7 +442,7 @@ function drawStages(g: CanvasRenderingContext2D, s: SeasonState): void {
   });
   const detail =
     os.stage === 'carousel' ? `HIRING ROUND ${os.round}: FILL YOUR STAFF`
-    : os.stage === 'departures' ? (os.round ? 'WHO LEFT, AND THE NFL DRAFT' : 'THE DECLARE WATCH: WHO MIGHT LEAVE')
+    : os.stage === 'departures' ? (os.round ? `WHO LEFT, AND THE ${LABELS.pro} DRAFT` : 'THE DECLARE WATCH: WHO MIGHT LEAVE')
     : os.stage === 'signing' ? (os.round ? 'YOUR SIGNING CLASS IS IN' : 'NATIONAL SIGNING DAY')
     : os.round ? `PORTAL ROUND ${os.round}` : 'WHO WANTS TO LEAVE: THE PORTAL OPENS';
   text(g, detail, PCX, CARD_Y + 74, { align: 'center', color: '#ffffff' });
@@ -564,7 +565,7 @@ function drawWeekStory(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonVie
 
 /** A storyline's short name for HOME. */
 const STORY_SHORT: Record<Storyline['kind'], string> = {
-  nextManUp: 'NEXT UP', breakoutWatch: 'BREAKOUT', slump: 'SLUMP', heisman: 'HEISMAN', unbeaten: 'UNBEATEN',
+  nextManUp: 'NEXT UP', breakoutWatch: 'BREAKOUT', slump: 'SLUMP', get heisman() { return TROPHY_SHORT_UP; }, unbeaten: 'UNBEATEN',
   bowlChase: 'BOWL CHASE', rivalry: 'RIVALRY', reunion: 'REUNION', homecoming: 'HOMECOMING',
   recruitment: 'RECRUIT', recruitClass: 'THE CLASS', confRace: 'CONF RACE', bubble: 'PLAYOFF', award: 'AWARD',
   transferRisk: 'UNHAPPY', phenom: 'PHENOM', seniorDay: 'SENIOR DAY', draftStock: 'DRAFT', newFace: 'NEW FACE',
@@ -732,7 +733,7 @@ function drawPolls(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonView): 
   const kind = cfp && mod(v.sub, 2) === 1 ? 'cfp' : 'ap';
   const poll = latestPoll(s, kind)!;
   const recs = records(s);
-  const title = kind === 'cfp' ? `CFP RANKINGS - WEEK ${poll.week}` : poll.week === 0 ? 'AP PRESEASON POLL' : `AP TOP 25 - WEEK ${poll.week}`;
+  const title = kind === 'cfp' ? `${LABELS.playoff} RANKINGS - WEEK ${poll.week}` : poll.week === 0 ? `PRESEASON ${LABELS.press} POLL` : `${LABELS.press} TOP 25 - WEEK ${poll.week}`;
   if (cfp) drawSubHeader(g, title, v);
   else text(g, title, PCX, TOP - 6, { align: 'center', color: ACCENT });
   const prev = latestPoll(s, kind, poll.week);
@@ -821,7 +822,7 @@ function drawLeaders(g: CanvasRenderingContext2D, s: SeasonState): void {
 
 function drawAwards(g: CanvasRenderingContext2D, s: SeasonState): void {
   const list = s.awards.length ? s.awards : [heismanRace(s)];
-  text(g, s.awards.length ? 'SEASON AWARDS' : 'HEISMAN WATCH', PCX, TOP - 6, { align: 'center', color: ACCENT });
+  text(g, s.awards.length ? 'SEASON AWARDS' : `${TROPHY_SHORT_UP} WATCH`, PCX, TOP - 6, { align: 'center', color: ACCENT });
   let y = TOP + 6;
   for (const a of list) {
     text(g, a.name.toUpperCase(), PX, y, { color: GOLD });
@@ -845,7 +846,7 @@ function drawPlayoff(g: CanvasRenderingContext2D, s: SeasonState): void {
     const cfp = latestPoll(s, 'cfp');
     text(g, 'THE FIELD IS SET AFTER CHAMPIONSHIP WEEK', PCX, TOP - 6, { align: 'center', color: ACCENT });
     if (!cfp) return;
-    text(g, `CURRENT CFP TOP 12 (WEEK ${cfp.week})`, PCX, TOP + 10, { align: 'center', color: SOFT });
+    text(g, `CURRENT ${LABELS.playoff} TOP 12 (WEEK ${cfp.week})`, PCX, TOP + 10, { align: 'center', color: SOFT });
     cfp.ranks.slice(0, 12).forEach((e, i) => {
       const school = teamById(e.team).school.toUpperCase();
       drawRich(g, lineWith(`${String(i + 1).padStart(2)}. ${school}`, 4, school.length, teamLink(e.team)), PCX - 90, TOP + 26 + i * LINE, {});

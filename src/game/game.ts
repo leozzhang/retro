@@ -77,7 +77,12 @@ import { buildStaff, coachName, dcAdjust, GROUPS, ocAdjust, type Coach, type Gro
 import { scoutReport } from '../season/scouting';
 import { BUILDS } from '../season/culture';
 import { DEPTH_BTN, REVIEW_BTN, depthView, drawTeam, dropIndex, fullMove, inBox as inBox0, rowAt as rowAt0, tabAt as tabAt0, type TeamView } from '../render/teamScreen';
-import { deleteSlot, freeSlot, latestSlot, loadSlot, saveSlot, slotMeta, SLOTS } from '../season/save';
+import { deleteSlot, freeSlot, latestSlot, loadSlot, loadSlotWorld, pinSlotWorld, saveSlot, slotMeta, SLOTS } from '../season/save';
+import { activeWorld } from '../world/apply';
+import { exportWorld } from '../world/export';
+import { pickWorldFile, readPicked, saveWorldFile } from '../world/files';
+import { activeWorldId, deleteWorld, installWorld, listWorlds, loadWorld, restoreActiveWorld, useActiveWorld, useWorld } from '../world/store';
+import { CHECK_ROWS, checkButtonRects, checkLines, drawWorlds, WORLD_ROWS, worldButtonRects, worldRowRect, worldRows, type WorldAction, type WorldsView } from '../render/worldsScreen';
 import { advanceWeek, defaultConfig, engineTeam, newSeason, seasonOver, simSeason, userGameThisWeek } from '../season/season';
 import { lastWeekMoments, markSeen, unseenWrap } from '../season/moments';
 import { decide, pendingDecisions, storyOf } from '../season/storylines';
@@ -144,7 +149,7 @@ import {
 } from './rules';
 import { newWind, nextQuarterWind, windLabel } from './wind';
 
-type Screen = 'title' | 'exhibition' | 'slots' | 'newTeam' | 'newSettings' | 'settings' | 'roster' | 'season' | 'team' | 'program' | 'office' | 'playbook' | 'prep' | 'portal' | 'carousel' | 'departures' | 'recruit' | 'redshirts' | 'meetings' | 'staffMeeting' | 'call' | 'play' | 'kick' | 'defense' | 'notice' | 'final' | 'game' | 'wrap' | 'audio' | 'review' | 'growth';
+type Screen = 'title' | 'worlds' | 'exhibition' | 'slots' | 'newTeam' | 'newSettings' | 'settings' | 'roster' | 'season' | 'team' | 'program' | 'office' | 'playbook' | 'prep' | 'portal' | 'carousel' | 'departures' | 'recruit' | 'redshirts' | 'meetings' | 'staffMeeting' | 'call' | 'play' | 'kick' | 'defense' | 'notice' | 'final' | 'game' | 'wrap' | 'audio' | 'review' | 'growth';
 
 /**
  * What the call screen offers: the full playbook, the choice after a touchdown,
@@ -321,8 +326,8 @@ const SETTINGS: {
     read: (c) => WRAP_OPTIONS.indexOf(c.wrap ?? 'big'),
   },
   {
-    section: 'DYNASTY', label: 'HISTORY', help: 'REAL PROGRAM HISTORY TO 2025, OR EVERY TEAM STARTS FROM NOTHING',
-    options: ['REAL', 'FRESH START'], start: 0, newOnly: true,
+    section: 'DYNASTY', label: 'HISTORY', help: 'EVERY PROGRAM\'S HISTORY TO 2025, OR EVERY TEAM STARTS FROM NOTHING',
+    options: ['HISTORY', 'FRESH START'], start: 0, newOnly: true,
     apply: (c, i) => (c.history = i === 1 ? 'fresh' : 'real'),
     read: (c) => (c.history === 'fresh' ? 1 : 0),
   },
@@ -554,6 +559,8 @@ export class Game {
   private audioLoaded = false;
   /** The dynasty save slots, and the slot being played (1 to `SLOTS`; 0 outside a dynasty). */
   private slotsView: SlotsView = { sel: 0, confirm: -1, loading: -1, mx: 0, my: 0 };
+  /** The WORLDS page (docs/WORLDFILE.md). */
+  private worldsView: WorldsView = { sel: 0, top: 0, confirm: -1, note: '', scroll: 0, busy: false, mx: 0, my: 0 };
   private slot = 0;
   /** A new dynasty: its school, the settings rows' picks, and the highlighted row. */
   private newTeamIdx = this.userIdx;
@@ -924,6 +931,9 @@ export class Game {
       case 'audio':
         this.updateAudio(input);
         break;
+      case 'worlds':
+        this.updateWorlds(input);
+        break;
     }
     this.sounds(input);
     if (this.inGame() && this.clock.quarter !== this.windQuarter) {
@@ -939,15 +949,18 @@ export class Game {
     const items: MenuItem[] = [];
     const last = latestSlot();
     const m = last ? slotMeta(last) : null;
-    if (m) items.push({ id: 'continue', label: `CONTINUE: ${teamById(m.teamId).school.toUpperCase()}`.slice(0, 32), desc: `${m.year}  ${m.phase}`.slice(0, 32) });
+    if (m) items.push({ id: 'continue', label: `CONTINUE: ${(m.school ?? teamById(m.teamId).school).toUpperCase()}`.slice(0, 32), desc: `${m.year}  ${m.phase}`.slice(0, 32) });
     items.push({ id: 'dynasty', label: 'DYNASTY', desc: 'BUILD A PROGRAM OVER SEASONS' });
     items.push({ id: 'exhibition', label: 'EXHIBITION', desc: 'PICK TWO TEAMS AND KICK OFF' });
+    items.push({ id: 'worlds', label: 'WORLDS', desc: `IN USE: ${(activeWorld()?.name ?? 'DEFAULT').toUpperCase()}`.slice(0, 32) });
     items.push({ id: 'sound', label: 'SETTINGS', desc: 'SOUND AND CREDITS' });
     return items;
   }
 
   /** Back to the main menu (from the hub, or the setup screens). */
   private toTitle(): void {
+    // A dynasty's world gives way to the one in use (docs/WORLDFILE.md).
+    restoreActiveWorld();
     this.screen = 'title';
     this.menuSel = 0;
   }
@@ -975,11 +988,114 @@ export class Game {
     const item = items[this.menuSel];
     if (item.id === 'continue') this.openSlot(latestSlot());
     else if (item.id === 'sound') this.toAudio('title');
+    else if (item.id === 'worlds') this.toWorlds();
     else if (item.id === 'dynasty') {
       this.screen = 'slots';
       const last = latestSlot();
       this.slotsView = { sel: Math.max(0, (last || freeSlot() || 1) - 1), confirm: -1, loading: -1, mx: m.x, my: m.y };
     } else this.screen = 'exhibition';
+  }
+
+  // ------------------------------------------------------------ worlds
+
+  private toWorlds(): void {
+    const rows = worldRows(listWorlds());
+    const sel = Math.max(0, rows.findIndex((r) => r.id === activeWorldId()));
+    this.worldsView = { sel, top: Math.max(0, sel - WORLD_ROWS + 1), confirm: -1, note: '', scroll: 0, busy: false, mx: 0, my: 0 };
+    this.screen = 'worlds';
+  }
+
+  /** The WORLDS page: pick a world to use, import one (checked first), export one, delete one. */
+  private updateWorlds(input: Input): void {
+    const v = this.worldsView;
+    const m = input.mouse;
+    v.mx = m.x;
+    v.my = m.y;
+    if (v.busy) return;
+    if (v.check) return this.updateWorldCheck(input);
+    const rows = worldRows(listWorlds());
+    const n = rows.length;
+    v.sel = Math.min(v.sel, n - 1);
+    if (v.confirm >= 0) {
+      if (input.hit('Enter') ) {
+        const r = rows[v.confirm];
+        if (r.id) deleteWorld(r.id);
+        v.note = `DELETED ${r.name.toUpperCase()}`.slice(0, 60);
+        v.sel = Math.max(0, v.confirm - 1);
+        v.confirm = -1;
+      } else if (input.hit('Escape', 'Backspace') || m.pressed) v.confirm = -1;
+      return;
+    }
+    if (input.hit('Escape', 'Backspace')) {
+      this.toTitle();
+      return;
+    }
+    if (input.hit('KeyW', 'ArrowUp')) v.sel = (v.sel + n - 1) % n;
+    if (input.hit('KeyS', 'ArrowDown')) v.sel = (v.sel + 1) % n;
+    let act: WorldAction | null = input.hit('Enter', 'Space') ? 'use' : input.hit('KeyI') ? 'import' : input.hit('KeyE') ? 'export' : input.hit('Delete', 'KeyX') ? 'delete' : null;
+    if (m.pressed) {
+      for (let k = 0; k < WORLD_ROWS; k++) if (v.top + k < n && inRect(m.x, m.y, worldRowRect(k))) v.sel = v.top + k;
+      act = worldButtonRects().find((b) => inRect(m.x, m.y, b.box))?.id ?? act;
+    }
+    v.top = Math.min(Math.max(v.top, v.sel - WORLD_ROWS + 1), v.sel);
+    const sel = rows[v.sel];
+    if (act === 'use' && sel.id !== activeWorldId()) {
+      v.busy = true;
+      void useActiveWorld(sel.id).then(() => {
+        v.busy = false;
+        v.note = `NOW IN USE: ${sel.name.toUpperCase()}`.slice(0, 60);
+      });
+    } else if (act === 'delete' && sel.id) v.confirm = v.sel;
+    else if (act === 'import') {
+      v.busy = true;
+      void pickWorldFile()
+        .then((p) => {
+          if (p) {
+            v.check = { ...readPicked(p), file: p.name };
+            v.scroll = 0;
+          }
+        })
+        .catch((e) => (v.note = `COULDN'T READ THE FILE: ${String(e)}`.toUpperCase().slice(0, 70)))
+        .finally(() => (v.busy = false));
+    } else if (act === 'export') {
+      v.busy = true;
+      void (sel.id ? loadWorld(sel.id) : Promise.resolve(null))
+        .then((w) => {
+          // A world's export is the full world it makes, so the default's is the template to start from.
+          const was = activeWorld();
+          useWorld(w);
+          const file = exportWorld(sel.id ? undefined : { name: 'My World', author: '', description: 'Made from the default world.' });
+          useWorld(was);
+          return saveWorldFile(file);
+        })
+        .then((ok) => (v.note = ok ? `EXPORTED ${sel.name.toUpperCase()}`.slice(0, 60) : 'NOT EXPORTED'))
+        .catch((e) => (v.note = `COULDN'T EXPORT: ${String(e)}`.toUpperCase().slice(0, 70)))
+        .finally(() => (v.busy = false));
+    }
+  }
+
+  /** An imported file's check: scroll it, then ADD WORLD (it becomes the world in use) or CANCEL. */
+  private updateWorldCheck(input: Input): void {
+    const v = this.worldsView;
+    const c = v.check!;
+    const m = input.mouse;
+    const max = Math.max(0, checkLines(c).length - CHECK_ROWS);
+    if (input.hit('KeyW', 'ArrowUp')) v.scroll = Math.max(0, v.scroll - 1);
+    if (input.hit('KeyS', 'ArrowDown')) v.scroll = Math.min(max, v.scroll + 1);
+    if (m.wheel) v.scroll = Math.min(max, Math.max(0, v.scroll + Math.sign(m.wheel) * 3));
+    const b = checkButtonRects();
+    const add = c.world && (input.hit('Enter') || (m.pressed && inRect(m.x, m.y, b.add)));
+    if (add) {
+      const e = installWorld(c.world!);
+      v.check = undefined;
+      v.busy = true;
+      void useActiveWorld(e.id).then(() => {
+        v.busy = false;
+        v.sel = worldRows(listWorlds()).findIndex((r) => r.id === e.id);
+        v.top = Math.max(0, v.sel - WORLD_ROWS + 1);
+        v.note = `ADDED AND IN USE: ${e.name.toUpperCase()}`.slice(0, 60);
+      });
+    } else if (input.hit('Escape', 'Backspace') || (m.pressed && inRect(m.x, m.y, b.cancel))) v.check = undefined;
   }
 
   // ------------------------------------------------------------ sound
@@ -1040,7 +1156,7 @@ export class Game {
       preloadSfx();
     }
     const onField = this.inGame();
-    const menu = scr === 'title' || scr === 'exhibition' || scr === 'slots' || scr === 'newTeam' || scr === 'newSettings' || scr === 'roster' || (scr === 'audio' && this.audioBack === 'title');
+    const menu = scr === 'title' || scr === 'worlds' || scr === 'exhibition' || scr === 'slots' || scr === 'newTeam' || scr === 'newSettings' || scr === 'roster' || (scr === 'audio' && this.audioBack === 'title');
     const mode: MusicMode = onField ? 'silent' : menu ? 'theme' : 'hub';
     music.setMode(mode);
     music.update();
@@ -1165,9 +1281,11 @@ export class Game {
   private openSlot(slot: number): void {
     if (!slot || this.slotsView.loading >= 0) return;
     this.slotsView.loading = slot - 1;
-    void loadSlot(slot).then((s) => {
+    void Promise.all([loadSlot(slot), loadSlotWorld(slot)]).then(([s, world]) => {
       this.slotsView.loading = -1;
       if (!s) return;
+      // The dynasty's own world first: its teams, names and history (docs/WORLDFILE.md).
+      useWorld(world);
       // A save from before the portal moved ahead of signing day opens on the portal.
       if (migrateOffseason(s)) saveSlot(slot, s);
       s.config.staffMeetings ??= true;
@@ -1340,6 +1458,7 @@ export class Game {
     SETTINGS.forEach((r, i) => r.apply(config, this.settingIdx[i]));
     this.userIdx = this.newTeamIdx;
     this.season = newSeason(config, (Math.random() * 2 ** 31) >>> 0);
+    pinSlotWorld(this.slot, activeWorld());
     this.save();
     this.toSeason();
   }
@@ -3245,7 +3364,7 @@ export class Game {
       v.note = s.departures?.watch[id]?.met ? 'YOU ALREADY MET HIM' : 'NO MEETINGS LEFT';
       return;
     }
-    v.note = s.departures!.watch[id].ok ? 'GOOD TALK: HE IS LEANING TOWARD COMING BACK' : 'HE HEARD YOU OUT, BUT HIS MIND IS ON THE NFL';
+    v.note = s.departures!.watch[id].ok ? 'GOOD TALK: HE IS LEANING TOWARD COMING BACK' : 'HE HEARD YOU OUT, BUT HIS MIND IS ON THE PROS';
     this.save();
   }
 
@@ -6020,7 +6139,7 @@ export class Game {
     beginLinks(this.menuMouse.x, this.menuMouse.y);
     if (
       this.screen === 'title' || this.screen === 'exhibition' || this.screen === 'slots' || this.screen === 'newTeam' || this.screen === 'newSettings' ||
-      this.screen === 'settings' || this.screen === 'audio'
+      this.screen === 'settings' || this.screen === 'audio' || this.screen === 'worlds'
     ) {
       this.renderMenu(g);
       return;
@@ -6593,7 +6712,7 @@ export class Game {
         drawSlots(g, Array.from({ length: SLOTS }, (_, i) => slotMeta(i + 1)), this.slotsView);
         break;
       case 'newTeam':
-        drawBackdrop(g, this.cam, user, cpu, this.crowd, 'CHOOSE YOUR SCHOOL', 'NEW DYNASTY');
+        drawBackdrop(g, this.cam, user, cpu, this.crowd, 'CHOOSE YOUR SCHOOL', `NEW DYNASTY IN ${(activeWorld()?.name ?? 'THE DEFAULT WORLD').toUpperCase()}`.slice(0, 60));
         drawNewTeam(g, user, this.slot, x, y);
         break;
       case 'newSettings':
@@ -6607,6 +6726,10 @@ export class Game {
       case 'audio':
         drawBackdrop(g, this.cam, user, cpu, this.crowd, 'SETTINGS', 'SOUND AND CREDITS');
         drawAudioSettings(g, this.audioRows(), this.audioSel, CREDITS, x, y);
+        break;
+      case 'worlds':
+        drawBackdrop(g, this.cam, user, cpu, this.crowd, 'WORLDS', 'THE TEAMS, NAMES AND HISTORY YOUR GAMES USE');
+        drawWorlds(g, worldRows(listWorlds()), activeWorldId(), this.worldsView);
         break;
     }
   }

@@ -209,15 +209,15 @@ function ocSection(opp: Squad, id: DefIdentity, scout: number, theirDc: Coach, f
     { tier: 1, text: `SHELLS: TWO-HIGH ${pctAt(sh['two-high'], scout)}, SINGLE-HIGH ${pctAt(sh['one-high'], scout)}, ZERO ${pctAt(sh.zero, scout)}.` },
     {
       tier: 1, warn: blitz > N.blitz + LEAN,
-      text: `PRESSURE (5+ RUSHERS): ${pctAt(blitz, scout)} (FBS ~${pct(N.blitz)}). MAN ${pctAt(man, scout)}, ZONE ${pctAt(1 - man, scout)} (FBS ~${pct(N.man)} MAN).`,
+      text: `PRESSURE (5+ RUSHERS): ${pctAt(blitz, scout)} (AVG ~${pct(N.blitz)}). MAN ${pctAt(man, scout)}, ZONE ${pctAt(1 - man, scout)} (AVG ~${pct(N.man)} MAN).`,
     },
     {
       tier: 2, warn: blitzLong > N.blitzLong + LEAN,
-      text: `3RD AND 7+: PRESSURE ${pctAt(blitzLong, scout)} (FBS ~${pct(N.blitzLong)}).${blitzLong > N.blitzLong + LEAN ? ' HAVE A HOT THROW READY.' : ''}`,
+      text: `3RD AND 7+: PRESSURE ${pctAt(blitzLong, scout)} (AVG ~${pct(N.blitzLong)}).${blitzLong > N.blitzLong + LEAN ? ' HAVE A HOT THROW READY.' : ''}`,
     },
     adjustItem(theirDc),
     ...[filmItem(film, theirDc)].filter((x): x is ScoutItem => !!x),
-    { tier: 2, text: `CORNERS PRESS: ${pctAt(press, scout)} (FBS ~${pct(N.press)}).${press >= 0.42 ? ' EXPECT JAMS: QUICK BREAKS AND RUBS.' : press <= 0.25 ? ' SOFT CUSHIONS: THE QUICK GAME IS THERE.' : ''}` },
+    { tier: 2, text: `CORNERS PRESS: ${pctAt(press, scout)} (AVG ~${pct(N.press)}).${press >= 0.42 ? ' EXPECT JAMS: QUICK BREAKS AND RUBS.' : press <= 0.25 ? ' SOFT CUSHIONS: THE QUICK GAME IS THERE.' : ''}` },
     {
       tier: 2, warn: id.disguise >= DISGUISE_LOTS,
       text: `DISGUISES ITS COVERAGE: ${pctAt(id.disguise, scout)} OF SNAPS.${id.disguise >= DISGUISE_LOTS ? ' THE SHELL LIES: MOTION AND READ THE SAFETIES AT THE SNAP.' : id.disguise <= 0.22 ? ' WHAT YOU SEE IS MOSTLY WHAT YOU GET.' : ''}`,

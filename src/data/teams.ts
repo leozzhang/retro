@@ -1,6 +1,7 @@
 import { PROFILES } from './fbs/profiles';
 import type { Conference, TeamProfile } from './fbs/profile';
 import type { Ratings } from './ratings';
+import { isIndependent } from './season/conferences';
 
 export type Role = 'QB' | 'RB' | 'WR' | 'TE' | 'OL' | 'DL' | 'LB' | 'CB' | 'S' | 'K' | 'P';
 
@@ -108,14 +109,28 @@ export function uniform(primary: string, secondary: string): TeamColors {
   };
 }
 
-/** Every FBS team in 2026, by conference (research in docs/ROSTERS.md). */
+/** The default world's colors by team: a hand-tuned uniform holds only while a world keeps them. */
+const DEFAULT_COLORS = new Map(PROFILES.map((p) => [p.id, `${p.colors.primary}${p.colors.secondary}`]));
+
+/** A team's hand-tuned uniform, if it has one and its colors are the default world's. */
+export function colorOverride(p: TeamProfile): TeamColors | undefined {
+  return DEFAULT_COLORS.get(p.id) === `${p.colors.primary}${p.colors.secondary}` ? COLOR_OVERRIDES[p.id] : undefined;
+}
+
+/** A profile's uniform: hand-tuned or derived from its two colors, with a world file's `uniform` colors over it. */
+export function teamColors(p: TeamProfile): TeamColors {
+  const base = colorOverride(p) ?? uniform(p.colors.primary, p.colors.secondary);
+  return p.uniform ? { ...base, ...p.uniform } : base;
+}
+
+/** Every team of the world in place, by conference. `applyWorld` (world/apply.ts) changes these objects in place. */
 export const TEAMS: Team[] = PROFILES.map((p) => ({
   id: p.id,
   school: p.school,
   mascot: p.mascot,
   abbr: p.abbr,
   conference: p.conference,
-  colors: COLOR_OVERRIDES[p.id] ?? uniform(p.colors.primary, p.colors.secondary),
+  colors: teamColors(p),
   profile: p,
 }));
 
@@ -123,6 +138,14 @@ export function teamById(id: string): Team {
   const t = TEAMS.find((x) => x.id === id);
   if (!t) throw new Error(`no team ${id}`);
   return t;
+}
+
+/** The world's power conferences, for the reports: the n with the highest mean prestige, independents aside. */
+export function powerConferences(n = 4): Set<string> {
+  const by = new Map<string, number[]>();
+  for (const t of TEAMS) if (!isIndependent(t.conference)) (by.get(t.conference) ?? by.set(t.conference, []).get(t.conference)!).push(t.profile.prestige);
+  const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+  return new Set([...by].sort((a, b) => mean(b[1]) - mean(a[1])).slice(0, n).map(([c]) => c));
 }
 
 export const OFF_SLOTS = ['QB', 'RB', 'X', 'Z', 'SL', 'TE', 'LT', 'LG', 'C', 'RG', 'RT'] as const;

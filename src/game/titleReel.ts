@@ -1,4 +1,5 @@
 import { RIVALRIES } from '../data/season/rivalries';
+import { worldVersion } from '../world/registry';
 import { teamById, type Team } from '../data/teams';
 import { REEL, REEL_BALL, REEL_LOOKS, REEL_POSES, type ReelClip, type ReelFile, type ReelKind } from '../data/titleReel';
 import { Camera } from '../engine/camera';
@@ -110,7 +111,18 @@ function decodeClip(c: ReelClip, fps: number, scale: number): Clip {
   }
   // The offense is first in the cast.
   const [off, def] = c.kit[0] === 'h' ? [home, away] : [away, home];
-  return { home, away, off, def, name: c.name, tape: { cast, frames }, len: (c.n - 1) / fps, xs, ys };
+  return { home, away, off, def, name: caption(c), tape: { cast, frames }, len: (c.n - 1) / fps, xs, ys };
+}
+
+/**
+ * A clip's caption in the world in place: the rivalry and the schools from the team ids, the play from the
+ * end of the name recorded with the reel ("TD RUN"), so a world file's names show on the title too.
+ */
+function caption(c: ReelClip): string {
+  const what = c.name.split('  ').pop() ?? '';
+  const home = teamById(c.home).school.toUpperCase();
+  const away = teamById(c.away).school.toUpperCase();
+  return `${rivalryName(c.home, c.away)}  ${home} VS ${away}  ${what}`;
 }
 
 /** The rivalry's name for a matchup, else the two schools. */
@@ -145,8 +157,10 @@ export class TitleReel {
   private crowdKey = '';
   readonly cam = new Camera();
 
-  constructor(f: ReelFile) {
-    this.clips = f.clips.map((c) => decodeClip(c, f.fps, f.scale));
+  private world = worldVersion();
+
+  constructor(private readonly file: ReelFile) {
+    this.clips = file.clips.map((c) => decodeClip(c, file.fps, file.scale));
     this.next();
   }
 
@@ -156,6 +170,11 @@ export class TitleReel {
       const last = this.clip ? this.clips.indexOf(this.clip) : -1;
       this.order = this.clips.map((_, i) => i).sort(() => Math.random() - 0.5);
       if (this.order.length > 1 && this.order[this.order.length - 1] === last) this.order.reverse();
+    }
+    // A world change (world/apply.ts) gives the teams new names and uniforms: decode again in the new world.
+    if (this.world !== worldVersion()) {
+      this.world = worldVersion();
+      this.clips = this.file.clips.map((c) => decodeClip(c, this.file.fps, this.file.scale));
     }
     this.clip = this.clips[this.order.pop()!];
     this.t = 0;

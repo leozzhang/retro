@@ -1,4 +1,5 @@
 import type { Athlete } from './athletes';
+import { worldCache } from '../world/registry';
 import { CITIES, REGION, TALENT, TEAM_STATE } from './fbs/geo';
 import { overallRaw, type Position } from './positions';
 import { COMPOSITION, jerseyFor, LEVEL_SD, rollFreshman } from './rosterGen';
@@ -51,7 +52,7 @@ export const RECRUITS = {
 export type Want = 'PT' | 'WIN' | 'DEV' | 'HOME' | 'NFL' | 'COACH';
 export const WANTS: Want[] = ['PT', 'WIN', 'DEV', 'HOME', 'NFL', 'COACH'];
 export const WANT_LABEL: Record<Want, string> = {
-  PT: 'EARLY PLAYING TIME', WIN: 'A WINNER', DEV: 'DEVELOPMENT', HOME: 'CLOSE TO HOME', NFL: 'THE NFL PATH', COACH: 'HIS RECRUITER',
+  PT: 'EARLY PLAYING TIME', WIN: 'A WINNER', DEV: 'DEVELOPMENT', HOME: 'CLOSE TO HOME', NFL: 'THE PRO PATH', COACH: 'HIS RECRUITER',
 };
 
 /** A recruit's own makeup, hidden and drawn from his id. */
@@ -111,7 +112,8 @@ export function parseRecruit(id: string): { cls: number; salt: string; n: number
 
 const COMP_TOTAL = COMPOSITION.reduce((s, [, c]) => s + c, 0);
 const FBS = TEAMS.length * RECRUITS.perTeam;
-const TIER5 = TEAMS.filter((t) => t.profile.tier === 5);
+/** The bottom tier, where non-FBS prospects come from: read when rolled, since a world can retier teams. */
+const tier5 = () => TEAMS.filter((t) => t.profile.tier === 5);
 
 function pickPos(r: number): Position {
   let x = r * COMP_TOTAL;
@@ -168,7 +170,10 @@ function rollProspect(cls: number, salt: string, n: number): { id: string; a: At
   const id = recruitId(cls, salt, n);
   const rng = mulberry32(hashString(`prospect:${id}`));
   const fbs = n < FBS;
-  const team = fbs ? TEAMS[n % TEAMS.length] : TIER5[n % TIER5.length];
+  const team = fbs ? TEAMS[n % TEAMS.length] : (() => {
+    const t5 = tier5();
+    return t5[n % t5.length];
+  })();
   const R = RECRUITS.raw;
   const raw = !legacySalt(salt) && (!fbs || R.tiers.includes(team.profile.tier)) && mulberry32(hashString(`raw:${id}`))() < R.share;
   const shift = (fbs ? RECRUITS.tierShift[team.profile.tier - 1] : -RECRUITS.extraUnder) - (raw ? R.level : 0);
@@ -190,7 +195,7 @@ function rollProspect(cls: number, salt: string, n: number): { id: string; a: At
 
 const CITY0: Record<string, string> = Object.fromEntries(Object.entries(CITIES).map(([s, c]) => [s, c[0]]));
 
-const pools = new Map<string, Pool>();
+const pools = worldCache(new Map<string, Pool>());
 /**
  * Pools kept at once, least recently used out first. Rosters hold up to five classes (redshirts stay a
  * fifth year), plus the class just signed and the one being recruited. Fewer than the live classes and a
@@ -231,7 +236,7 @@ export function recruitPool(cls: number, salt: string): Pool {
 }
 
 /** Prospects of the cached classes by id: `prospect` is called in every inner loop. */
-const known = new Map<string, Prospect>();
+const known = worldCache(new Map<string, Prospect>());
 
 /** A prospect by id, from his class. */
 export function prospect(id: string): Prospect | undefined {

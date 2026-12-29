@@ -1,4 +1,5 @@
 import type { Team } from '../data/teams';
+import { drawLogo } from '../world/logos';
 import { VIEW_YARDS, type Camera } from '../engine/camera';
 import {
   FIELD_LEN, FIELD_TOP_PX, FIELD_W, HASH_BOT, HASH_TOP, OPP_GOAL, OWN_GOAL, PPY_X, PPY_Y, VIEW_H, VIEW_W,
@@ -71,8 +72,8 @@ export function drawField(g: CanvasRenderingContext2D, cam: Camera, home: Team, 
   drawEndZone(g, sx(0), sx(OWN_GOAL), top, bot, home, -Math.PI / 2);
   drawEndZone(g, sx(OPP_GOAL), sx(FIELD_LEN), top, bot, away, Math.PI / 2);
 
-  // Midfield logo
-  if (x0 <= 66 && x1 >= 54) {
+  // Midfield logo: a world file's (docs/WORLDFILE.md), or the home colors and abbreviation.
+  if (x0 <= 66 && x1 >= 54 && !drawLogo(g, home.id, sx(60), sy(FIELD_W / 2), 96, 48)) {
     const cx = sx(60);
     const cy = sy(FIELD_W / 2);
     g.fillStyle = home.colors.primary;

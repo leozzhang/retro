@@ -22,6 +22,7 @@ import { loser, records, recordText, winner } from './standings';
 import { seasonStats, type StatKey } from './stats';
 import type { InjuryEvent, Moment, MomentPlayer, MomentRow, PlayerLine, Poll, SeasonGame, SeasonState } from './types';
 import { squadFor } from './world';
+import { LABELS, TROPHY_SHORT_UP, TROPHY_UP } from '../data/world';
 
 /**
  * Moments (docs/STORYLINES.md): after each week, the few things worth stopping for, staged as the Week
@@ -207,8 +208,8 @@ export function weekMoments(state: SeasonState, week: number, ev: WeekEvents): M
   for (const e of (ev.attention ?? []).filter((x) => x.team === u)) {
     broke.add(e.athlete.id);
     const p = momentPlayer(current(state, u, e.athlete.id) ?? e.athlete, u);
-    const lines = [originLine(p), `NO. ${e.rank} IN FBS AT HIS POSITION${e.line ? `: ${statLine(e.line)}` : ''}`];
-    lines.push('BIG PROGRAMS ARE WATCHING. SO ARE THE NFL SCOUTS.');
+    const lines = [originLine(p), `NO. ${e.rank} NATIONALLY AT HIS POSITION${e.line ? `: ${statLine(e.line)}` : ''}`];
+    lines.push(`BIG PROGRAMS ARE WATCHING. SO ARE THE ${LABELS.pro} SCOUTS.`);
     add({
       key: `att:${e.athlete.id}`, kind: 'attention', tier: 3, w: 3.5 + (MOMENTS.posW[p.pos] ?? 0.5), title: 'GAINING ATTENTION',
       sub: `${withPos(p)} HAS THE NATION'S EYES`, lines, p, n: e.ovr, pot: e.pot,
@@ -299,7 +300,7 @@ export function weekMoments(state: SeasonState, week: number, ev: WeekEvents): M
       top && now === 1 ? 'NO. 1 IN THE COUNTRY'
       : top && now <= 5 && (!was || was > 5) ? 'INTO THE TOP 5'
       : top && now <= 10 && (!was || was > 10) ? 'INTO THE TOP 10'
-      : now && !was ? 'INTO THE AP TOP 25'
+      : now && !was ? `INTO THE ${LABELS.press} TOP 25`
       : top && was - now >= MOMENTS.pollJump ? `UP ${was - now} SPOTS`
       : '';
     if (why) {
@@ -309,7 +310,7 @@ export function weekMoments(state: SeasonState, week: number, ev: WeekEvents): M
         return { text: `${at}. ${SCHOOL(r.team)}`, val: recordText(records(state).get(r.team)!), mv: b ? b - at : 26 - at, me: r.team === u, team: r.team };
       });
       add({
-        key: `poll`, kind: 'poll', tier: now <= 5 ? 3 : 2, w: 2 - now / 25, title: 'THE AP POLL', sub: why,
+        key: `poll`, kind: 'poll', tier: now <= 5 ? 3 : 2, w: 2 - now / 25, title: `THE ${LABELS.press} POLL`, sub: why,
         lines: [was ? `FROM NO. ${was} TO NO. ${now}` : `RANKED NO. ${now}`], n: [was || 26, now], rows,
       });
     }
@@ -413,11 +414,11 @@ function heismanMoments(state: SeasonState, week: number, ev: WeekEvents, add: A
     if (mine >= 0 && mine < 5) {
       const f = race[mine];
       const was = prev ? prev.top.findIndex((x) => x.id === f.id) : -1;
-      const why = mine === 0 && was !== 0 ? 'THE HEISMAN FRONTRUNNER' : (was < 0 || was >= 5) ? 'ENTERS THE HEISMAN RACE' : '';
+      const why = mine === 0 && was !== 0 ? `THE ${TROPHY_SHORT_UP} FRONTRUNNER` : (was < 0 || was >= 5) ? `ENTERS THE ${TROPHY_SHORT_UP} RACE` : '';
       if (why) {
         const p = playerNow(state, u, f.id);
         add({
-          key: `hz:${f.id}`, kind: 'heisman', tier: mine === 0 ? 3 : 2, w: 3 - mine / 2, title: 'HEISMAN WATCH', sub: `${withPos(f)}: ${why}`,
+          key: `hz:${f.id}`, kind: 'heisman', tier: mine === 0 ? 3 : 2, w: 3 - mine / 2, title: `${TROPHY_SHORT_UP} WATCH`, sub: `${withPos(f)}: ${why}`,
           lines: [p ? originLine(p) : ''].filter(Boolean), p, n: [was < 0 ? 11 : was + 1, mine + 1], rows: ladder(race, prev, u),
         });
       }
@@ -430,8 +431,8 @@ function heismanMoments(state: SeasonState, week: number, ev: WeekEvents, add: A
       const f = h.finalists[at];
       const p = playerNow(state, u, f.id);
       add({
-        key: `hw:${f.id}`, kind: 'heisman', tier: 3, w: 5 - at, title: at === 0 ? 'HEISMAN TROPHY' : 'HEISMAN FINALIST',
-        sub: at === 0 ? `${withPos(f)} WINS THE HEISMAN` : `${withPos(f)} FINISHES ${['', '2ND', '3RD', '4TH'][at]}`,
+        key: `hw:${f.id}`, kind: 'heisman', tier: 3, w: 5 - at, title: at === 0 ? `${TROPHY_UP}` : `${TROPHY_SHORT_UP} FINALIST`,
+        sub: at === 0 ? `${withPos(f)} WINS THE ${TROPHY_SHORT_UP}` : `${withPos(f)} FINISHES ${['', '2ND', '3RD', '4TH'][at]}`,
         // What it's worth (season/heisman.ts), in plain words.
         lines: [p ? originLine(p) : '', ...(HEISMAN.on ? (at === 0 ? HEISMAN_WON : HEISMAN_FINALIST) : [])].filter(Boolean), p, rows: ladder(h.finalists.slice(0, 5), undefined, u),
       });
@@ -527,10 +528,10 @@ function around(state: SeasonState, week: number, ev: WeekEvents, before: Poll |
     const prev = state.buzz!.length > 1 ? state.buzz![state.buzz!.length - 2] : undefined;
     for (const [i, f] of bz.top.slice(0, Math.max(1, MOMENTS.aroundRows - rows.length)).slice(0, 3).entries()) {
       const was = prev ? prev.top.findIndex((x) => x.id === f.id) : -1;
-      rows.push({ text: `HEISMAN ${i + 1}. ${f.name.toUpperCase()} ${ABBR(f.team)}`, mv: prev ? (was < 0 ? 10 - i : was - i) : undefined, me: f.team === u, team: f.team });
+      rows.push({ text: `${TROPHY_SHORT_UP} ${i + 1}. ${f.name.toUpperCase()} ${ABBR(f.team)}`, mv: prev ? (was < 0 ? 10 - i : was - i) : undefined, me: f.team === u, team: f.team });
     }
   }
-  if (rows.length) add({ key: 'around', kind: 'around', tier: 1, w: -1, title: 'AROUND THE FBS', sub: `WEEK ${week}`, lines: [], rows: rows.slice(0, MOMENTS.aroundRows + 1) });
+  if (rows.length) add({ key: 'around', kind: 'around', tier: 1, w: -1, title: 'AROUND THE COUNTRY', sub: `WEEK ${week}`, lines: [], rows: rows.slice(0, MOMENTS.aroundRows + 1) });
 }
 
 /**

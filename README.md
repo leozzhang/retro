@@ -1,4 +1,4 @@
-# Saturday Gridiron
+# Barely College Football
 
 A Retro Bowl–inspired college football game with deeper, more realistic gameplay. This build is the gameplay MVP: a full timed game where you play offense; the opponent's drives are simulated.
 
@@ -19,20 +19,20 @@ npm run app:build  # build the Windows app into release/
 `npm run app` opens the game in its own window on the same dev server as `npm run dev`, so edits reload live. F11 toggles fullscreen.
 
 `npm run app:build` makes three things in `release/`:
-- `Saturday Gridiron-<version>-portable.exe`: one file that runs from anywhere
-- `Saturday Gridiron-<version>-setup.exe`: an installer with a Start menu shortcut and an uninstaller
+- `Barely College Football-<version>-portable.exe`: one file that runs from anywhere
+- `Barely College Football-<version>-setup.exe`: an installer with a Start menu shortcut and an uninstaller
 - `win-unpacked/`: the app as a plain folder
 
 The .exe isn't code-signed, so Windows SmartScreen warns on first launch: click **More info**, then **Run anyway**.
 
-**Saves.** In the app, saves are gzipped files in `%APPDATA%\Saturday Gridiron\saves`. The previous save is kept as `.bak`, and writes are atomic. In a browser they go to IndexedDB, and a season saved by an older build (in `localStorage`) moves over on first load. If a save fails, the game says so (SAVE FAILED) instead of losing it quietly.
+**Saves.** In the app, saves are gzipped files in `%APPDATA%\Barely College Football\saves` (the first start of the renamed app copies over saves from the old `Saturday Gridiron` folder). The previous save is kept as `.bak`, and writes are atomic. In a browser they go to IndexedDB, and a season saved by an older build (in `localStorage`) moves over on first load. If a save fails, the game says so (SAVE FAILED) instead of losing it quietly.
 
 **Steam later.** Nothing in the current setup blocks it:
 - A Steam depot takes the `win-unpacked/` folder.
 - Steam Auto-Cloud can sync the saves folder.
 - `steamworks.js` adds achievements and cloud when needed.
 - The Steam overlay is known to be finicky with Electron.
-- A commercial release with real schools and players would need licensing (the schools' trademarks and the players' NIL rights). The likely route is fictional default data, with real data loadable from editable files.
+- The default world is fictional (docs/WORLD.md): no real schools, mascots, players, bowls, awards or conferences. The real 2026 data is kept on the `real-world-2026` tag for reference only. Real data may later be loadable from user files.
 
 ## Controls
 

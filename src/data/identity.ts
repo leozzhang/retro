@@ -1,4 +1,5 @@
 import { clamp, hashString } from '../engine/math';
+import { worldCache } from '../world/registry';
 import { desperate, tempo, type Situation } from '../game/situation';
 import { buildStaff, dcAdjust, type Coach } from './coaches';
 import { DEF_CALLS, rushers, type DefCall, type GameKind } from './defenses';
@@ -157,7 +158,7 @@ function normalize(mix: Record<string, number>): Record<string, number> {
   return Object.fromEntries(Object.entries(mix).map(([k, w]) => [k, Math.max(0, w) / tot]));
 }
 
-const cache = new Map<string, DefIdentity>();
+const cache = worldCache(new Map<string, DefIdentity>());
 
 /**
  * The program's defense with `dc` in the chair: the DC in the season's staff (`staffFor(state, id).DC`), or

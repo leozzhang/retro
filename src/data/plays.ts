@@ -762,7 +762,7 @@ const LEGACY_PLAYS: PlayDef[] = [
     strong: 'go-out', weak: 'slant', backs: { RB: 'checkFlat' },
     block: 'pass', read: 'none', flip: 'field', drop: 2.5,
     tags: tags('dropback', 'go-out', 'cover3'),
-    tip: "The NFL's most common pair: go clears, the deep out sits under it.",
+    tip: "The pros' most common pair: go clears, the deep out sits under it.",
   },
   {
     id: 'texas', name: 'Texas', kind: 'pass', formation: GUN_DOUBLES,

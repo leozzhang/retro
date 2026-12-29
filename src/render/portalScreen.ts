@@ -139,7 +139,7 @@ function statusOf(s: SeasonState, e: PortalEntrant): { t: string; c: string } {
     return { t: to === e.from ? 'STAYED' : `TO ${teamById(to).abbr}`, c: to === u ? GOLD : SOFT };
   }
   if (e.out === 'return') return { t: 'BACK HOME', c: DIM };
-  if (e.out === 'gone') return { t: 'LEFT FBS', c: DIM };
+  if (e.out === 'gone') return { t: 'DROPPED DOWN', c: DIM };
   if (s.portal!.offers[u]?.includes(e.id)) return s.portal!.hc?.includes(e.id) ? { t: 'YOUR OFFER', c: GREEN } : { t: 'STAFF OFFER', c: ACCENT };
   if (s.portal!.drop.includes(e.id)) return { t: 'PASSED', c: DIM };
   return { t: '', c: SOFT };
@@ -377,7 +377,7 @@ function drawTargets(g: CanvasRenderingContext2D, s: SeasonState, board: Board, 
       const when = (p.log ?? []).find(([, id]) => id === e.id)?.[0];
       st = to === u ? { t: `SIGNED WITH YOU${when ? ` (ROUND ${when})` : ''}`, c: GOLD } : { t: to === e.from ? `STAYED AT ${teamById(to).abbr}` : `SIGNED WITH ${teamById(to).school.toUpperCase()}`, c: RED };
     } else if (e.out === 'return') st = { t: 'WENT BACK HOME', c: DIM };
-    else if (e.out === 'gone') st = { t: 'LEFT FBS', c: DIM };
+    else if (e.out === 'gone') st = { t: 'DROPPED DOWN', c: DIM };
     else st = raceText(race(s, board, e.id, u), p.offers[u]?.includes(e.id) ? undefined : offerBlock(s, u, e.id));
     text(g, st.t, cols.st, y, { color: st.c, shadow: false });
   });

@@ -1,4 +1,5 @@
 import type { Athlete } from './athletes';
+import { worldCache } from '../world/registry';
 import { CONF, CONF_OVR, type UnitConf } from './confidence';
 import { overall, POS_ROLE, SLOT_POS, type Position } from './positions';
 import type { RatingKey, Ratings } from './ratings';
@@ -306,7 +307,7 @@ export function teamConf(squad: Squad): UnitConf {
   return { off: unit(TEAM_WEIGHTS.off), def: unit(TEAM_WEIGHTS.def), k: s.K?.conf ?? 0 };
 }
 
-const cache = new Map<string, Squad>();
+const cache = worldCache(new Map<string, Squad>());
 
 /** The team's squad, generated once per id (deterministic, so the cache is only a speed-up). */
 export function buildSquad(team: Team): Squad {
@@ -350,7 +351,7 @@ export function generatedAthlete(id: string): Athlete | undefined {
 }
 
 const TEAM_IDS = new Set(TEAMS.map((t) => t.id));
-const walkOns = new Map<string, Athlete>();
+const walkOns = worldCache(new Map<string, Athlete>());
 
 /** The on-field roster for a team's current depth chart. */
 export function rosterFor(team: Team): Record<string, RosterPlayer> {

@@ -1,6 +1,6 @@
 /**
- * A program's real history through the 2025 season (data/fbs/history.ts, built by
- * scripts/build_history.py). Display only: the team pages read it, the sim never does.
+ * A program's history through the 2025 season (data/fbs/history.ts, generated for the fictional world by
+ * `npm run worldhist`; docs/WORLD.md). Display only: the team pages read it, the sim never does.
  */
 export interface ProgramHistory {
   /** National titles the school claims. */
@@ -13,6 +13,7 @@ export interface ProgramHistory {
   /** College Football Playoff seasons, 2014 on. */
   playoffs: number[];
   bowls: { apps: number; w: number; l: number; t: number; last: number | null };
+  /** Top award (`TROPHY`) winners. */
   heisman: { name: string; year: number }[];
   allTime: { w: number; l: number; t: number };
   /** The first season of the head coach the 2026 season opens with. */
@@ -29,6 +30,6 @@ export interface PastSeason {
   cw: number;
   cl: number;
   ap?: number;
-  /** The postseason, short and upper case: "W ROSE BOWL", "L CFP QF". */
+  /** The postseason, short and upper case: "W NEON BOWL", "L PLAYOFF QF". */
   post?: string;
 }

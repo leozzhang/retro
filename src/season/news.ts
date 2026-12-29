@@ -4,6 +4,7 @@ import { heismanRace } from './awards';
 import { latestPoll, rankIn } from './polls';
 import { loser, records, recordText, winner } from './standings';
 import type { NewsItem, Poll, SeasonGame, SeasonState } from './types';
+import { TROPHY_SHORT_UP } from '../data/world';
 
 /** The week's news feed, from templates. Runs after the week's games and polls. */
 
@@ -68,7 +69,7 @@ export function weekNews(state: SeasonState, week: number): NewsItem[] {
   }
 
   if (after && before && after.week === week && after.ranks[0] && after.ranks[0].team !== before.ranks[0]?.team) {
-    out.push({ week, kind: 'poll', teams: [after.ranks[0].team], text: `${teamById(after.ranks[0].team).school} is the new No. 1 in the AP poll` });
+    out.push({ week, kind: 'poll', teams: [after.ranks[0].team], text: `${teamById(after.ranks[0].team).school} is the new No. 1 in the press poll` });
   }
 
   if (state.phase === 'regular' && week >= CALENDAR.heismanWatchWeek) {
@@ -76,7 +77,7 @@ export function weekNews(state: SeasonState, week: number): NewsItem[] {
     if (top.length) {
       out.push({
         week, kind: 'heisman', teams: top.map((f) => f.team),
-        text: `HEISMAN WATCH: ${top.map((f, i) => `${i + 1}. ${f.name} (${teamById(f.team).abbr})`).join('  ')}`,
+        text: `${TROPHY_SHORT_UP} WATCH: ${top.map((f, i) => `${i + 1}. ${f.name} (${teamById(f.team).abbr})`).join('  ')}`,
       });
     }
   }

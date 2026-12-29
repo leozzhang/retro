@@ -12,6 +12,7 @@ import { latestPoll, rankIn } from './polls';
 import { pastSeasons, rivalrySeries } from './program';
 import { baseRoster, headCoachFor, squadFor } from './world';
 import type { DraftPick, OfficeItem, OfficeMark, OfficeState, SeasonGame, SeasonState, SeasonSummary, TeamYear } from './types';
+import { TROPHY } from '../data/world';
 
 /**
  * The coach's office (docs/OFFICE.md): achievements as things on the wall. Each achievement has a
@@ -207,7 +208,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     hint: 'One of yours, the best player in the country.',
     slot: 'shelf',
     on: 'season',
-    desc: (it) => [`${d(it, 'name')}, ${d(it, 'pos')}.`, 'Heisman Trophy winner.'],
+    desc: (it) => [`${d(it, 'name')}, ${d(it, 'pos')}.`, `${TROPHY} winner.`],
     find: (s, _w, me) => {
       const a = s.awards.find((x) => x.id === 'heisman')?.finalists[0];
       return a?.team === me && thisYear(s, me) ? [{ key: `heisman:${s.year}`, year: s.year, team: me, data: { name: a.name, pos: a.pos } }] : [];
@@ -842,7 +843,7 @@ export function sampleOffice(s: SeasonState, level = Infinity): OfficeItem[] {
   lead('cleats', () => ({ data: { yds: 412, us: 48, them: 10, vs: foes[4] } }));
   lead('marathon', () => ({ data: { ot: 4, us: 50, them: 47, vs: foes[5] } }));
   lead('ballrack', (i) => ({ data: { wins: WIN_MARKS[i] }, v: String(WIN_MARKS[i]) }));
-  lead('bowl', (i) => ({ data: { bowl: ['Peach Bowl', 'Citrus Bowl', 'Gator Bowl', 'Music City Bowl'][i % 4] } }));
+  lead('bowl', (i) => ({ data: { bowl: ['Neon Bowl', 'Grapefruit Bowl', 'First Coast Bowl', 'Honky-Tonk Bowl'][i % 4] } }));
   lead('bracket', (i) => ({ data: { seed: 1 + (i % 4), rd: 3, nc: 1 } }));
   lead('perfect', (i) => ({ data: { w: 15 - (i % 2) }, t: `${15 - (i % 2)}-0` }));
   lead('homegrown', () => ({ data: { st: TEAM_STATE[team], home: 16, of: 24, towns: [...new Set(roster.filter((a) => a.hometown.state === TEAM_STATE[team]).map((a) => a.hometown.city))].slice(0, 9).join('|') } }));
@@ -850,7 +851,7 @@ export function sampleOffice(s: SeasonState, level = Infinity): OfficeItem[] {
   lead('turnaround', () => ({ data: { was: '3-9', now: '11-2' } }));
   lead('doormat', (i) => ({ data: { n: MAT_MARKS[i], vs: rv }, v: rv }));
   lead('haul', (i) => ({ data: { n: HAUL_MARKS[i] } }));
-  lead('plaques', (i) => ({ data: { name: name(i), award: 'Biletnikoff Award' } }));
+  lead('plaques', (i) => ({ data: { name: name(i), award: 'Sure Hands Award' } }));
   lead('bonsai', (i) => ({ data: { name: 'Sam Rivers', role: 'head coach', at: foes[i % foes.length] }, v: i % 3 ? 'OC' : 'HC' }));
   lead('league', (i) => ({ data: { name: name(i), round: 1 + (i % 7), city: 'DENVER' } }));
   lead('night', () => ({ data: { k: 4, names: [0, 1, 2, 3].map((i) => name(i).split(' ').slice(-1)[0]).join('|') } }));

@@ -1,4 +1,5 @@
 import { teamRatings, buildSquad } from '../data/depth';
+import { drawLogo as drawTeamLogo } from '../world/logos';
 import { teamById, type Team } from '../data/teams';
 import type { Camera } from '../engine/camera';
 import { VIEW_W } from '../engine/constants';
@@ -6,7 +7,7 @@ import type { SlotMeta } from '../season/save';
 import { drawField } from './field';
 import { drawHint } from './hud';
 import { getSprite, teamUniform } from './sprites';
-import { text } from './text';
+import { text, textWidth } from './text';
 
 /**
  * The screens before a game or a dynasty: the main menu, the exhibition setup, the dynasty save
@@ -68,7 +69,7 @@ function goButton(g: CanvasRenderingContext2D, label: string, hot: boolean): voi
 // ------------------------------------------------------------ main menu
 
 export interface MenuItem {
-  id: 'continue' | 'dynasty' | 'exhibition' | 'sound';
+  id: 'continue' | 'dynasty' | 'exhibition' | 'worlds' | 'sound';
   label: string;
   desc: string;
 }
@@ -82,10 +83,52 @@ export function menuRect(i: number): Box {
   return { x: VIEW_W / 2 - MENU_W / 2, y: MENU_Y + i * MENU_STEP, w: MENU_W, h: MENU_H };
 }
 
+/**
+ * The title logo: BARELY in white over COLLEGE FOOTBALL in gold, each with a dark outline and a drop
+ * shadow so it reads over the field and the highlight reel. Sizes are in view pixels.
+ */
+const LOGO = {
+  cx: VIEW_W / 2,
+  top: { s: 'BARELY', size: 24, y: 14, color: '#ffffff' },
+  main: { s: 'COLLEGE FOOTBALL', size: 28, y: 46, color: GOLD, shade: '#b8860b' },
+  edge: '#07060f',
+  /** Outline thickness and how far the drop shadow sits down and right. */
+  outline: 2, drop: 3,
+  /**
+   * Kerning, in view pixels per point of size, for letter pairs the monospaced font spaces badly:
+   * L's ink sits left in its cell and Y's is narrow, so LY gapes.
+   */
+  kern: { LY: -0.12 } as Record<string, number>,
+};
+
+/** A line with a dark outline and drop shadow; `shade` is an inner shadow one pixel down and right. */
+function logoLine(g: CanvasRenderingContext2D, s: string, y: number, size: number, color: string, shade?: string): void {
+  const { cx, edge, outline: o, drop, kern } = LOGO;
+  // Letter by letter, so the kerning can move one: each letter's left edge, then the line centered.
+  const cell = textWidth(g, 'M', size);
+  const xs: number[] = [];
+  let x = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (i) x += cell + Math.round((kern[s[i - 1] + s[i]] ?? 0) * size);
+    xs.push(x);
+  }
+  const left = cx - (x + cell) / 2;
+  const at = (dx: number, dy: number, c: string) =>
+    [...s].forEach((ch, i) => text(g, ch, left + xs[i] + dx, y + dy, { size, color: c, shadow: false }));
+  for (let dx = -o; dx <= o + drop; dx++) for (let dy = -o; dy <= o + drop; dy++) at(dx, dy, edge);
+  if (shade) at(2, 2, shade);
+  at(0, 0, color);
+}
+
+function drawLogo(g: CanvasRenderingContext2D): void {
+  const { top, main } = LOGO;
+  logoLine(g, top.s, top.y, top.size, top.color);
+  logoLine(g, main.s, main.y, main.size, main.color, main.shade);
+}
+
 /** The title's menu, over the backdrop or the highlight reel (game/titleReel.ts). */
 export function drawMainMenu(g: CanvasRenderingContext2D, items: MenuItem[], sel: number): void {
-  text(g, 'SATURDAY GRIDIRON', VIEW_W / 2, 40, { size: 24, align: 'center', color: GOLD, shadow: '#7a3e14' });
-  text(g, 'COLLEGE FOOTBALL', VIEW_W / 2, 76, { align: 'center', color: '#cfd6df' });
+  drawLogo(g);
   items.forEach((it, i) => {
     const r = menuRect(i);
     const hot = i === sel;
@@ -105,7 +148,8 @@ export function drawMainMenu(g: CanvasRenderingContext2D, items: MenuItem[], sel
 /** One team: its player, the < > arrows, school, conference and ratings. Clicks: y 150-222 team, 222-238 conference. */
 export function drawTeamPanel(g: CanvasRenderingContext2D, t: Team, cx: number, label: string, keys: string, home: boolean): void {
   text(g, label, cx, 92, { align: 'center', color: SOFT });
-  g.drawImage(getSprite(teamUniform(t, home), '#c68a5e', 'stand', home ? 1 : -1), cx - 40, 112, 80, 88);
+  // A world file's logo stands in for the player (docs/WORLDFILE.md).
+  if (!drawTeamLogo(g, t.id, cx, 156, 96, 80)) g.drawImage(getSprite(teamUniform(t, home), '#c68a5e', 'stand', home ? 1 : -1), cx - 40, 112, 80, 88);
   text(g, '<', cx - 70, 152, { size: 16, align: 'center', color: GOLD });
   text(g, '>', cx + 70, 152, { size: 16, align: 'center', color: GOLD });
   text(g, t.school.toUpperCase(), cx, 206, { size: t.school.length > 13 ? 8 : 12, align: 'center', color: '#ffffff' });
@@ -202,8 +246,9 @@ export function drawSlots(g: CanvasRenderingContext2D, metas: (SlotMeta | null)[
       text(g, `SLOT ${i + 1}`, r.x + 8, r.y + 8);
       text(g, `${m.seasons} SEASON${m.seasons === 1 ? '' : 'S'}`, r.x + r.w - 8, r.y + 8, { align: 'right', color: '#e6e6e6' });
       g.drawImage(getSprite(teamUniform(t, true), '#c68a5e', 'stand', 1), r.x + r.w / 2 - 30, r.y + 30, 60, 66);
-      text(g, `${m.rank ? `#${m.rank} ` : ''}${t.school.toUpperCase()}`.slice(0, 20), r.x + r.w / 2, r.y + 104, { align: 'center', color: '#ffffff' });
-      text(g, t.mascot.toUpperCase().slice(0, 20), r.x + r.w / 2, r.y + 116, { align: 'center', color: SOFT, shadow: false });
+      // The names in the dynasty's own world, which may not be the one in use (docs/WORLDFILE.md).
+      text(g, `${m.rank ? `#${m.rank} ` : ''}${(m.school ?? t.school).toUpperCase()}`.slice(0, 20), r.x + r.w / 2, r.y + 104, { align: 'center', color: '#ffffff' });
+      text(g, (m.mascot ?? t.mascot).toUpperCase().slice(0, 20), r.x + r.w / 2, r.y + 116, { align: 'center', color: SOFT, shadow: false });
       if (v.confirm === i) {
         g.fillStyle = '#3c0a0e';
         g.fillRect(r.x, r.y + 96, r.w, r.h - 96);
@@ -220,6 +265,7 @@ export function drawSlots(g: CanvasRenderingContext2D, metas: (SlotMeta | null)[
         text(g, (off ? m.phase.slice(11) : m.phase).slice(0, 21), r.x + r.w / 2, r.y + 148, { align: 'center', color: '#cfd6df', shadow: false });
         text(g, m.record, r.x + r.w / 2, r.y + 164, { align: 'center', color: '#ffffff' });
         if (v.loading === i) text(g, 'LOADING...', r.x + r.w / 2, r.y + 180, { align: 'center', color: GOLD });
+        else if (m.world) text(g, m.world.toUpperCase().slice(0, 21), r.x + r.w / 2, r.y + 180, { align: 'center', color: DIM, shadow: false });
         const d = slotDeleteRect(i);
         const dh = inBox(d, v.mx, v.my);
         text(g, 'DELETE', d.x + d.w / 2, d.y + 3, { align: 'center', color: dh ? RED : DIM, shadow: false });

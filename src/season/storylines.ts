@@ -17,6 +17,7 @@ import { records, recordText, winner } from './standings';
 import type { Moment, MomentPlayer, Progress, SeasonGame, SeasonState, Storyline, StoryKind } from './types';
 import { ATTENTION } from './attention';
 import { squadFor } from './world';
+import { TROPHY_SHORT_UP, TROPHY_UP } from '../data/world';
 
 /**
  * Storylines (docs/STORYLINES.md): the user's season as a handful of running stories, a few weeks
@@ -267,7 +268,7 @@ export function storyStep(state: SeasonState, week: number, ev: WeekEvents): Mom
   if (attId && attA && attP?.att?.y === state.year && attP.att.s === 1 && !attP.att.f && !had(state, 'attention', `${attId}:${state.year}`)) {
     const e = (ev.attention ?? []).find((x) => x.athlete.id === attId);
     const s = add({ id: `attention:${attId}:${state.year}`, kind: 'attention', team: u, title: 'GAINING ATTENTION', star: momentPlayer(attA, u), stakes: '' });
-    s.beats.push({ week, text: e ? `NO. ${e.rank} IN FBS AT HIS POSITION. POTENTIAL ${e.pot[0]} TO ${e.pot[1]}` : 'THE NATION NOTICED', tone: 'up' });
+    s.beats.push({ week, text: e ? `NO. ${e.rank} NATIONALLY AT HIS POSITION. POTENTIAL ${e.pot[0]} TO ${e.pot[1]}` : 'THE NATION NOTICED', tone: 'up' });
     attentionMeter(s, attP.att);
   }
 
@@ -327,7 +328,7 @@ export function storyStep(state: SeasonState, week: number, ev: WeekEvents): Mom
     if (ev.selection) {
       const h = state.awards.find((a) => a.id === 'heisman');
       const at = h?.finalists.findIndex((f) => f.id === s.star!.id) ?? -1;
-      const text = at === 0 ? 'WON THE HEISMAN TROPHY' : at > 0 ? `FINISHED ${at + 1}${['ST', 'ND', 'RD'][at] ?? 'TH'} IN THE HEISMAN VOTE` : 'MISSED THE CEREMONY';
+      const text = at === 0 ? `WON THE ${TROPHY_UP}` : at > 0 ? `FINISHED ${at + 1}${['ST', 'ND', 'RD'][at] ?? 'TH'} IN THE ${TROPHY_SHORT_UP} VOTE` : 'MISSED THE CEREMONY';
       beat(s, text, at === 0 ? 'up' : 'flat');
       resolve(s, text);
       continue;
@@ -335,7 +336,7 @@ export function storyStep(state: SeasonState, week: number, ev: WeekEvents): Mom
     if (bz?.week !== week) continue;
     const at = bz.top.findIndex((f) => f.id === s.star!.id);
     if (at < 0) {
-      beat(s, 'FALLS OUT OF THE RACE', 'down', { tier: 1, sub: `${withPos(s.star!)} FALLS OUT OF THE HEISMAN RACE` });
+      beat(s, 'FALLS OUT OF THE RACE', 'down', { tier: 1, sub: `${withPos(s.star!)} FALLS OUT OF THE ${TROPHY_SHORT_UP} RACE` });
       resolve(s, 'FELL OUT OF THE RACE');
       continue;
     }
@@ -350,7 +351,7 @@ export function storyStep(state: SeasonState, week: number, ev: WeekEvents): Mom
       const a = who(sq, f.id);
       if (a) {
         add({
-          id: `heisman:${f.id}:${state.year}`, kind: 'heisman', team: u, title: 'HEISMAN CAMPAIGN', star: momentPlayer(a, u),
+          id: `heisman:${f.id}:${state.year}`, kind: 'heisman', team: u, title: `${TROPHY_SHORT_UP} CAMPAIGN`, star: momentPlayer(a, u),
           meter: { at: 10 - mine, of: 10, label: `NO. ${mine + 1} IN THE RACE` }, stakes: next ? `NO. ${mine + 1}. NEXT: ${nextText(state, next)}` : `NO. ${mine + 1}`,
         }).beats.push({ week, text: `ENTERS THE RACE AT NO. ${mine + 1}`, tone: 'up' });
       }

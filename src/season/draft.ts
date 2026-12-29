@@ -5,13 +5,13 @@ import { overall, type Position } from '../data/positions';
 import { clamp, gauss, hashString, mulberry32, type Rng } from '../engine/math';
 
 /**
- * The NFL draft (docs/RECRUITING_PLAN.md, phase 1): every senior out of eligibility and every
- * underclassman who declared, ranked by what the NFL values: 7 rounds of 32 plus compensatory picks at
- * the end of rounds 3 to 7 (`comp`), 257 in all. NFL teams are only cities. Nothing about the NFL is
+ * The pro draft (docs/RECRUITING_PLAN.md, phase 1): every senior out of eligibility and every
+ * underclassman who declared, ranked by what the pros value: 7 rounds of 32 plus compensatory picks at
+ * the end of rounds 3 to 7 (`comp`), 257 in all. Pro teams are only cities. Nothing about the pros is
  * simulated beyond the order.
  *
  * Tuning:
- * - `posValue`: points added to his overall by position (the NFL pays for passers, tackles, rushers and corners).
+ * - `posValue`: points added to his overall by position (the pros pay for passers, tackles, rushers and corners).
  * - `athletic`: per point of speed and acceleration (and strength on the lines) over his position's
  *   template at his overall: the combine.
  * - `room`: per point of potential over overall, capped at `roomCap`; `youth` per season of
@@ -60,12 +60,15 @@ export function tapeValue(t: Tape | undefined): number {
   return film + (t.seen || t.att ? DRAFT.stage : 0) + (t.att === 2 ? ATTENTION.draft : 0) + heismanDraft(t.h);
 }
 
-/** NFL teams by their market, as the draft names them. */
-export const NFL_CITIES = [
+/**
+ * The 32 pro teams by market, as the draft names them. Two teams each play as Los Angeles and New York,
+ * so a city can pick twice in a round.
+ */
+export const PRO_CITIES = [
   'Arizona', 'Atlanta', 'Baltimore', 'Buffalo', 'Carolina', 'Chicago', 'Cincinnati', 'Cleveland', 'Dallas', 'Denver', 'Detroit',
-  'Green Bay', 'Houston', 'Indianapolis', 'Jacksonville', 'Kansas City', 'Las Vegas', 'Los Angeles', 'San Diego', 'Miami', 'Minnesota',
-  'New England', 'New Orleans', 'New York', 'New Jersey', 'Philadelphia', 'Pittsburgh', 'San Francisco', 'Seattle', 'Tampa Bay',
-  'Tennessee', 'Washington',
+  'Green Bay', 'Houston', 'Indianapolis', 'Jacksonville', 'Kansas City', 'Las Vegas', 'Los Angeles', 'Los Angeles', 'Miami',
+  'Minnesota', 'New England', 'New Orleans', 'New York', 'New York', 'Philadelphia', 'Pittsburgh', 'San Francisco', 'Seattle',
+  'Tampa Bay', 'Tennessee', 'Washington',
 ];
 
 const LINES = new Set<Position>(['OT', 'OG', 'C', 'DE', 'DT']);
@@ -89,7 +92,7 @@ export function draftNoise(seed: number, year: number, id: string): number {
 
 /** This year's order: the 32 cities shuffled, the same in every round. */
 export function draftOrder(rng: Rng): string[] {
-  const order = [...NFL_CITIES];
+  const order = [...PRO_CITIES];
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [order[i], order[j]] = [order[j], order[i]];

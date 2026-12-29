@@ -1,4 +1,5 @@
 import { standingOf } from './standing';
+import { isIndependent } from '../data/season/conferences';
 import { PROGRAM_STORY, pulseWhy } from './programStory';
 import { athleteName, starters } from '../data/depth';
 import { RIVALRIES } from '../data/season/rivalries';
@@ -16,6 +17,7 @@ import { records, recordText, standings, type TeamRecord } from './standings';
 import { seasonStats, type SeasonLine } from './stats';
 import type { SeasonState } from './types';
 import { squadFor } from './world';
+import { LABELS, TROPHY_SHORT_UP } from '../data/world';
 
 /**
  * The fan pulse: what a program's fans are feeling and talking about, from what a fan would know
@@ -418,7 +420,7 @@ function coreSignals(c: Ctx): void {
       } else if (line.att >= 60 && pct <= PULSE.qbCold && line.int >= PULSE.qbPicks) {
         say('qb', -0.6, 2, line.int >= line.passTd
           ? [`QB PLAY IS THE QUESTION: ${name} HAS ${line.passTd} TD AND ${line.int} INT.`, `FANS ARE CALLING FOR THE BACKUP. ${name}: ${line.int} INT.`, `${line.int} INTERCEPTIONS. THE QB DEBATE IS ON.`]
-          : [`QB PLAY IS THE QUESTION. THE PASSING GAME IS AMONG THE WORST IN FBS.`, `${name} AND THE PASSING GAME ARE STUCK IN NEUTRAL. FANS WANT A CHANGE.`, `THE QB DEBATE IS ON: ${name} HASN'T MOVED THE BALL THROUGH THE AIR.`]);
+          : [`QB PLAY IS THE QUESTION. THE PASSING GAME IS AMONG THE WORST IN THE COUNTRY.`, `${name} AND THE PASSING GAME ARE STUCK IN NEUTRAL. FANS WANT A CHANGE.`, `THE QB DEBATE IS ON: ${name} HASN'T MOVED THE BALL THROUGH THE AIR.`]);
       } else if (young) say('qb', 0.3, 1.2, [`${who} IS GROWING UP ON THE JOB.`, `${who} HAS GROWING PAINS, BUT FANS LIKE HIM.`]);
     } else if (pre || over) {
       if (young && qb.stars >= 5) say('qb', 0.55, 2, [`ALL EYES ON THE FIVE-STAR ${who}.`, `THE FIVE-STAR ${who} COULD CHANGE EVERYTHING.`]);
@@ -428,10 +430,10 @@ function coreSignals(c: Ctx): void {
 
   // ---- stars, and the stars lost
   const heis = state.awards.find((a) => a.id === 'heisman')?.finalists[0];
-  if (heis?.team === id) say('heisman', 1, 3, [`${heis.name.toUpperCase()} BROUGHT HOME THE HEISMAN.`, `A HEISMAN FOR ${heis.name.toUpperCase()}! ANOTHER STATUE.`]);
+  if (heis?.team === id) say('heisman', 1, 3, [`${heis.name.toUpperCase()} BROUGHT HOME THE ${TROPHY_SHORT_UP}.`, `A ${TROPHY_SHORT_UP} FOR ${heis.name.toUpperCase()}! ANOTHER STATUE.`]);
   else if (!over && state.week >= 5) {
     const race = heismanRace(state, 3).finalists.find((f) => f.team === id);
-    if (race) say('heisman', 0.6, 1.8, [`${race.name.toUpperCase()} IS IN THE HEISMAN CONVERSATION.`, `HEISMAN WATCH: ${race.name.toUpperCase()} IS A REAL CANDIDATE.`]);
+    if (race) say('heisman', 0.6, 1.8, [`${race.name.toUpperCase()} IS IN THE ${TROPHY_SHORT_UP} CONVERSATION.`, `${TROPHY_SHORT_UP} WATCH: ${race.name.toUpperCase()} IS A REAL CANDIDATE.`]);
   }
   const hurt = (state.injuryLog ?? []).filter((e) => e.team === id && e.season && e.starter).pop();
   if (hurt && !over) say('injury', -0.5, hurt.pos === 'QB' ? 2.5 : 1.4, [`LOSING ${hurt.name.toUpperCase()} (${hurt.pos}) FOR THE SEASON STILL STINGS.`, `WHAT IF ${hurt.name.toUpperCase()} HADN'T GOTTEN HURT?`]);
@@ -441,7 +443,7 @@ function coreSignals(c: Ctx): void {
   const field = state.bracket?.seeds.includes(id);
   if (champ) say('race', 1, 4, [`NATIONAL CHAMPIONS. NOTHING ELSE NEEDS TO BE SAID.`, `${state.year} NATIONAL CHAMPIONS. FANS WILL TALK ABOUT THIS ONE FOREVER.`]);
   else if (field) say('race', 0.75, 2.5, over ? [`A PLAYOFF TRIP. THE PROGRAM IS WHERE IT WANTS TO BE.`, `MADE THE PLAYOFF. THE BAR IS SET.`] : [`IN THE PLAYOFF! ANYTHING CAN HAPPEN NOW.`, `PLAYOFF BOUND. FANS ARE BOOKING FLIGHTS.`]);
-  else if (cr && cr <= 12 && !over) say('race', 0.6, 2, [`NO. ${cr} IN THE CFP RANKINGS: PLAYOFF TALK IS REAL.`, `NO. ${cr} IN THE CFP POLL. FANS ARE DOING BRACKET MATH.`]);
+  else if (cr && cr <= 12 && !over) say('race', 0.6, 2, [`NO. ${cr} IN THE ${LABELS.playoff} RANKINGS: PLAYOFF TALK IS REAL.`, `NO. ${cr} IN THE ${LABELS.playoff} POLL. FANS ARE DOING BRACKET MATH.`]);
   else if (rank && rank <= 5 && !over) say('race', 0.55, 1.8, [`A TOP-5 TEAM. FANS ARE BOOKING TRAVEL FOR JANUARY.`, `NO. ${rank} IN THE COUNTRY. THIS IS THE BIG TIME.`]);
   else if (pre && rank) say('race', rank <= 10 ? 0.45 : 0.25, 1.5, [`PRESEASON NO. ${rank}. EXPECTATIONS ARE ${rank <= 10 ? 'SKY HIGH' : 'RISING'}.`, `THE POLLSTERS HAVE THEM NO. ${rank}. NOW PROVE IT.`]);
   else if (pre && !rank && tier <= 2) say('race', -0.3, 1.2, [`UNRANKED IN THE PRESEASON POLL. FANS TOOK THAT PERSONALLY.`, `NO PRESEASON RANKING. BULLETIN-BOARD MATERIAL.`]);
@@ -450,7 +452,7 @@ function coreSignals(c: Ctx): void {
   if (cc) {
     const won = (cc.home === id) === cc.result!.home > cc.result!.away;
     say('conf', won ? 0.7 : -0.3, 2, won ? [`${conf} CHAMPIONS. HANG ANOTHER BANNER.`, `THE ${conf} TROPHY IS COMING HOME.`] : [`CAME UP SHORT IN THE ${conf} TITLE GAME.`, `SO CLOSE: LOST THE ${conf} TITLE GAME.`]);
-  } else if (!over && c.gp >= 5 && t.conference !== 'Independent') {
+  } else if (!over && c.gp >= 5 && !isIndependent(t.conference)) {
     const rows = standings(state, t.conference);
     if (rows[0]?.team === id && rows[0].rec.cl === 0) say('conf', 0.4, 1.2, [`UNBEATEN IN THE ${conf} AND IN THE DRIVER'S SEAT.`, `ATOP THE ${conf}, AND NOBODY HAS BEATEN THEM IN LEAGUE PLAY.`]);
   }
@@ -516,9 +518,9 @@ function coreSignals(c: Ctx): void {
   const lastNat = tro.nat[tro.nat.length - 1];
   if (lastNat && lastNat < state.year && state.year - lastNat <= 2) say('glory', 0.6, 1.8, [`STILL RIDING HIGH FROM THE ${lastNat} NATIONAL TITLE.`, `THE ${lastNat} TITLE RINGS STILL SHINE.`]);
   else if (last?.playoff && (pre || over)) say('glory', 0.35, 1.2, [`LAST YEAR'S PLAYOFF RUN RAISED THE BAR.`, `AFTER LAST YEAR'S PLAYOFF TRIP, ANYTHING LESS FEELS LIKE A STEP BACK.`]);
-  if (tier <= 2 && t.conference !== 'Independent') {
+  if (tier <= 2 && !isIndependent(t.conference)) {
     const since = tro.lastConf ? state.year - tro.lastConf : undefined;
-    // The real history gives the year, not the league: name it only when the record shows it was this one.
+    // The world's history gives the year, not the league: name it only when the record shows it was this one.
     const title = past.find((r) => r.year === tro.lastConf)?.conf === t.conference ? `${conf} TITLE` : 'CONFERENCE TITLE';
     if (since !== undefined && since >= (tier === 1 ? 10 : 15)) say('drought', -0.35, 1, [`IT'S BEEN ${since} YEARS SINCE THE LAST ${title}.`, `NO ${title} SINCE ${tro.lastConf}. THAT GNAWS AT FANS.`]);
   }

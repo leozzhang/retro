@@ -1,4 +1,5 @@
 import { generatedAthlete } from './depth';
+import { worldCache } from '../world/registry';
 import { clamp, gauss, hashString, mulberry32, pick } from '../engine/math';
 import { defStyle, type DefStyle } from './identity';
 import { FIRST_NAMES, LAST_NAMES } from './names';
@@ -107,7 +108,7 @@ export const GA = { slots: 2, shift: -10, age: [23, 28] as [number, number], yea
 
 const isGroup = (r: CoachRole): r is Group => (GROUPS as CoachRole[]).includes(r);
 
-const cache = new Map<string, Staff>();
+const cache = worldCache(new Map<string, Staff>());
 
 export function buildStaff(team: Team): Staff {
   const hit = cache.get(team.id);
@@ -136,6 +137,8 @@ export function buildStaff(team: Team): Staff {
   for (const g of GROUPS) staff[g].r.recruit = Math.round(clamp(level + gauss(rr) * STAFF.ratingSd, STAFF.min, STAFF.max));
   // The coordinators' RECRUIT came later still, on a stream of its own (season/coordDraw.ts).
   for (const role of ['OC', 'DC'] as const) staff[role].r.recruit = coordRecruit(`${team.id}-${role.toLowerCase()}`, level);
+  // A world file's names, over the drawn ones (docs/WORLDFILE.md): names only, the streams are untouched.
+  for (const [role, n] of Object.entries(team.profile.staff ?? {})) if (n && staff[role as CoachRole]) Object.assign(staff[role as CoachRole], { first: n.first, last: n.last });
   cache.set(team.id, staff);
   return staff;
 }
@@ -151,13 +154,14 @@ export function staffLevel(team: Team): number {
   return levelDraw(team, mulberry32(hashString(`staff:${team.id}`)));
 }
 
-const hcCache = new Map<string, HeadCoach>();
+const hcCache = worldCache(new Map<string, HeadCoach>());
 
 /** The program's generated head coach, `<team>-hc`, on his own stream. */
 export function buildHeadCoach(team: Team): HeadCoach {
   const hit = hcCache.get(team.id);
   if (hit) return hit;
   const hc = headCoachFrom(`${team.id}-hc`, staffLevel(team), HEAD.age, mulberry32(hashString(`hc:${team.id}`)));
+  if (team.profile.coach) Object.assign(hc, { first: team.profile.coach.first, last: team.profile.coach.last });
   hcCache.set(team.id, hc);
   return hc;
 }
@@ -195,7 +199,7 @@ export function playerCoachId(team: string, group: Group, year: number, n: numbe
   return `${team}-${group.toLowerCase()}.${year}.ga${n}.${player.replace(/-/g, '~')}`;
 }
 
-const hireCache = new Map<string, Coach | HeadCoach>();
+const hireCache = worldCache(new Map<string, Coach | HeadCoach>());
 
 /** A candidate from outside FBS, from his id: a little under the program's staff level, and younger. */
 function hireFrom(id: string, team: Team, role: AnyRole, year: number, ga = false): Coach | HeadCoach {
@@ -273,7 +277,7 @@ export const ROLE_KEYS: Record<AnyRole, RatingName[]> = {
 /** How far a coach's ratings for another chair stray from his own level (SD). */
 const LATENT_SD = 5;
 
-const asCache = new Map<string, Coach | HeadCoach>();
+const asCache = worldCache(new Map<string, Coach | HeadCoach>());
 
 /**
  * A coach as he'd be in a chair, before any changes: his generated ratings for the ones he has, and

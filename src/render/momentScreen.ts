@@ -11,6 +11,7 @@ import {
 } from './momentArt';
 import type { Pose } from './sprites';
 import { text } from './text';
+import { LABELS, TROPHY_SHORT_UP, TROPHY_UP } from '../data/world';
 
 /**
  * The Week Wrap (docs/STORYLINES.md): after a week, its moments one scene at a time. Each scene is a
@@ -170,7 +171,7 @@ function rankRoll(g: CanvasRenderingContext2D, n: [number, number] | undefined, 
   const now = rolled(a, b, f);
   const label = now >= 26 ? 'NR' : `NO. ${now}`;
   const col = b < a ? GREEN : b > a ? RED : SOFT;
-  rise(g, `AP ${a >= 26 ? 'NR' : `NO. ${a}`}  >  ${label}`, x, y, clamp01(f * 3), { color: f >= 1 ? col : '#ffffff', align: 'center' });
+  rise(g, `${LABELS.press} ${a >= 26 ? 'NR' : `NO. ${a}`}  >  ${label}`, x, y, clamp01(f * 3), { color: f >= 1 ? col : '#ffffff', align: 'center' });
 }
 
 // ------------------------------------------------------------ scenes
@@ -313,7 +314,7 @@ function drawLadder(g: CanvasRenderingContext2D, m: Moment, team: Team, t: numbe
     spotlight(g, 110, FLOOR, ease(seg(t, 0.1, 0.5)));
     trophy(g, 110, FLOOR, 4);
     if (m.p) hero(g, team, m.p.skin, 220, FLOOR, 5, t < 1 ? 'stand' : 'cheer', -1);
-    if (m.title === 'HEISMAN TROPHY' || m.kind === 'award') confetti(g, m.id, t, [GOLD, '#e2b070', '#ffffff']);
+    if (m.title === `${TROPHY_UP}` || m.kind === 'award') confetti(g, m.id, t, [GOLD, '#e2b070', '#ffffff']);
   } else if (m.n) {
     const now = rolled(m.n[0], m.n[1], seg(t, 0.3, 1.0));
     rise(g, 'NO.', 150, 104, seg(t, 0.2, 0.3), { color: SOFT, align: 'center' });
@@ -412,7 +413,7 @@ function drawAround(g: CanvasRenderingContext2D, m: Moment, team: Team, t: numbe
       g.fillStyle = tm.colors.secondary;
       g.fillRect(x + 22, y, 2, 28);
     }
-    const hot = r.text.startsWith('UPSET') ? '#ff9a5a' : r.text.startsWith('HEISMAN') ? '#9ad7ff' : r.text.startsWith('BREAKOUT') ? GOLD : '#ffffff';
+    const hot = r.text.startsWith('UPSET') ? '#ff9a5a' : r.text.startsWith(`${TROPHY_SHORT_UP}`) ? '#9ad7ff' : r.text.startsWith('BREAKOUT') ? GOLD : '#ffffff';
     text(g, r.text.slice(0, 50), x + 34, y + 10, { color: r.me ? GOLD : hot, shadow: false });
     if (r.val) text(g, r.val, x + 508, y + 10, { color: SOFT, align: 'right', shadow: false });
     else if (r.mv !== undefined) moveMark(g, r.mv, x + 490, y + 10);

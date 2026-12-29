@@ -1,4 +1,5 @@
 import type { Team } from '../data/teams';
+import { worldCache } from '../world/registry';
 
 export type Pose =
   | 'stand' | 'stance' | 'run0' | 'run1' | 'run2' | 'run3'
@@ -576,7 +577,7 @@ function paint(u: Uniform, skin: string, pose: Pose, look: Look, ball: boolean):
   return c;
 }
 
-const cache = new Map<string, HTMLCanvasElement>();
+const cache = worldCache(new Map<string, HTMLCanvasElement>());
 
 /** `ball`: he has the ball, drawn in his hands when `carriesBall` says the pose can. */
 export function getSprite(u: Uniform, skin: string, pose: Pose, facing: 1 | -1, look: Look = 'fwd', ball = false): HTMLCanvasElement {

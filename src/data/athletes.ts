@@ -36,7 +36,7 @@ export interface Athlete {
    * coach's call (season/calls.ts). Unavailable, like an injury.
    */
   sitting?: boolean | 'call';
-  /** A real player from the team research (docs/ROSTERS.md). */
+  /** A named standout from the team profile (`TeamProfile.standouts`); the key is kept for saves. */
   real?: boolean;
 }
 

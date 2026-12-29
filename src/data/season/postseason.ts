@@ -1,7 +1,7 @@
 import type { Conference } from '../fbs/profile';
 
 /**
- * The playoff format. Seeds follow the final CFP rankings. The bracket is the next power of two, so a
+ * The playoff format. Seeds follow the final playoff rankings. The bracket is the next power of two, so a
  * 12-team field gives the top 4 seeds a first-round bye.
  */
 export const CFP_FORMAT = {
@@ -22,40 +22,39 @@ export interface BowlDef {
 }
 
 /**
- * Non-playoff bowls, best pick first. A starter list: the real lineup has about 40, and the New Year's Six
- * also host playoff games, which isn't modeled.
+ * Non-playoff bowls, best pick first. Playoff games aren't hosted by bowls.
  */
 export const BOWLS: BowlDef[] = [
-  { name: 'Citrus Bowl', tieIns: ['SEC', 'Big Ten'] },
-  { name: 'Alamo Bowl', tieIns: ['Big 12', 'Pac-12'] },
-  { name: 'Gator Bowl', tieIns: ['SEC', 'ACC'] },
-  { name: 'Pop-Tarts Bowl', tieIns: ['ACC', 'Big 12'] },
-  { name: 'Holiday Bowl', tieIns: ['Pac-12', 'ACC'] },
-  { name: 'ReliaQuest Bowl', tieIns: ['SEC', 'Big Ten'] },
-  { name: 'Music City Bowl', tieIns: ['SEC', 'Big Ten'] },
-  { name: 'Texas Bowl', tieIns: ['SEC', 'Big 12'] },
-  { name: 'Las Vegas Bowl', tieIns: ['Big Ten', 'Pac-12'] },
-  { name: 'Liberty Bowl', tieIns: ['SEC', 'Big 12'] },
-  { name: 'Pinstripe Bowl', tieIns: ['ACC', 'Big Ten'] },
-  { name: 'Sun Bowl', tieIns: ['ACC', 'Pac-12'] },
-  { name: 'Military Bowl', tieIns: ['ACC', 'American'] },
-  { name: 'Armed Forces Bowl', tieIns: ['American', 'Big 12'] },
-  { name: 'Birmingham Bowl', tieIns: ['American', 'SEC'] },
-  { name: 'First Responder Bowl', tieIns: ['American', 'C-USA'] },
-  { name: 'LA Bowl', tieIns: ['Mountain West', 'Pac-12'] },
-  { name: 'Hawaii Bowl', tieIns: ['Mountain West', 'American'] },
-  { name: 'Arizona Bowl', tieIns: ['Mountain West', 'MAC'] },
-  { name: 'Camellia Bowl', tieIns: ['Sun Belt', 'MAC'] },
-  { name: 'New Orleans Bowl', tieIns: ['Sun Belt', 'C-USA'] },
-  { name: 'Boca Raton Bowl', tieIns: ['American', 'MAC'] },
-  { name: 'Cure Bowl', tieIns: ['Sun Belt', 'American'] },
-  { name: 'Frisco Bowl', tieIns: ['American', 'Mountain West'] },
-  { name: 'Myrtle Beach Bowl', tieIns: ['Sun Belt', 'C-USA'] },
-  { name: 'Potato Bowl', tieIns: ['Mountain West', 'MAC'] },
-  { name: 'Bahamas Bowl', tieIns: ['C-USA', 'MAC'] },
-  { name: 'GameAbove Sports Bowl', tieIns: ['MAC', 'Big Ten'] },
-  { name: 'New Mexico Bowl', tieIns: ['Mountain West', 'C-USA'] },
-  { name: 'Independence Bowl', tieIns: [null, null] },
-  { name: 'Fenway Bowl', tieIns: ['ACC', 'American'] },
-  { name: 'Duke\'s Mayo Bowl', tieIns: ['ACC', 'SEC'] },
+  { name: 'Grapefruit Bowl', tieIns: ['Magnolia', 'Big Eighteen'] },
+  { name: 'Riverwalk Bowl', tieIns: ['Big Sixteen', 'Pacific Rim'] },
+  { name: 'First Coast Bowl', tieIns: ['Magnolia', 'Coast to Coast'] },
+  { name: 'Toaster Pastry Bowl', tieIns: ['Coast to Coast', 'Big Sixteen'] },
+  { name: 'Harbor Bowl', tieIns: ['Pacific Rim', 'Coast to Coast'] },
+  { name: 'Generic Insurance Co. Bowl', tieIns: ['Magnolia', 'Big Eighteen'] },
+  { name: 'Honky-Tonk Bowl', tieIns: ['Magnolia', 'Big Eighteen'] },
+  { name: 'Space City Bowl', tieIns: ['Magnolia', 'Big Sixteen'] },
+  { name: 'Neon Bowl', tieIns: ['Big Eighteen', 'Pacific Rim'] },
+  { name: 'Riverboat Bowl', tieIns: ['Magnolia', 'Big Sixteen'] },
+  { name: 'Borough Bowl', tieIns: ['Coast to Coast', 'Big Eighteen'] },
+  { name: 'Border Bowl', tieIns: ['Coast to Coast', 'Pacific Rim'] },
+  { name: 'Chesapeake Bowl', tieIns: ['Coast to Coast', 'Continental'] },
+  { name: 'Salute Bowl', tieIns: ['Continental', 'Big Sixteen'] },
+  { name: 'Vulcan Bowl', tieIns: ['Continental', 'Magnolia'] },
+  { name: 'Frontline Bowl', tieIns: ['Continental', 'Interstate'] },
+  { name: 'Palm Tree Bowl', tieIns: ['High Desert', 'Pacific Rim'] },
+  { name: 'Island Bowl', tieIns: ['High Desert', 'Continental'] },
+  { name: 'Saguaro Bowl', tieIns: ['High Desert', 'Rust Belt'] },
+  { name: 'Azalea Bowl', tieIns: ['Sunrise', 'Rust Belt'] },
+  { name: 'Gumbo Bowl', tieIns: ['Sunrise', 'Interstate'] },
+  { name: 'Early Bird Bowl', tieIns: ['Continental', 'Rust Belt'] },
+  { name: 'Turnpike Bowl', tieIns: ['Sunrise', 'Continental'] },
+  { name: 'Strip Mall Bowl', tieIns: ['Continental', 'High Desert'] },
+  { name: 'Mini Golf Bowl', tieIns: ['Sunrise', 'Interstate'] },
+  { name: 'Spud Bowl', tieIns: ['High Desert', 'Rust Belt'] },
+  { name: 'Conch Bowl', tieIns: ['Interstate', 'Rust Belt'] },
+  { name: 'Assembly Line Bowl', tieIns: ['Rust Belt', 'Big Eighteen'] },
+  { name: 'Green Chile Bowl', tieIns: ['High Desert', 'Interstate'] },
+  { name: 'Ark-La-Tex Bowl', tieIns: [null, null] },
+  { name: 'Chowder Bowl', tieIns: ['Coast to Coast', 'Continental'] },
+  { name: 'Condiment Bowl', tieIns: ['Coast to Coast', 'Magnolia'] },
 ];

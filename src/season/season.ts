@@ -42,6 +42,7 @@ import type { GameStory } from './story';
 import { engineGame, type EngineTeamIn, type SnapWatch } from './engineGame';
 import type { DriveLog, GameResult, InjuryEvent, SeasonConfig, SeasonGame, SeasonState, SeasonSummary, TeamState } from './types';
 import { baseRoster, seasonRng, squadFor, staffFor } from './world';
+import { TROPHY } from '../data/world';
 
 /**
  * The season loop. `advanceWeek` runs one week as an ordered list of steps; each step is a plain
@@ -88,7 +89,7 @@ export function newSeason(config: SeasonConfig, seed: number, year: number = CAL
   state.games = generateSchedule(TEAMS, year, seasonRng(state, 'schedule'));
   const pre = apPoll(state, 0).poll;
   state.polls.push(pre);
-  state.news.push({ week: 0, kind: 'poll', teams: [pre.ranks[0].team], text: `${teamById(pre.ranks[0].team).school} opens ${year} at No. 1 in the preseason AP poll` });
+  state.news.push({ week: 0, kind: 'poll', teams: [pre.ranks[0].team], text: `${teamById(pre.ranks[0].team).school} opens ${year} at No. 1 in the preseason press poll` });
   // A class only matters with a next season to enroll in.
   if (config.length === 'open') openRecruiting(state);
   // The new year's opener: who arrived, who replaces whom (season/offseasonMoments.ts).
@@ -423,7 +424,7 @@ function selection(state: SeasonState, week: number): void {
   const heisman = state.awards.find((a) => a.id === 'heisman')?.finalists[0];
   state.news.push({ week, kind: 'postseason', teams: field, text: `PLAYOFF FIELD: ${field.map((id, i) => `${i + 1}. ${teamById(id).abbr}`).join(' ')}` });
   state.news.push({ week, kind: 'postseason', teams: [], text: `${bowls.length} bowl games set` });
-  if (heisman) state.news.push({ week, kind: 'heisman', teams: [heisman.team], text: `${heisman.name} (${teamById(heisman.team).school}) wins the Heisman Trophy` });
+  if (heisman) state.news.push({ week, kind: 'heisman', teams: [heisman.team], text: `${heisman.name} (${teamById(heisman.team).school}) wins the ${TROPHY}` });
 }
 
 /** The season's rows with each team's story facts (season/programStory.ts). */

@@ -1,4 +1,5 @@
 import { TEAMS, teamById } from '../data/teams';
+import { worldVersion } from '../world/registry';
 import type { SeasonState, SeasonSummary } from './types';
 import { attentionStanding } from './attention';
 import { heismanStanding } from './heisman';
@@ -23,7 +24,15 @@ import { heismanStanding } from './heisman';
 export const STANDING = { recentW: 0.6, decay: 0.75, seasons: 8, ap: { base: 5, slope: 0.2 }, conf: 3 };
 
 /** League prestige, sorted: the quantile map's target. */
-const PRESTIGE_SORTED = TEAMS.map((t) => t.profile.prestige).sort((a, b) => a - b);
+/** The league's prestige, lowest first: rebuilt when a world changes it (world/registry.ts). */
+const prestigeSorted = (() => {
+  let at = -1;
+  let list: number[] = [];
+  return () => {
+    if (at !== worldVersion()) [at, list] = [worldVersion(), TEAMS.map((t) => t.profile.prestige).sort((a, b) => a - b)];
+    return list;
+  };
+})();
 
 const scoreCache = new WeakMap<SeasonSummary, Map<string, number>>();
 
@@ -46,7 +55,8 @@ function seasonScores(h: SeasonSummary): Map<string, number> {
   const out = new Map<string, number>();
   order.forEach(([id], i) => {
     const q = (i + 0.5) / n;
-    out.set(id, PRESTIGE_SORTED[Math.min(n - 1, Math.floor(q * PRESTIGE_SORTED.length))]);
+    const sorted = prestigeSorted();
+    out.set(id, sorted[Math.min(n - 1, Math.floor(q * sorted.length))]);
   });
   scoreCache.set(h, out);
   return out;

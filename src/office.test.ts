@@ -26,7 +26,7 @@ const box = () => ({
   players: [],
 });
 
-const year = (y: Partial<TeamYear>): TeamYear => ({ conf: 'SEC', w: 6, l: 6, cw: 4, cl: 4, hc: 'YOU', ...y });
+const year = (y: Partial<TeamYear>): TeamYear => ({ conf: 'Magnolia', w: 6, l: 6, cw: 4, cl: 4, hc: 'YOU', ...y });
 
 describe('coach office', () => {
   it('a season earns the game ball and every conference title it won', () => {
@@ -83,7 +83,7 @@ describe('coach office', () => {
   });
 
   it('places items deterministically and stores what does not fit', () => {
-    const items: OfficeItem[] = Array.from({ length: 40 }, (_, i) => ({ id: 'conf', key: `conf:${i}`, year: 2026 + i, team: USER, rev: i + 1, data: { conf: 'SEC', us: 1, them: 0, vs: 'auburn' } }));
+    const items: OfficeItem[] = Array.from({ length: 40 }, (_, i) => ({ id: 'conf', key: `conf:${i}`, year: 2026 + i, team: USER, rev: i + 1, data: { conf: 'Magnolia', us: 1, them: 0, vs: 'auburn' } }));
     for (let t = 0; t < ROOMS.length; t++) {
       const a = layoutOffice(items, t);
       const b = layoutOffice([...items].reverse(), t);

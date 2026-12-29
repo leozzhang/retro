@@ -1,5 +1,5 @@
 import { CONFERENCES, type Conference } from '../data/fbs/profile';
-import { CONF_RULES } from '../data/season/conferences';
+import { CONF_RULES, isIndependent } from '../data/season/conferences';
 import { BOWL_WINS, BOWLS, CFP_FORMAT } from '../data/season/postseason';
 import { teamById } from '../data/teams';
 import { records, standings, winner } from './standings';
@@ -22,7 +22,7 @@ export function confChampGames(state: SeasonState, week: number): SeasonGame[] {
 export function champions(state: SeasonState): Map<Conference, string> {
   const out = new Map<Conference, string>();
   for (const c of CONFERENCES) {
-    if (c === 'Independent') continue;
+    if (isIndependent(c)) continue;
     const game = state.games.find((g) => g.kind === 'champ' && g.name === `${c} Championship` && g.result);
     const w = game ? winner(game) : standings(state, c)[0]?.team;
     if (w) out.set(c, w);
@@ -77,7 +77,7 @@ export function bracketGames(state: SeasonState, week: number): SeasonGame[] {
       continue;
     }
     const [home, away] = seedOf(b, x) < seedOf(b, y) ? [x, y] : [y, x];
-    const name = next.length === 1 ? 'CFP National Championship' : next.length === 2 ? 'CFP Semifinal' : next.length === 4 ? 'CFP Quarterfinal' : 'CFP First Round';
+    const name = next.length === 1 ? 'National Championship' : next.length === 2 ? 'Playoff Semifinal' : next.length === 4 ? 'Playoff Quarterfinal' : 'Playoff First Round';
     out.push({
       id: `${state.year}-w${week}-cfp-r${r}-${i}`, week, home, away, kind: 'cfp', neutral: r >= CFP_FORMAT.campusRounds,
       name, round: r, slot: i,

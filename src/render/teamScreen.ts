@@ -479,7 +479,7 @@ function drawCard(
   // The overall, big: what he plays at when he's banged up, with his healthy overall under it.
   text(g, String(sore ? playing : ovr), CARD_R - 10, CARD_TOP + 8, { size: 16, align: 'right', color: sore ? ORANGE : ovrColor(ovr) });
   text(g, sore ? `${a.pos} OVR (${ovr} HEALTHY)` : `${a.pos} OVR`, CARD_R - 10, CARD_TOP + 28, { align: 'right', color: DIM, shadow: false });
-  if (a.real) text(g, 'REAL PLAYER', CARD_R - 10, CARD_TOP + 40, { align: 'right', color: GOLD, shadow: false });
+  if (a.real) text(g, 'STANDOUT', CARD_R - 10, CARD_TOP + 40, { align: 'right', color: GOLD, shadow: false });
 
   // Level, XP toward the next one, and the XP multiplier (hover for its parts).
   const mult = xpMultiplier(a, p, moraleOf(mc.ts, a));

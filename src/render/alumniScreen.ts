@@ -598,7 +598,7 @@ function left(p: AlumPlaque, cls?: string): { t: string; c: string } {
   if (e.kind === 'grad') return { t: `GRADUATED ${e.year}`, c: '#cfd6df' };
   if (e.kind === 'declare') return { t: `DECLARED ${e.year}, UNDRAFTED`, c: '#cfd6df' };
   if (e.kind === 'transfer') return { t: `TRANSFERRED TO ${e.to ? teamById(e.to).abbr : '?'} (${e.year})`, c: RED };
-  return { t: `LEFT FBS (${e.year})`, c: RED };
+  return { t: `DROPPED DOWN (${e.year})`, c: RED };
 }
 
 const ROLE: Record<CareerRole, string> = { starter: 'STR', rotation: 'ROT', reserve: 'RES', dnp: 'DNP' };

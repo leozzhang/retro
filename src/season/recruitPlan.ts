@@ -1,4 +1,5 @@
 import type { Athlete } from '../data/athletes';
+import { worldCache } from '../world/registry';
 import { templateValue } from '../data/athletes';
 import { OVR_WEIGHTS, type Position } from '../data/positions';
 import type { RatingKey } from '../data/ratings';
@@ -195,7 +196,7 @@ export function hoursOf(plan: RecruitPlan | undefined): Record<Bucket, number> {
   return h;
 }
 
-const cache = new Map<string, StaffTime>();
+const cache = worldCache(new Map<string, StaffTime>());
 
 /** The staff's numbers under a plan (undefined: the default, today's constants). */
 export function staffTime(plan: RecruitPlan | undefined): StaffTime {
