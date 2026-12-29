@@ -10,7 +10,7 @@ import { squadFor } from '../season/world';
 import { drawHint } from './hud';
 import { ovrColor } from './rosterScreen';
 import { inBox } from './teamScreen';
-import { text } from './text';
+import { text, fitCell } from './text';
 
 /**
  * Redshirt requests (season/redshirts.ts): the week's players asking to sit out the year, one screen.
@@ -77,7 +77,7 @@ export function drawRedshirts(g: CanvasRenderingContext2D, s: SeasonState, v: Re
     g.fillRect(r.x, r.y, 2, r.h);
     const y = r.y + 6;
     text(g, `${i + 1}`, r.x + 10, y, { color: DIM, shadow: false });
-    text(g, `${a.pos} ${athleteName(a).toUpperCase()}`.slice(0, 26), r.x + 32, y, { color: '#ffffff', shadow: false });
+    fitCell(g, `${a.pos} ${athleteName(a).toUpperCase()}`, r.x + 32, y, 208, { color: '#ffffff', shadow: false });
     text(g, classLabel(a), 300, y, { color: SOFT, shadow: false });
     const o = overall(a.r, a.pos);
     text(g, `${o}`, 356, y, { color: ovrColor(o), shadow: false });

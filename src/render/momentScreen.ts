@@ -10,7 +10,7 @@ import {
   slam, SOFT, spotlight, starPips, trophy, wrap,
 } from './momentArt';
 import type { Pose } from './sprites';
-import { text } from './text';
+import { text, fitCell, wrapFit, fitSize } from './text';
 import { LABELS, TROPHY_SHORT_UP, TROPHY_UP } from '../data/world';
 
 /**
@@ -134,7 +134,7 @@ function drawFrame(g: CanvasRenderingContext2D, m: Moment, v: WrapView, story: S
     g.fillStyle = i === v.i ? GOLD : i < v.i ? SOFT : '#2a3546';
     g.fillRect(VIEW_W - 10 - (n - i) * 10, 6, 7, 6);
   }
-  if (m.arc && m.kind !== 'decision' && story) text(g, `STORYLINE: ${story.title}`.slice(0, 36), CX, 5, { align: 'center', color: SOFT, shadow: false });
+  if (m.arc && m.kind !== 'decision' && story) fitCell(g, `STORYLINE: ${story.title}`, CX, 5, 288, { align: 'center', color: SOFT, shadow: false });
   const done = v.t >= sceneDur(m);
   if (m.kind === 'decision' && story?.decision && story.decision.chosen === undefined) {
     const keys = story.decision.options.length > 2 ? '1 / 2 / 3' : '1 / 2';
@@ -324,7 +324,8 @@ function drawLadder(g: CanvasRenderingContext2D, m: Moment, team: Team, t: numbe
   }
   const x = 300;
   slam(g, m.title, x, 26, seg(t, 0.15, 0.35), fit(m.title, 330), GOLD, 'left');
-  rise(g, m.sub.slice(0, 40), x, 64, seg(t, 0.35, 0.3), { color: '#ffffff' });
+  const sub = wrapFit(m.sub, Math.floor((VIEW_W - x - 8) / 8), 1);
+  sub.lines.forEach((l, i) => rise(g, l, x, 64 + i * 9, seg(t, 0.35, 0.3), { color: '#ffffff', size: sub.size }));
   (m.rows ?? []).forEach((r, i) => {
     const f = ease(seg(t, 0.5 + i * 0.12, 0.35));
     if (f <= 0) return;
@@ -336,7 +337,7 @@ function drawLadder(g: CanvasRenderingContext2D, m: Moment, team: Team, t: numbe
     g.fillRect(rx, y, 320, 22);
     g.fillStyle = r.team ? teamById(r.team).colors.primary : DIM;
     g.fillRect(rx, y, 3, 22);
-    text(g, r.text.slice(0, 22), rx + 10, y + 7, { color: r.me ? GOLD : '#ffffff', shadow: false });
+    fitCell(g, r.text, rx + 10, y + 7, 176, { color: r.me ? GOLD : '#ffffff', shadow: false });
     if (r.val) text(g, r.val, rx + 270, y + 7, { color: SOFT, align: 'right', shadow: false });
     if (r.mv !== undefined) moveMark(g, r.mv, rx + 284, y + 7);
     g.restore();
@@ -385,7 +386,7 @@ function drawTiles(g: CanvasRenderingContext2D, m: Moment, team: Team, t: number
     g.fillStyle = r.me ? GOLD : GREEN;
     g.fillRect(x, y + (1 - f) * 10, 2, 34);
     const [name, pos] = [r.text.slice(0, r.text.lastIndexOf(' ')), r.text.slice(r.text.lastIndexOf(' ') + 1)];
-    text(g, name.slice(0, 17), x + 8, y + 6, { color: '#ffffff', shadow: false });
+    fitCell(g, name, x + 8, y + 6, 136, { color: '#ffffff', shadow: false });
     text(g, pos + (r.me && lvl ? '  BREAKTHROUGH' : ''), x + 8, y + 20, { color: r.me ? GOLD : SOFT, shadow: false });
     text(g, r.val ?? '', x + w - 8, y + 10, { size: lvl || /^\d+\*?$/.test(r.val ?? '') ? 16 : 8, color: lvl ? GREEN : r.me ? GOLD : '#ffffff', align: 'right' });
     g.restore();
@@ -414,7 +415,7 @@ function drawAround(g: CanvasRenderingContext2D, m: Moment, team: Team, t: numbe
       g.fillRect(x + 22, y, 2, 28);
     }
     const hot = r.text.startsWith('UPSET') ? '#ff9a5a' : r.text.startsWith(`${TROPHY_SHORT_UP}`) ? '#9ad7ff' : r.text.startsWith('BREAKOUT') ? GOLD : '#ffffff';
-    text(g, r.text.slice(0, 50), x + 34, y + 10, { color: r.me ? GOLD : hot, shadow: false });
+    fitCell(g, r.text, x + 34, y + 10, 400, { color: r.me ? GOLD : hot, shadow: false });
     if (r.val) text(g, r.val, x + 508, y + 10, { color: SOFT, align: 'right', shadow: false });
     else if (r.mv !== undefined) moveMark(g, r.mv, x + 490, y + 10);
     g.restore();
@@ -449,9 +450,9 @@ function drawPreview(g: CanvasRenderingContext2D, m: Moment, team: Team, t: numb
     g.fillRect(40, y, VIEW_W - 80, step - 4);
     g.fillStyle = r.me ? GOLD : team.colors.primary;
     g.fillRect(40, y, 3, step - 4);
-    text(g, r.text.slice(0, 34), 52, y + 4, { color: r.me ? GOLD : '#ffffff', shadow: false });
+    fitCell(g, r.text, 52, y + 4, 272, { color: r.me ? GOLD : '#ffffff', shadow: false });
     // 68 characters end inside the card (it ends at VIEW_W - 40).
-    text(g, (r.val ?? '').slice(0, 68), 52, y + 15, { color: SOFT, shadow: false, size: 8 });
+    fitCell(g, (r.val ?? ''), 52, y + 15, 544, { color: SOFT, shadow: false, size: 8 });
     g.restore();
   });
 }
@@ -497,9 +498,10 @@ function drawStory(g: CanvasRenderingContext2D, m: Moment, team: Team, t: number
     const f = seg(t, 0.9 + i * 0.1, 0.3);
     const col = b.tone === 'up' ? GREEN : b.tone === 'down' ? RED : SOFT;
     rise(g, `WK ${b.week}`, bx, y + row * 11, f, { color: DIM, shadow: false });
-    for (const w of wrap(b.text, p ? 33 : 50).slice(0, 2)) {
+    const bt = wrapFit(b.text, p ? 33 : 50, 2);
+    for (const w of bt.lines) {
       if (y + row * 11 > 300) return;
-      rise(g, w, bx + 48, y + row * 11, f, { color: col, shadow: false });
+      rise(g, w, bx + 48, y + row * 11, f, { color: col, shadow: false, size: bt.size });
       row++;
     }
   });
@@ -530,7 +532,8 @@ function drawDecision(g: CanvasRenderingContext2D, m: Moment, team: Team, t: num
     g.fillStyle = chosen || hot ? GOLD : team.colors.primary;
     g.fillRect(r.x, r.y, r.w, 2);
     text(g, `${i + 1}`, r.x + 10, r.y + 10, { color: DIM, shadow: false });
-    wrap(o.label, 32).slice(0, 2).forEach((w, j) => text(g, w, r.x + 26, r.y + 10 + j * 11, { color: chosen || hot ? GOLD : '#ffffff', shadow: false }));
+    const lab = wrapFit(o.label, 32, 2);
+    lab.lines.forEach((w, j) => text(g, w, r.x + 26, r.y + 10 + j * Math.round(11 * lab.scale), { color: chosen || hot ? GOLD : '#ffffff', shadow: false, size: lab.size }));
     const p = people.find((x) => x?.id === o.id);
     if (p) {
       hero(g, team, p.skin, r.x + 52, r.y + 128, 4, chosen ? 'cheer' : 'stand', 1);
@@ -544,7 +547,8 @@ function drawDecision(g: CanvasRenderingContext2D, m: Moment, team: Team, t: num
         text(g, 'OVR', r.x + 140, r.y + 76, { color: DIM, shadow: false });
       }
     }
-    wrap(o.sub, 32).slice(0, 4).forEach((w, j) => text(g, w, r.x + 12, r.y + 140 + j * 11, { color: SOFT, shadow: false }));
+    const os = wrapFit(o.sub, 32, 4);
+    os.lines.forEach((w, j) => text(g, w, r.x + 12, r.y + 140 + j * Math.round(11 * os.scale), { color: SOFT, shadow: false, size: os.size }));
     if (chosen) text(g, 'YOUR DECISION', r.x + r.w / 2, r.y + r.h - 14, { color: GOLD, align: 'center' });
     g.restore();
   });
@@ -554,7 +558,8 @@ function drawDecision(g: CanvasRenderingContext2D, m: Moment, team: Team, t: num
 function drawCall(g: CanvasRenderingContext2D, story: Storyline, team: Team, t: number, v: WrapView): void {
   const d = story.decision!;
   text(g, story.title, CX, 56, { color: GOLD, align: 'center', shadow: false });
-  wrap(d.prompt, 70).slice(0, 3).forEach((w, i) => rise(g, w, CX, 72 + i * 11, seg(t, 0.3, 0.3), { color: '#ffffff', align: 'center' }));
+  const pr = wrapFit(d.prompt, 70, 3);
+  pr.lines.forEach((w, i) => rise(g, w, CX, 72 + i * Math.round(11 * pr.scale), seg(t, 0.3, 0.3), { color: '#ffffff', align: 'center', size: pr.size }));
   const n = d.options.length;
   d.options.forEach((o, i) => {
     const r = decisionRect(i, n, true);
@@ -572,14 +577,16 @@ function drawCall(g: CanvasRenderingContext2D, story: Storyline, team: Team, t: 
     g.fillRect(r.x, r.y, r.w, 2);
     text(g, `${i + 1}`, r.x + 8, r.y + 10, { color: DIM, shadow: false });
     let y = r.y + 10;
-    for (const w of wrap(o.label, cols - 2).slice(0, 2)) {
-      text(g, w, r.x + 22, y, { color: chosen || hot ? GOLD : '#ffffff', shadow: false });
-      y += 11;
+    const lab = wrapFit(o.label, cols - 2, 2);
+    for (const w of lab.lines) {
+      text(g, w, r.x + 22, y, { color: chosen || hot ? GOLD : '#ffffff', shadow: false, size: lab.size });
+      y += Math.round(11 * lab.scale);
     }
     y += 6;
-    for (const w of wrap(o.sub, cols).slice(0, 4)) {
-      text(g, w, r.x + 10, y, { color: SOFT, shadow: false });
-      y += 11;
+    const os = wrapFit(o.sub, cols, 4);
+    for (const w of os.lines) {
+      text(g, w, r.x + 10, y, { color: SOFT, shadow: false, size: os.size });
+      y += Math.round(11 * os.scale);
     }
     y += 8;
     const fx = o.fx ?? [];
@@ -624,7 +631,7 @@ function drawCommit(g: CanvasRenderingContext2D, m: Moment, team: Team, t: numbe
   hero(g, locked ? to : NEUTRAL, p.skin, 130, FLOOR, 6, locked && ours ? 'cheer' : 'stand', 1);
   const x = 260;
   rise(g, m.lines[0] ?? '', x, 24, seg(t, 0.05, 0.3), { color: SOFT });
-  rise(g, `${p.pos} ${p.name}`.slice(0, 22), x, 40, seg(t, 0.15, 0.3), { color: '#ffffff', size: 16 });
+  rise(g, `${p.pos} ${p.name}`, x, 40, seg(t, 0.15, 0.3), { color: '#ffffff', size: fitSize(g, `${p.pos} ${p.name}`, VIEW_W - x - 8, [16, 12, 8, 6]) });
   if (t >= 0.25) starPips(g, p.stars, x, 64);
   rise(g, p.rank ? `NO. ${p.rank} NATIONALLY` : '', x + 54, 64, seg(t, 0.3, 0.3), { color: GOLD });
   rise(g, p.home, x, 80, seg(t, 0.35, 0.3), { color: DIM });
@@ -685,7 +692,7 @@ function drawSigning(g: CanvasRenderingContext2D, m: Moment, team: Team, t: numb
   if (m.tier >= 3 && t >= 0.8) confetti(g, m.id, t - 0.8, [GOLD, '#ffffff', team.colors.primary], 60);
   const x = 300;
   slam(g, m.title, x, 26, seg(t, 0.2, 0.4), 32, GOLD, 'left');
-  rise(g, `${p.pos} ${p.name}`.slice(0, 20), x, 70, seg(t, 0.5, 0.3), { color: '#ffffff', size: 16 });
+  rise(g, `${p.pos} ${p.name}`, x, 70, seg(t, 0.5, 0.3), { color: '#ffffff', size: fitSize(g, `${p.pos} ${p.name}`, VIEW_W - x - 8, [16, 12, 8, 6]) });
   if (t >= 0.6) starPips(g, p.stars, x, 96);
   lines(g, m.lines, x, 122, t, 0.9, 'left', 40);
 }
@@ -706,8 +713,10 @@ function drawList(g: CanvasRenderingContext2D, m: Moment, team: Team, t: number)
     g.fillRect(x, y, VIEW_W - 80, 26);
     g.fillStyle = teamById(r.team ?? m.team).colors.primary;
     g.fillRect(x, y, 6, 26);
-    const ls = r.val ? [r.text, r.val] : wrap(r.text, 66).slice(0, 2);
-    ls.forEach((w, j) => text(g, w.slice(0, 66), x + 14, y + (ls.length > 1 ? 4 + j * 11 : 9), { color: j === 0 ? (r.me ? GOLD : '#ffffff') : r.val ? SOFT : '#ffffff', shadow: false }));
+    const wf = wrapFit(r.text, 66, 2);
+    const ls = r.val ? [r.text, r.val] : wf.lines;
+    const step = r.val ? 11 : Math.round(11 * wf.scale);
+    ls.forEach((w, j) => fitCell(g, w, x + 14, y + (ls.length > 1 ? 4 + j * step : 9), 528, { color: j === 0 ? (r.me ? GOLD : '#ffffff') : r.val ? SOFT : '#ffffff', shadow: false, ...(r.val ? {} : { size: wf.size }) }));
     g.restore();
   });
 }

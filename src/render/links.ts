@@ -2,7 +2,8 @@ import { athleteName } from '../data/depth';
 import { teamById } from '../data/teams';
 import type { NewsItem, SeasonState } from '../season/types';
 import { squadFor } from '../season/world';
-import { text, type TextOpts } from './text';
+import { text, type TextOpts, fitCell, fitSize, textWidth } from './text';
+import { auditSqueeze } from './uiAudit';
 
 /**
  * Clickable names: team names open the team's program page, player names his card, coach names his
@@ -66,6 +67,24 @@ export function linkText(g: CanvasRenderingContext2D, s: string, x: number, y: n
   if (hot) {
     g.fillStyle = GOLD;
     g.fillRect(Math.round(x0), Math.round(y) + size + 1, w, 1);
+  }
+}
+
+/** `linkText` in a cell `maxW` wide, fitted like `fitCell` (smaller, then narrowed); its hover box is what's drawn. */
+export function linkCell(g: CanvasRenderingContext2D, s: string, x: number, y: number, maxW: number, o: TextOpts, link: Link | undefined): void {
+  if (!link) {
+    fitCell(g, s, x, y, maxW, o);
+    return;
+  }
+  const big = o.size ?? 8;
+  const size = fitSize(g, s, maxW, [big, big - 1, big - 2].filter((z) => z >= 6));
+  const w = Math.min(maxW, textWidth(g, s, size));
+  const x0 = o.align === 'center' ? x - w / 2 : o.align === 'right' ? x - w : x;
+  const hot = addLink(x0, y, w, size, link);
+  fitCell(g, s, x, y, maxW, hot ? { ...o, color: GOLD } : o);
+  if (hot) {
+    g.fillStyle = GOLD;
+    g.fillRect(Math.round(x0), Math.round(y) + big + 1, w, 1);
   }
 }
 
@@ -155,25 +174,32 @@ export function wrapSpans(s: string, spans: Span[], n: number): RichLine[] {
   const out: RichLine[] = [];
   let line = '';
   let map: number[] = [];
+  // A span split over lines (a long name) links its part on each.
   const flush = () => {
     const spansIn: Span[] = [];
     for (const sp of spans) {
-      const j = map.indexOf(sp.start);
-      if (j >= 0) spansIn.push({ start: j, len: sp.len, link: sp.link });
+      const js = map.flatMap((o, j) => (o >= sp.start && o < sp.start + sp.len ? [j] : []));
+      if (js.length) spansIn.push({ start: js[0], len: js.length, link: sp.link });
     }
     out.push({ t: line.split(NBSP).join(' '), spans: spansIn });
   };
+  const next = () => {
+    flush();
+    line = '  ';
+    map = [-1, -1];
+  };
   for (const { w, at } of words) {
-    if (line && (line + ' ' + w).length > n) {
-      flush();
-      line = '  ';
-      map = [-1, -1];
-    } else if (line) {
+    if (line.trim() && (line + ' ' + w).length > n) next();
+    else if (line.trim()) {
       line += ' ';
       map.push(-1);
     }
-    for (let k = 0; k < w.length; k++) map.push(at + k);
-    line += w;
+    // A word longer than a line breaks where the line ends.
+    for (let k = 0; k < w.length; k++) {
+      if (line.length >= n && line.trim()) next();
+      map.push(at + k);
+      line += w[k];
+    }
   }
   if (line.trim()) flush();
   return out;
@@ -216,15 +242,30 @@ export function richText(state: SeasonState, t: string, teams: string[]): RichLi
 }
 
 /** A rich line at (x, y): its text, and its links (gold and underlined under the mouse). */
-export function drawRich(g: CanvasRenderingContext2D, l: RichLine, x: number, y: number, o: TextOpts): void {
-  text(g, l.t, x, y, o);
-  const size = o.size ?? 8;
+export function drawRich(g: CanvasRenderingContext2D, l: RichLine, x: number, y: number, o: TextOpts, maxW?: number): void {
+  // In `maxW`: smaller type (8 down to 6), then narrowed sideways, like `fitCell`; the links move with it.
+  const big = o.size ?? 8;
+  const size = maxW === undefined ? big : fitSize(g, l.t, maxW, [big, big - 1, big - 2].filter((z) => z >= 6));
+  const full = textWidth(g, l.t, size);
+  const k = maxW !== undefined && full > maxW ? Math.max(0.5, maxW / full) : 1;
+  if (k < 1) auditSqueeze(l.t, k);
+  const ty = y + Math.floor((big - size) / 2);
+  const put = (s: string, at: number, opts: TextOpts) => {
+    if (k === 1) return text(g, s, at, ty, { ...opts, size });
+    g.save();
+    g.translate(at, ty);
+    g.scale(k, 1);
+    text(g, s, 0, 0, { ...opts, size });
+    g.restore();
+  };
+  put(l.t, x, o);
+  const cw = (full / Math.max(1, l.t.length)) * k;
   for (const sp of l.spans) {
-    const x0 = x + sp.start * size;
-    const w = sp.len * size;
-    if (!addLink(x0, y, w, size, sp.link)) continue;
-    text(g, l.t.slice(sp.start, sp.start + sp.len), x0, y, { ...o, color: GOLD });
+    const x0 = x + sp.start * cw;
+    const w = sp.len * cw;
+    if (!addLink(x0, ty, w, size, sp.link)) continue;
+    put(l.t.slice(sp.start, sp.start + sp.len), x0, { ...o, color: GOLD });
     g.fillStyle = GOLD;
-    g.fillRect(Math.round(x0), Math.round(y) + size + 1, w, 1);
+    g.fillRect(Math.round(x0), Math.round(ty) + size + 1, w, 1);
   }
 }

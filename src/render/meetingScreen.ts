@@ -14,7 +14,8 @@ import { squadFor } from '../season/world';
 import { drawHint } from './hud';
 import { ovrColor } from './rosterScreen';
 import { inBox, wrap } from './teamScreen';
-import { text } from './text';
+import { text, fitCell } from './text';
+import { auditCut } from './uiAudit';
 
 /**
  * The coach's door (season/meetings.ts): this week's players who want a word, one at a time, after the
@@ -79,13 +80,34 @@ export function retentionLines(s: SeasonState, a: Pick<Athlete, 'id' | 'year' | 
   const fx = effectsText(a, ask);
   const out: { t: string; c: string }[] = [];
   const add = (label: string, body: string, c: string) => wrap(`${label} ${body}`, n).forEach((t) => out.push({ t, c }));
-  add('HE WANTS:', `${PROMISE_LABEL[ask]}. (YOU CAN OFFER ${PROMISE_LABEL[alt]} INSTEAD, BUT IT HOLDS HIM LESS.)`, GOLD);
+  // The counter is the OFFER button.
+  add('HE WANTS:', `${PROMISE_LABEL[ask]}. THE OFFER, ${PROMISE_LABEL[alt]}, HOLDS HIM LESS.`, GOLD);
   add('TO KEEP IT:', termsText(s, ask), '#ffffff');
   add('IF YOU KEEP IT:', fx.keep, GREEN);
   add('IF YOU BREAK IT:', fx.broken, RED);
   add('YOUR WORD:', `${wordLabel(credOf(s))}. ${openPromises(s).length} OF ${MEETINGS.cap} PROMISES OPEN.`, SOFT);
   return out;
 }
+
+/**
+ * A card's lines from `build(n)` (its text wrapped to `n` characters a line) between `y` and `bottom`: at 8 px,
+ * or rewrapped at 7 or 6 px when they need more rows. Anything still past the bottom is recorded as cut.
+ */
+export function drawCardLines(
+  g: CanvasRenderingContext2D, build: (n: number) => { t: string; c: string }[], n: number, x: number, y: number, bottom: number,
+): void {
+  for (const [size, step] of [[8, 10], [7, 9], [6, 8]] as const) {
+    const ls = build(Math.floor((n * 8) / size));
+    const rows = Math.floor((bottom - y) / step);
+    if (ls.length > rows && size !== 6) continue;
+    ls.slice(0, rows).forEach((l, i) => text(g, l.t, x, y + i * step, { color: l.c, shadow: false, size }));
+    if (ls.length > rows) auditCut(ls.map((l) => l.t).join(' '), ls.slice(0, rows).map((l) => l.t).join(' '));
+    return;
+  }
+}
+
+/** Lines wrapped to `n` characters, each in its color. */
+export const wrapLines = (ls: { t: string; c: string }[], n: number) => ls.flatMap((l) => wrap(l.t, n).map((t) => ({ t, c: l.c })));
 
 export function drawMeetings(g: CanvasRenderingContext2D, s: SeasonState, asks: MeetingAsk[], v: MeetingView): void {
   const team = teamById(s.config.userTeamId);
@@ -96,7 +118,7 @@ export function drawMeetings(g: CanvasRenderingContext2D, s: SeasonState, asks: 
   text(g, s.week <= 1 && !s.games.some((x) => x.result && (x.home === team.id || x.away === team.id)) ? 'CAMP MEETINGS' : 'PLAYER MEETINGS', 10, 6, { size: 8 });
   text(g, `${asks.length === 1 ? '1 PLAYER WANTS' : `${asks.length} PLAYERS WANT`} TO TALK TO YOU`, 10, 18, { color: '#e6e6e6' });
   text(g, `YOUR WORD: ${wordLabel(credOf(s))}`, VIEW_W - 10, 18, { align: 'right', color: GOLD });
-  if (v.note) text(g, v.note.slice(0, 78), VIEW_W / 2, 38, { align: 'center', color: GREEN, shadow: false });
+  if (v.note) fitCell(g, v.note, VIEW_W / 2, 38, 624, { align: 'center', color: GREEN, shadow: false });
   const ask = asks[0];
   const squad = squadFor(s, s.config.userTeamId);
   const a = ask && squad.athletes.find((x) => x.id === ask.id);
@@ -144,8 +166,8 @@ export function drawMeetings(g: CanvasRenderingContext2D, s: SeasonState, asks: 
   for (const o of open) {
     const p = squad.athletes.find((x) => x.id === o.id);
     const st = promiseStatus(s, o.id);
-    text(g, `${p ? `${p.pos} ${athleteName(p).toUpperCase()}` : o.id}`.slice(0, 22), CARD.x, y, { color: '#ffffff', shadow: false });
-    text(g, promiseProgressText(s, o.id).slice(0, 44), 200, y, { color: st ? STATUS_COLOR[st] : SOFT, shadow: false });
+    fitCell(g, `${p ? `${p.pos} ${athleteName(p).toUpperCase()}` : o.id}`, CARD.x, y, 176, { color: '#ffffff', shadow: false });
+    fitCell(g, promiseProgressText(s, o.id), 200, y, 352, { color: st ? STATUS_COLOR[st] : SOFT, shadow: false });
     y += 11;
   }
   drawHint(g, ask?.check ? '1 KEEP IT  2 TAKE IT BACK  F: LET YOUR STAFF HANDLE MEETINGS  ESC: LATER' : '1 PROMISE  2 HONEST  3 NOT NOW  F: LET YOUR STAFF HANDLE MEETINGS  ESC: LATER');

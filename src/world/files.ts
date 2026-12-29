@@ -20,8 +20,8 @@ interface DesktopWorlds {
   save(name: string, text: string): Promise<string | null>;
   /** Every world file in the worlds folder (a file at the top, or a folder with one file and its logos/). */
   scan(): Promise<Raw[]>;
-  /** Opens the worlds folder in the system's file browser. */
-  folder(): Promise<void>;
+  /** Opens the worlds folder in the system's file browser; an error message, or empty when it opened. */
+  folder(): Promise<string>;
   /** Writes the schema and the guide into the worlds folder. */
   setup(files: { name: string; text: string }[]): Promise<void>;
 }
@@ -76,8 +76,13 @@ export async function scanWorldsFolder(): Promise<Picked[]> {
   return d ? (await d.scan()).map(fromRaw) : [];
 }
 
-export async function openWorldsFolder(): Promise<void> {
-  await desktop()?.folder();
+export async function openWorldsFolder(): Promise<boolean> {
+  try {
+    const err = await desktop()?.folder();
+    return !err;
+  } catch {
+    return false;
+  }
 }
 
 /** Puts the schema and the guide in the worlds folder (desktop; at boot). */

@@ -17,8 +17,8 @@ import { records, recordText } from '../season/standings';
 import type { Progress, SeasonState } from '../season/types';
 import { drawHint } from './hud';
 import { ovrColor, shortName, stars } from './rosterScreen';
-import { linkText, playerLink } from './links';
-import { text } from './text';
+import { playerLink, linkCell } from './links';
+import { text, fitCell, nameFit, wrapFit } from './text';
 
 /**
  * The team page: a depth chart per position on the left (player tabs you drag to reorder, with the
@@ -154,18 +154,8 @@ export function inBox(b: { x: number; y: number; w: number; h: number }, x: numb
   return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
 }
 
-export function wrap(s: string, n: number): string[] {
-  const out: string[] = [];
-  let line = '';
-  for (const w of s.split(' ')) {
-    if (line && (line + ' ' + w).length > n) {
-      out.push(line);
-      line = w;
-    } else line = line ? `${line} ${w}` : w;
-  }
-  if (line) out.push(line);
-  return out;
-}
+/** The shared wrap (render/text.ts), kept here for this file's importers. */
+export { wrap } from './text';
 
 export function drawTeam(g: CanvasRenderingContext2D, s: SeasonState, squad: Squad, v: TeamView): void {
   g.fillStyle = '#0d1117';
@@ -291,7 +281,7 @@ function drawPlayerTab(
   // Unhappy: a small frown between his number and his name.
   if (o.unhappy) face(g, x + 71, ty + 1, -1, 5);
   const rs = redshirting(a);
-  text(g, shortName(a, 13), x + 78, ty, { color: rs ? SOFT : hurt ? RED : a.real ? GOLD : '#ffffff' });
+  fitCell(g, nameFit(g, shortName(a), 104), x + 78, ty, 104, { color: rs ? SOFT : hurt ? RED : a.real ? GOLD : '#ffffff' });
   // Banged up: his health where his position goes.
   if (!hurt && hp < 100) text(g, `${hp}%`, x + 190, ty, { color: ORANGE, shadow: false });
   else text(g, a.pos, x + 190, ty, { color: SOFT, shadow: false });
@@ -452,10 +442,10 @@ function drawCard(
 
   // Bio.
   // His name opens his page in the PLAYER REGISTRY.
-  linkText(g, athleteName(a).toUpperCase().slice(0, 34), x, CARD_TOP + 6, { color: a.real ? GOLD : '#ffffff' }, playerLink(s.config.userTeamId, a.id));
+  linkCell(g, athleteName(a).toUpperCase(), x, CARD_TOP + 6, 272, { color: a.real ? GOLD : '#ffffff' }, playerLink(s.config.userTeamId, a.id));
   text(g, `#${a.num}  ${a.pos}  ${archetypeLabel(a).toUpperCase()}`, x, CARD_TOP + 18, { color: ACCENT });
   text(g, `${classLabel(a)}   ${heightLabel(a.heightIn)}  ${a.weightLb} LB`, x, CARD_TOP + 30, { color: '#cfd6df' });
-  text(g, `${a.hometown.city}, ${a.hometown.state}`.toUpperCase().slice(0, 34), x, CARD_TOP + 42, { color: '#cfd6df' });
+  fitCell(g, `${a.hometown.city}, ${a.hometown.state}`.toUpperCase(), x, CARD_TOP + 42, 272, { color: '#cfd6df' });
   text(g, stars(a.stars), x, CARD_TOP + 54, { color: GOLD, shadow: false });
   text(g, `POT ${a.potential}  DEV ${DEV_LABEL[a.dev].toUpperCase()}`, x + 48, CARD_TOP + 54, { color: '#cfd6df' });
   const h = healthOf(a);
@@ -464,7 +454,7 @@ function drawCard(
   const start = slot ? `  STARTING ${slot}` : '';
   // Kept short of the XP bar; a banged-up starter's slot is on his tab.
   const status = a.sitting === 'call' ? 'SITS THIS GAME: YOUR CALL' : a.sitting ? 'REDSHIRTING: OUT FOR THE YEAR' : !healthy(a) ? `${outText(a.injury!)}: ${a.injury!.type}` : sore ? `BANGED UP: ${h}% HEALTH` : `HEALTHY${start}`;
-  text(g, status.slice(0, 30), x, CARD_TOP + 66, { color: a.sitting ? SOFT : !healthy(a) ? RED : sore ? ORANGE : GREEN });
+  fitCell(g, status, x, CARD_TOP + 66, 240, { color: a.sitting ? SOFT : !healthy(a) ? RED : sore ? ORANGE : GREEN });
   // An open promise from a meeting (season/meetings.ts) and how it's going, on the confidence row.
   let promise: { t: string; c: string } | undefined;
   if (p?.pr?.m && p.pr.year >= s.year) {
@@ -554,6 +544,6 @@ function drawCard(
     : overLvl
     ? xpBlurb(mult, practiceText(s, a))
     : `${info.label.toUpperCase()}: ${info.blurb.toUpperCase()}`;
-  const lines = wrap(blurb, 44).slice(0, 2);
-  lines.forEach((l, i) => text(g, l, x, CARD_BOTTOM - 22 + i * 11, { color: hovered || overLvl || overConf || overMorale ? '#ffffff' : SOFT, shadow: false }));
+  const bl = wrapFit(blurb, 44, 2);
+  bl.lines.forEach((l, i) => text(g, l, x, CARD_BOTTOM - 22 + i * Math.round(11 * bl.scale), { size: bl.size, color: hovered || overLvl || overConf || overMorale ? '#ffffff' : SOFT, shadow: false }));
 }

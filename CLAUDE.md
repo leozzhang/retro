@@ -32,6 +32,7 @@ npm run app:build   # release/: portable .exe, installer, and win-unpacked/ (the
 npm run worldhist   # the fictional world's program history -> src/data/fbs/history.ts (commit it); src/worldHistory.ts
 npm run realworld   # a real-FBS world file for local testing -> worlds-private/ (gitignored; never commit or ship it); docs/WORLDFILE.md
 WORLD=file.json npm run season   # any test or report run in a world file (src/world/testWorld.ts)
+npm run uitour      # every screen in the default and three stress worlds (names at the length limits, spaced, 1-3 letters) and four window sizes, screenshots and flags (cut, off-screen, overlapping, squeezed text) -> uitour.txt, uitour/ (~5 min; UITOUR_WORLDS, UITOUR_ONLY, UITOUR_SIZES); see docs/UI.md
 ```
 Controls are listed in [README.md](README.md).
 
@@ -95,6 +96,7 @@ Controls are listed in [README.md](README.md).
 - **World units are yards.** x runs 0–120 along the field: 0–10 is the user's end zone and 110–120 is the opponent's. The user always attacks toward +x. y runs 0–53.3 across the field, with 0 at the far (top) sideline.
 - **Rendering is in 640x360 view pixels;** the canvas holds `RENDER_SCALE` (2) device pixels for each, so fine detail can use half pixels (the office's `FINE` pass). Mouse coordinates are view pixels.
 - **Fixed 60 Hz timestep.** Each step, AI and user input set `player.want` (desired velocity), then `stepPlayer` accelerates toward it. Don't move players' positions directly; the exception is blockers anchored during an engagement.
+- **Text is never cut.** Lay it out to fit with the helpers in `render/text.ts` (`fitCell`, `nameFit`, `textPair`, `wrap`, `wrapFit`) instead of `slice`; a screen's `note` clears itself (`NOTE_SECS`). After changing a screen's layout, run `npm run uitour` (docs/UI.md).
 - **Separate data, sim and render.** Plays, routes and defensive calls are plain data in `data/`. Sim code never touches the DOM, so the balance harness can run it headlessly.
 - **Every rating must change something on the field.** Don't add a rating without the mechanic that reads it. Overall formulas (`OVR_WEIGHTS`) only weight ratings that matter at that position; check with `npm run ratings`.
 - **Team ratings are computed, never stored:** `teamRatings(squad)` from the healthy starters. The same goes for season records, standings, stats and award races (from game results), and season rosters (generated roster plus `teamState`).

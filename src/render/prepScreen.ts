@@ -13,7 +13,7 @@ import { drawMiniPlay, drawStar, type Box } from './playDiagram';
 import { starRect } from './playbookScreen';
 import { ovrColor, shortName } from './rosterScreen';
 import { CHEVRON, chevron, inBox, wrap } from './teamScreen';
-import { text } from './text';
+import { fitCell, fitText, text, nameFit } from './text';
 
 /**
  * The weekly prep page: the next opponent at a glance, their two-deep, the staff's scouting report
@@ -175,7 +175,8 @@ function drawOverview(g: CanvasRenderingContext2D, r: ScoutReport): void {
     const yy = y + (i + 1) * (LINE + 3);
     const won = g0.us > g0.them;
     text(g, `WK${String(g0.week).padStart(2)}`, rx, yy, { color: SOFT });
-    text(g, `${g0.site.padEnd(3)}${teamLabel(g0.opp).toUpperCase().slice(0, 17)}`, rx + 40, yy);
+    text(g, g0.site, rx + 40, yy);
+    fitCell(g, teamLabel(g0.opp).toUpperCase(), rx + 64, yy, VIEW_W - 12 - 96 - (rx + 64));
     text(g, `${won ? 'W' : 'L'} ${g0.us}-${g0.them}${g0.ot ? ' OT' : ''}`, VIEW_W - 12, yy, { align: 'right', color: won ? GREEN : RED });
   });
 
@@ -206,7 +207,7 @@ function drawRosterTab(g: CanvasRenderingContext2D, opp: Squad, page: number): v
       }
       const ovr = overall(fitRatings(a), SLOT_POS[slot]);
       text(g, String(a.num).padStart(2), x + 36, y, { color: SOFT });
-      text(g, shortName(a, 16), x + 64, y, { color: a.real ? GOLD : '#ffffff' });
+      fitCell(g, nameFit(g, shortName(a), 128), x + 64, y, 128, { color: a.real ? GOLD : '#ffffff' });
       text(g, String(ovr), x + 216, y, { align: 'right', color: ovrColor(ovr) });
       if (bangedUp(a)) text(g, `${Math.round(healthOf(a))}%`, x + 224, y, { color: ORANGE });
       else if (Math.abs(a.conf ?? 0) >= CHEVRON) chevron(g, x + 224, y + 2, (a.conf ?? 0) > 0);
@@ -216,8 +217,8 @@ function drawRosterTab(g: CanvasRenderingContext2D, opp: Squad, page: number): v
   col([...DEF_SLOTS, 'P'], 332, 'DEFENSE');
   const out = opp.athletes.filter((a) => !healthy(a) && (Object.values(opp.depth).some((ids) => ids[0] === a.id)));
   if (out.length) {
-    const names = out.slice(0, 5).map((a) => `${a.pos} ${shortName(a, 14)}`).join(', ');
-    text(g, `OUT: ${names}`.slice(0, 78), 12, 324, { color: RED });
+    const names = out.map((a) => `${a.pos} ${shortName(a)}`).join(', ');
+    fitText(g, `OUT: ${names}`, 12, 324, VIEW_W - 24, { color: RED });
   }
 }
 
@@ -243,10 +244,10 @@ function drawScouting(g: CanvasRenderingContext2D, r: ScoutReport, v: PrepView, 
     const hot = inBox(b, v.mx, v.my);
     g.fillStyle = hot ? '#1f2a3a' : '#151c27';
     g.fillRect(b.x, b.y, b.w, b.h);
-    text(g, p.name.toUpperCase().slice(0, 16), b.x + 4, b.y + 4, { color: '#ffffff' });
+    fitCell(g, p.name.toUpperCase(), b.x + 4, b.y + 4, 128, { color: '#ffffff' });
     const star = starRect(b);
     drawStar(g, star.x + 3, star.y + 2, starred.has(p.id), inBox(star, v.mx, v.my));
-    text(g, sg.why.slice(0, 25), b.x + 4, b.y + b.h - 11, { color: GOLD, shadow: false });
+    fitCell(g, sg.why, b.x + 4, b.y + b.h - 11, 200, { color: GOLD, shadow: false });
     drawMiniPlay(g, p, { x: b.x + 4, y: b.y + 15, w: b.w - 8, h: b.h - 28 }, false);
   });
 }

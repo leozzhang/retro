@@ -16,10 +16,10 @@ import { squadFor, staffFor } from '../season/world';
 import { alumniHint, drawAlumni, type AlumniView } from './alumniScreen';
 import { CAREER_HINT, drawCareer, type CareerView } from './careerScreen';
 import { drawHint } from './hud';
-import { drawRich, gameLink, linkText, newsRich, playerLink, teamLink, wrapSpans, type RichLine } from './links';
+import { drawRich, gameLink, linkText, newsRich, playerLink, teamLink, wrapSpans, type RichLine, linkCell } from './links';
 import { ovrColor } from './rosterScreen';
 import { drawStaffPage, STAFF_HINT, type StaffView } from './staffScreen';
-import { text } from './text';
+import { text, fitCell, textPair, nameFit } from './text';
 import { LABELS, TROPHY_SHORT_UP } from '../data/world';
 import { CONF_ABBR } from '../data/fbs/profile';
 
@@ -82,8 +82,7 @@ function card(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
   g.fillRect(x, y, w, h);
   g.fillStyle = RULE;
   g.fillRect(x, y + 14, w, 1);
-  text(g, title, x + 8, y + 4, { color: ACCENT, shadow: false });
-  if (right) text(g, right, x + w - 8, y + 4, { align: 'right', color: DIM, shadow: false });
+  textPair(g, title, right ?? '', x + 8, x + w - 8, y + 4, { color: ACCENT, shadow: false }, { color: DIM, shadow: false });
 }
 
 const plain = (t: string, n: number): string[] => wrapSpans(t, [], n).map((l) => l.t);
@@ -106,16 +105,14 @@ export function drawProgram(g: CanvasRenderingContext2D, s: SeasonState, v: Prog
 
   g.fillStyle = t.colors.primary;
   g.fillRect(0, 0, VIEW_W, 30);
-  text(g, `${rank ? `#${rank} ` : ''}${t.school.toUpperCase()} ${t.mascot.toUpperCase()}`, 10, 4, { size: 8 });
-  text(g, `${recordText(rec)} (${rec.cw}-${rec.cl} ${t.conference.toUpperCase()})  OVR ${tr.ovr}`, VIEW_W - 10, 4, { align: 'right', color: GOLD });
-  // Clipped to the room the tabs leave.
+  textPair(g, `${rank ? `#${rank} ` : ''}${t.school.toUpperCase()} ${t.mascot.toUpperCase()}`, `${recordText(rec)} (${rec.cw}-${rec.cl} ${t.conference.toUpperCase()})  OVR ${tr.ovr}`, 10, VIEW_W - 10, 4, {}, { color: GOLD });
+  // In the room the tabs leave.
   const tabsEnd = (() => {
     const b = programTabRect(programTabCount(s, v.team) - 1);
     return b.x + b.w;
   })();
   const hc = `HC ${ten.name}, ${ordinal(ten.year)} YR`;
-  const room = Math.floor((VIEW_W - 10 - tabsEnd - 8) / 8);
-  text(g, hc.length > room ? `${hc.slice(0, Math.max(0, room - 1))}.` : hc, VIEW_W - 10, 19, { align: 'right', color: '#e6e6e6' });
+  fitCell(g, hc, VIEW_W - 10, 19, VIEW_W - 10 - tabsEnd - 8, { align: 'right', color: '#e6e6e6' });
   PROGRAM_TABS.slice(0, programTabCount(s, v.team)).forEach((label, i) => {
     const b = programTabRect(i);
     const on = i === v.tab;
@@ -236,7 +233,7 @@ function drawTrophies(g: CanvasRenderingContext2D, t: Trophies): void {
   rows.slice(0, 6).forEach(([label, n, yr], i) => {
     const y = TOP + 20 + i * 11;
     const big = label === 'NATIONAL TITLES' && t.nat.length > 0;
-    text(g, label, x, y, { color: big ? GOLD : '#cfd6df', shadow: false });
+    fitCell(g, label, x, y, 150, { color: big ? GOLD : '#cfd6df', shadow: false });
     text(g, n, x + 196, y, { align: 'right', color: n === '0' || n === '0-0' ? DIM : big ? GOLD : '#ffffff', shadow: false });
     text(g, yr, right, y, { align: 'right', color: DIM, shadow: false });
   });
@@ -325,11 +322,15 @@ function drawHeadlines(g: CanvasRenderingContext2D, s: SeasonState, id: string):
   const list = headlines(s, id, 4);
   if (!list.length) text(g, 'NOTHING BIG YET', x, y, { color: DIM, shadow: false });
   for (const h of list) {
-    const lines = newsRich(s, h, chars).slice(0, 3);
-    if (y + 9 + lines.length * 10 > BOTTOM - 2) break;
+    // Three lines at 8 px, or the whole item at 6 px when it needs more.
+    const big = newsRich(s, h, chars);
+    const small = big.length > 3;
+    const lines = small ? newsRich(s, h, Math.floor((chars * 8) / 6)) : big;
+    const step = small ? 8 : 10;
+    if (y + 9 + lines.length * step > BOTTOM - 2) break;
     text(g, when(s, h), x, y, { color: DIM, shadow: false });
-    lines.forEach((l, i) => drawRich(g, l, x, y + 9 + i * 10, { color: h.w >= 8 ? GOLD : '#ffffff', shadow: false }));
-    y += 9 + lines.length * 10 + 5;
+    lines.forEach((l, i) => drawRich(g, l, x, y + 9 + i * step, { color: h.w >= 8 ? GOLD : '#ffffff', shadow: false, ...(small ? { size: 6 } : {}) }));
+    y += 9 + lines.length * step + 5;
   }
 }
 
@@ -372,7 +373,7 @@ function drawSeasonTab(g: CanvasRenderingContext2D, s: SeasonState, v: ProgramVi
       if (head.length + school.length + 1 + name.length <= room) text(g, name, L_X + L_W - 8, y, { align: 'right', color: ACCENT, shadow: false });
       else {
         y += 10;
-        text(g, name.slice(0, room), L_X + L_W - 8, y, { align: 'right', color: ACCENT, shadow: false });
+        fitCell(g, name, L_X + L_W - 8, y, (room) * 8, { align: 'right', color: ACCENT, shadow: false });
       }
     }
     y += 11;
@@ -419,7 +420,7 @@ function drawLeaders(g: CanvasRenderingContext2D, s: SeasonState, id: string, y0
       return;
     }
     const on = squad.athletes.some((a) => a.id === l.id);
-    linkText(g, l.name.toUpperCase().slice(0, 18), x + 44, y, { color: '#ffffff', shadow: false }, on ? playerLink(id, l.id) : undefined);
+    linkCell(g, nameFit(g, l.name.toUpperCase(), 144), x + 44, y, 144, { color: '#ffffff', shadow: false }, on ? playerLink(id, l.id) : undefined);
     text(g, lines[i][2](l), R_X + R_W - 8, y, { align: 'right', color: '#cfd6df', shadow: false });
   });
   if (!stats.length) text(g, 'NO STATS YET', x + 44, y0 + 20, { color: DIM, shadow: false });
@@ -430,10 +431,9 @@ function drawLeaders(g: CanvasRenderingContext2D, s: SeasonState, id: string, y0
   const ten = coachTenure(s, id);
   const staff = staffFor(s, id);
   const nm = (c: { first: string; last: string }) => `${c.first[0]}. ${c.last}`.toUpperCase();
-  text(g, `HC  ${ten.name}`, x, y1 + 20, { color: '#ffffff', shadow: false });
-  text(g, `${ordinal(ten.year)} YEAR${ten.w + ten.l ? `, ${ten.w}-${ten.l}` : ''}`, R_X + R_W - 8, y1 + 20, { align: 'right', color: SOFT, shadow: false });
-  text(g, `OC  ${nm(staff.OC)}`, x, y1 + 31, { color: '#cfd6df', shadow: false });
-  text(g, `DC  ${nm(staff.DC)}`, x + 148, y1 + 31, { color: '#cfd6df', shadow: false });
+  textPair(g, `HC  ${ten.name}`, `${ordinal(ten.year)} YEAR${ten.w + ten.l ? `, ${ten.w}-${ten.l}` : ''}`, x, R_X + R_W - 8, y1 + 20, { color: '#ffffff', shadow: false }, { color: SOFT, shadow: false });
+  fitCell(g, `OC  ${nm(staff.OC)}`, x, y1 + 31, 140, { color: '#cfd6df', shadow: false });
+  fitCell(g, `DC  ${nm(staff.DC)}`, x + 148, y1 + 31, R_X + R_W - 8 - (x + 148), { color: '#cfd6df', shadow: false });
   const st = Object.values(starters(squad));
   const stars = [...new Map(st.map((a) => [a.id, a])).values()].sort((a, b) => overall(b.r, b.pos) - overall(a.r, a.pos));
   const qb = positionOrder(squad, 'QB')[0];
@@ -442,7 +442,7 @@ function drawLeaders(g: CanvasRenderingContext2D, s: SeasonState, id: string, y0
     const y = y1 + 46 + i * 11;
     const o = overall(a.r, a.pos);
     text(g, a.pos, x, y, { color: SOFT, shadow: false });
-    linkText(g, athleteName(a).toUpperCase().slice(0, 22), x + 32, y, { color: a.real ? GOLD : '#ffffff', shadow: false }, playerLink(id, a.id));
+    linkCell(g, nameFit(g, athleteName(a).toUpperCase(), 176), x + 32, y, 176, { color: a.real ? GOLD : '#ffffff', shadow: false }, playerLink(id, a.id));
     text(g, String(o), R_X + R_W - 8, y, { align: 'right', color: ovrColor(o), shadow: false });
   });
 }
@@ -478,15 +478,14 @@ function drawHistoryTab(g: CanvasRenderingContext2D, s: SeasonState, v: ProgramV
   if (!lines.length) lines.push({ t: 'NO TITLES OR BOWLS ON RECORD YET', c: DIM });
   lines.slice(0, 6).forEach((l, i) => text(g, l.t, x, TOP + 32 + i * 10, { color: l.c, shadow: false }));
 
-  card(g, R_X, TOP, R_W, h, `${TROPHY_SHORT_UP}S AND FIRST ROUNDERS`);
   const rx = R_X + 8;
   const names = [
     ...t.heisman.map((p) => ({ t: `${p.year} ${p.name.toUpperCase()}`, c: GOLD })),
     ...t.firstRound.map((p) => ({ t: `${p.year} #${p.pick} ${p.name.toUpperCase()} ${p.pos}`, c: '#cfd6df' })),
   ];
   const fit = 7;
-  names.slice(-fit).forEach((l, i) => text(g, l.t.slice(0, 37), rx, TOP + 20 + i * 10, { color: l.c, shadow: false }));
-  if (names.length > fit) text(g, `+${names.length - fit} MORE`, R_X + R_W - 8, TOP + 4, { align: 'right', color: DIM, shadow: false });
+  card(g, R_X, TOP, R_W, h, `${TROPHY_SHORT_UP}S AND FIRST ROUNDERS`, names.length > fit ? `+${names.length - fit} MORE` : undefined);
+  names.slice(-fit).forEach((l, i) => fitCell(g, l.t, rx, TOP + 20 + i * 10, R_W - 16, { color: l.c, shadow: false }));
   if (!names.length) text(g, 'NONE YET', rx, TOP + 20, { color: DIM, shadow: false });
 
   // Every season on record, newest first.
@@ -512,17 +511,18 @@ function drawHistoryTab(g: CanvasRenderingContext2D, s: SeasonState, v: ProgramV
       g.fillStyle = inBox({ x: L_X, y: y - 2, w: VIEW_W - 12, h: 11 }, v.mx, v.my) ? GOLD : DIM;
       g.fillRect(L_X + 2, y + 2, 3, 3);
     }
-    text(g, (CONF_SHORT[r.conf] ?? r.conf).toUpperCase().slice(0, 11), cols.conf, y, { color: SOFT, shadow: false });
+    fitCell(g, (CONF_SHORT[r.conf] ?? r.conf).toUpperCase(), cols.conf, y, 88, { color: SOFT, shadow: false });
     text(g, `${r.w}-${r.l}`, cols.wl, y, { color: r.w > r.l ? '#ffffff' : '#cfd6df', shadow: false });
     text(g, isIndependent(r.conf) ? '-' : `${r.cw}-${r.cl}`, cols.cwl, y, { color: SOFT, shadow: false });
     text(g, r.ap ? String(r.ap) : '-', cols.ap, y, { color: r.ap ? '#ffffff' : DIM, shadow: false });
-    const hc = (r.hc ?? '').slice(0, 14);
-    // The postseason gets the room the coach's name leaves (8 px a character); too long, it keeps the game.
-    const room = Math.floor((cols.hc - (hc ? hc.length * 8 + 8 : 0) - cols.post) / 8);
+    // The coach in 14 characters, the postseason in the room his name leaves (8 px a character); too long, it keeps the game.
+    const hc = r.hc ?? '';
+    const hcW = Math.min(112, hc.length * 8);
+    const room = Math.floor((cols.hc - (hc ? hcW + 8 : 0) - cols.post) / 8);
     let post = r.live ? 'IN PROGRESS' : r.post ?? '-';
     if (post.length > room && post.includes(', ')) post = post.slice(post.lastIndexOf(', ') + 2);
-    text(g, post.slice(0, room), cols.post, y, { color: r.nc ? GOLD : r.playoff ? GREEN : r.post ? '#cfd6df' : DIM, shadow: false });
-    text(g, hc, cols.hc, y, { align: 'right', color: SOFT, shadow: false });
+    fitCell(g, post, cols.post, y, (room) * 8, { color: r.nc ? GOLD : r.playoff ? GREEN : r.post ? '#cfd6df' : DIM, shadow: false });
+    fitCell(g, hc, cols.hc, y, 112, { align: 'right', color: SOFT, shadow: false });
   });
   if (!rows.length) text(g, 'NO SEASONS ON RECORD YET', x, hy + 12, { color: DIM, shadow: false });
   if (rows.length > HIST_ROWS) text(g, `${v.scroll + 1}-${Math.min(rows.length, v.scroll + HIST_ROWS)}/${rows.length}`, VIEW_W - 14, ty + 4, { align: 'right', color: DIM, shadow: false });

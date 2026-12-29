@@ -4,8 +4,8 @@ import { lineScore, playCaption, shortName } from '../season/gamePlays';
 import { playSize, seasonGameStars, type StarCard } from '../season/gameStars';
 import type { GamePlay, PlayerLine, SeasonGame, SeasonState } from '../season/types';
 import { drawHint } from './hud';
-import { linkText, playerLink, teamLink, wrapSpans } from './links';
-import { text } from './text';
+import { linkText, playerLink, teamLink, wrapSpans, linkCell } from './links';
+import { text, fitCell, textPair, nameFit } from './text';
 
 /**
  * A finished game's page, for any game in the league: the header with the final, then SUMMARY (the
@@ -107,11 +107,19 @@ function card(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
   g.fillRect(x, y, w, h);
   g.fillStyle = RULE;
   g.fillRect(x, y + 14, w, 1);
-  text(g, title, x + 8, y + 4, { color: ACCENT, shadow: false });
-  if (right) text(g, right, x + w - 8, y + 4, { align: 'right', color: DIM, shadow: false });
+  textPair(g, title, right ?? '', x + 8, x + w - 8, y + 4, { color: ACCENT, shadow: false }, { color: DIM, shadow: false });
 }
 
 const plain = (t: string, n: number): string[] => wrapSpans(t, [], n).map((l) => l.t);
+
+/**
+ * A caption in `n` characters a line: two lines at 8 px, or when it needs more, its lines at 6 px (a third
+ * more to a line), 8 px apart. Nothing dropped.
+ */
+function caption(t: string, n: number): { lines: string[]; size: number; step: number } {
+  const big = plain(t, n);
+  return big.length <= 2 ? { lines: big, size: 8, step: 10 } : { lines: plain(t, Math.floor((n * 8) / 6)), size: 6, step: 8 };
+}
 
 /** "Q3 4:12", "OT", "2OT". */
 export function playClock(p: { q: number; time: number }): string {
@@ -153,14 +161,15 @@ export function drawGame(g: CanvasRenderingContext2D, s: SeasonState, v: GameVie
   const final = r.ot ? `FINAL/${r.ot > 1 ? `${r.ot}OT` : 'OT'}` : 'FINAL';
   const aw = r.away > r.home;
   const hw = r.home > r.away;
-  linkText(g, away.school.toUpperCase(), 10, 4, { size: 8 }, teamLink(away.id));
+  linkCell(g, away.school.toUpperCase(), 10, 4, VIEW_W / 2 - 96, { size: 8 }, teamLink(away.id));
   text(g, String(r.away), VIEW_W / 2 - 56, 4, { align: 'right', color: aw ? GOLD : '#ffffff' });
   text(g, final, VIEW_W / 2, 4, { align: 'center', color: '#e6e6e6' });
   text(g, String(r.home), VIEW_W / 2 + 56, 4, { color: hw ? GOLD : '#ffffff' });
-  linkText(g, home.school.toUpperCase(), VIEW_W - 10, 4, { size: 8, align: 'right' }, teamLink(home.id));
+  linkCell(g, home.school.toUpperCase(), VIEW_W - 10, 4, VIEW_W / 2 - 96, { size: 8, align: 'right' }, teamLink(home.id));
   const where = game.neutral ? 'NEUTRAL SITE' : `AT ${home.abbr.toUpperCase()}`;
-  const label = `${game.name ? `${game.name.toUpperCase().slice(0, 22)}  ` : ''}WEEK ${game.week}  ${where}`;
-  text(g, label, VIEW_W - 10, 19, { align: 'right', color: '#e6e6e6' });
+  const label = `${game.name ? `${game.name.toUpperCase()}  ` : ''}WEEK ${game.week}  ${where}`;
+  const tabs = gameTabRect(GAME_TABS.length - 1);
+  fitCell(g, label, VIEW_W - 10, 19, VIEW_W - 10 - (tabs.x + tabs.w) - 8, { align: 'right', color: '#e6e6e6' });
   GAME_TABS.forEach((t, i) => {
     const b = gameTabRect(i);
     const on = i === v.tab;
@@ -234,11 +243,11 @@ function drawSummary(g: CanvasRenderingContext2D, s: SeasonState, game: SeasonGa
     top.sort((a, b) => plays.indexOf(a) - plays.indexOf(b));
     let y = py + 22;
     for (const p of top) {
-      const lines = plain(captionOf(game, p), 37).slice(0, 2);
-      if (y + 10 + lines.length * 10 > BOTTOM - 2) break;
+      const cap = caption(captionOf(game, p), 37);
+      if (y + 10 + cap.lines.length * cap.step > BOTTOM - 2) break;
       playHead(g, game, p, x, L_X + L_W - 10, y);
-      lines.forEach((l, i) => text(g, l, x, y + 10 + i * 10, { shadow: false }));
-      y += 14 + lines.length * 10;
+      cap.lines.forEach((l, i) => text(g, l, x, y + 10 + i * cap.step, { shadow: false, size: cap.size }));
+      y += 14 + cap.lines.length * cap.step;
     }
   }
 
@@ -275,7 +284,7 @@ function drawReel(g: CanvasRenderingContext2D, reel: ReelThumb[], v: GameView): 
     g.fillRect(b.x, b.y, b.w, 11);
     g.fillRect(b.x, b.y + b.h - 11, b.w, 11);
     text(g, r.clock, b.x + 3, b.y + 2, { color: '#e6e6e6', shadow: false });
-    text(g, r.title.slice(0, 14), b.x + 3, b.y + b.h - 9, { color: GOLD, shadow: false });
+    fitCell(g, r.title, b.x + 3, b.y + b.h - 9, 112, { color: GOLD, shadow: false });
     const cx = b.x + b.w / 2;
     const cy = b.y + b.h / 2;
     g.fillStyle = hover ? 'rgba(255,210,63,0.9)' : 'rgba(0,0,0,0.55)';
@@ -307,24 +316,27 @@ function playHead(g: CanvasRenderingContext2D, game: SeasonGame, p: GamePlay, x:
 
 function drawStar(g: CanvasRenderingContext2D, game: SeasonGame, c: StarCard, x: number, y: number, maxY: number): number {
   text(g, c.title, x, y, { color: GOLD, shadow: false });
-  const name = c.name.toUpperCase().slice(0, 22);
-  linkText(g, name, x, y + 12, { shadow: false }, c.id ? playerLink(c.team, c.id) : undefined);
-  text(g, `${c.pos} ${teamById(c.team).abbr.toUpperCase()}`, x + R_W - 16, y + 12, { align: 'right', color: SOFT, shadow: false });
+  const tag = `${c.pos} ${teamById(c.team).abbr.toUpperCase()}`;
+  const nameW = R_W - 16 - tag.length * 8 - 8;
+  linkCell(g, nameFit(g, c.name.toUpperCase(), nameW), x, y + 12, nameW, { shadow: false }, c.id ? playerLink(c.team, c.id) : undefined);
+  text(g, tag, x + R_W - 16, y + 12, { align: 'right', color: SOFT, shadow: false });
   let yy = y + 24;
   const fits = () => yy + 8 <= maxY;
   if (c.play) {
     text(g, playClock(c.play), x, yy, { color: DIM, shadow: false });
     yy += 10;
-    for (const l of plain(captionOf(game, c.play), 37).slice(0, 2)) {
+    const cap = caption(captionOf(game, c.play), 37);
+    for (const l of cap.lines) {
       if (!fits()) return yy;
-      text(g, l, x, yy, { shadow: false });
-      yy += 10;
+      text(g, l, x, yy, { shadow: false, size: cap.size });
+      yy += cap.step;
     }
   }
-  for (const l of c.text ? plain(c.text.replace('  ', ', '), 37).slice(0, 2) : []) {
+  const more = c.text ? caption(c.text.replace('  ', ', '), 37) : undefined;
+  for (const l of more?.lines ?? []) {
     if (!fits()) return yy;
-    text(g, l, x, yy, { color: c.kind === 'play' ? SOFT : '#ffffff', shadow: false });
-    yy += 10;
+    text(g, l, x, yy, { color: c.kind === 'play' ? SOFT : '#ffffff', shadow: false, size: more!.size });
+    yy += more!.step;
   }
   if (c.kind === 'over' && c.ovr && fits()) {
     text(g, `WELL ABOVE HIS ${c.ovr} OVERALL`, x, yy, { color: GREEN, shadow: false });
@@ -343,7 +355,7 @@ function drawBox(g: CanvasRenderingContext2D, game: SeasonGame): void {
   ];
   for (const sd of sides) {
     const t = teamById(sd.id);
-    card(g, sd.x, TOP, sd.w, BOTTOM - TOP, t.school.toUpperCase().slice(0, 22), `${sd.tl.yards} YDS`);
+    card(g, sd.x, TOP, sd.w, BOTTOM - TOP, t.school.toUpperCase(), `${sd.tl.yards} YDS`);
     const lines = r.box.players.filter((l) => l.team === sd.id);
     const x = sd.x + 8;
     const sx = sd.x + 8 + 15 * 8;
@@ -357,7 +369,7 @@ function drawBox(g: CanvasRenderingContext2D, game: SeasonGame): void {
       y += 11;
       for (const l of rows) {
         if (y > BOTTOM - 12) break;
-        linkText(g, shortName(l.name).slice(0, 14), x, y, { shadow: false }, playerLink(l.team, l.id));
+        linkCell(g, nameFit(g, shortName(l.name), 112), x, y, 112, { shadow: false }, playerLink(l.team, l.id));
         text(g, cells(l), sx, y, { shadow: false });
         y += 10;
       }
@@ -406,9 +418,8 @@ function drawPlays(g: CanvasRenderingContext2D, game: SeasonGame, v: GameView): 
     const room = (n: string) => Math.floor((W - 136 - (n ? n.length * 8 + 8 : 0)) / 8);
     const long = p.pts ? `${a} ${p.score[1]}-${p.score[0]} ${h}` : '';
     const score = long && full.length > room(long) ? `${p.score[1]}-${p.score[0]}` : long;
-    const cap = full.slice(0, room(score));
     const color = p.pts ? '#ffffff' : p.for || ['int', 'fumble', 'fourthStop', 'sack', 'redZoneStop', 'twoPtStop', 'missedFg'].includes(p.kind) ? ACCENT : SOFT;
-    text(g, cap, L_X + 128, y, { color, shadow: false });
+    fitCell(g, full, L_X + 128, y, room(score) * 8, { color, shadow: false });
     if (score) text(g, score, L_X + W - 8, y, { align: 'right', color: GOLD, shadow: false });
   });
 }

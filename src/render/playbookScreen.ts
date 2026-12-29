@@ -9,8 +9,8 @@ import { alignY, personnelOf, resolvePlay, type ResolvedPlay } from '../game/res
 import { drawHint } from './hud';
 import { drawMiniPlay, drawStar, pullTurnLat, ROUTE_COLORS, type Box } from './playDiagram';
 import { ovrColor } from './rosterScreen';
-import { inBox, wrap } from './teamScreen';
-import { text } from './text';
+import { inBox } from './teamScreen';
+import { text, fitCell, wrapFit } from './text';
 
 /**
  * The playbook page: every play as a card (STARRED, PASS, RUN, PLAY ACTION), and a play's detail
@@ -225,8 +225,8 @@ function drawGrid(g: CanvasRenderingContext2D, v: BookView, starred: Set<string>
     g.fillRect(r.x, r.y, r.w, r.h);
     g.fillStyle = hot ? GOLD : primary;
     g.fillRect(r.x, r.y, r.w, 2);
-    text(g, p.name.toUpperCase().slice(0, 16), r.x + 5, r.y + 5, { color: hot ? GOLD : '#ffffff' });
-    text(g, `${p.formation.name.toUpperCase()} ${personnelOf(p.formation)}`.slice(0, 18), r.x + 5, r.y + 16, { color: SOFT, shadow: false });
+    fitCell(g, p.name.toUpperCase(), r.x + 5, r.y + 5, 128, { color: hot ? GOLD : '#ffffff' });
+    fitCell(g, `${p.formation.name.toUpperCase()} ${personnelOf(p.formation)}`, r.x + 5, r.y + 16, 144, { color: SOFT, shadow: false });
     const sb = starRect(r);
     drawStar(g, sb.x + 3, sb.y + 2, starred.has(p.id), inBox(sb, v.mx, v.my));
     drawMiniPlay(g, p, { x: r.x + 6, y: r.y + 28, w: r.w - 14, h: r.h - 32 }, false);
@@ -435,12 +435,12 @@ function drawDetail(g: CanvasRenderingContext2D, squad: Squad, p: PlayDef, v: Bo
 
   // Panel: the play, then each player's job.
   const x = PX;
-  text(g, p.name.toUpperCase().slice(0, 20), x, FY + 2, { color: GOLD });
-  text(g, `${p.formation.name.toUpperCase()}  ${personnelOf(p.formation)}`.slice(0, 22), x, FY + 14, { color: '#ffffff', shadow: false });
-  const sch = wrap(schemeText(p, rp), 22).slice(0, 2);
-  sch.forEach((l, i) => text(g, l, x, FY + 26 + i * 10, { color: '#9ad7ff', shadow: false }));
-  const tip = wrap(p.tip.toUpperCase(), 22).slice(0, 5);
-  tip.forEach((l, i) => text(g, l, x, FY + 50 + i * 10, { color: SOFT, shadow: false }));
+  fitCell(g, p.name.toUpperCase(), x, FY + 2, 160, { color: GOLD });
+  fitCell(g, `${p.formation.name.toUpperCase()}  ${personnelOf(p.formation)}`, x, FY + 14, 176, { color: '#ffffff', shadow: false });
+  const sch = wrapFit(schemeText(p, rp), 22, 2);
+  sch.lines.forEach((l, i) => text(g, l, x, FY + 26 + i * Math.round(10 * sch.scale), { color: '#9ad7ff', shadow: false, size: sch.size }));
+  const tip = wrapFit(p.tip.toUpperCase(), 22, 5);
+  tip.lines.forEach((l, i) => text(g, l, x, FY + 50 + i * Math.round(10 * tip.scale), { color: SOFT, shadow: false, size: tip.size }));
 
   g.fillStyle = '#2a3647';
   g.fillRect(x, ROW_TOP - 14, PR - PX, 1);
@@ -457,14 +457,14 @@ function drawDetail(g: CanvasRenderingContext2D, squad: Squad, p: PlayDef, v: Bo
     }
     text(g, rp.cast[slot], x, y, { color: SOFT, shadow: false });
     text(g, a ? String(a.num) : '--', x + 32, y, { color: DIM, shadow: false });
-    if (a) text(g, a.last.toUpperCase().slice(0, 7), x + 52, y, { color: a.real ? GOLD : '#ffffff', shadow: false });
+    if (a) fitCell(g, a.last.toUpperCase(), x + 52, y, 56, { color: a.real ? GOLD : '#ffffff', shadow: false });
     text(g, jobOf(p, rp, slot), PR, y, { align: 'right', color: L.color[slot] ?? '#c9d3df', shadow: false });
   });
   // The hovered player's overall, under the list.
   const h = hover ? who(hover) : undefined;
   if (h) {
     const o = overall(h.r, h.pos);
-    text(g, `${h.first[0]}. ${h.last}`.toUpperCase().slice(0, 15), x, ROW_TOP + 11 * ROW_H + 2, { color: '#ffffff', shadow: false });
+    fitCell(g, `${h.first[0]}. ${h.last}`.toUpperCase(), x, ROW_TOP + 11 * ROW_H + 2, 120, { color: '#ffffff', shadow: false });
     text(g, `${h.pos} ${o}`, PR, ROW_TOP + 11 * ROW_H + 2, { align: 'right', color: ovrColor(o), shadow: false });
   }
 

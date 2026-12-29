@@ -5,9 +5,9 @@ import type { Camera } from '../engine/camera';
 import { VIEW_W } from '../engine/constants';
 import { slotTeam, type SlotMeta } from '../season/save';
 import { drawField } from './field';
-import { drawHint } from './hud';
+import { drawHint, drawScrollbar } from './hud';
 import { getSprite, teamUniform } from './sprites';
-import { text, textWidth } from './text';
+import { fitCell, text, textWidth } from './text';
 
 /**
  * The screens before a game or a dynasty: the main menu, the exhibition setup, the dynasty save
@@ -95,26 +95,38 @@ const LOGO = {
   /** Outline thickness and how far the drop shadow sits down and right. */
   outline: 2, drop: 3,
   /**
-   * Kerning, in view pixels per point of size, for letter pairs the monospaced font spaces badly:
-   * L's ink sits left in its cell and Y's is narrow, so LY gapes.
+   * Spacing fixes for the monospaced font, in view pixels per point of size. Most letters' ink fills
+   * their cell from the left edge, so letters sit 1/8 of the size apart (3 px at 24). L's and T's ink
+   * starts 1/8 in, which doubles the gap before them: `inset` takes it back. `kern` overrides a pair:
+   * Y's stem sits 3/8 in, so after an L's foot LY takes 3/8 to put the stem the same 1/8 away.
    */
-  kern: { LY: -0.12 } as Record<string, number>,
+  inset: { L: 0.125, T: 0.125 } as Record<string, number>,
+  kern: { LY: -0.375 } as Record<string, number>,
 };
 
 /** A line with a dark outline and drop shadow; `shade` is an inner shadow one pixel down and right. */
 function logoLine(g: CanvasRenderingContext2D, s: string, y: number, size: number, color: string, shade?: string): void {
-  const { cx, edge, outline: o, drop, kern } = LOGO;
-  // Letter by letter, so the kerning can move one: each letter's left edge, then the line centered.
+  const { cx, edge, outline: o, drop, kern, inset } = LOGO;
+  // Letter by letter, so the spacing can move one: each letter's left edge in half pixels (the canvas
+  // has two device pixels a view pixel), then the line centered.
   const cell = textWidth(g, 'M', size);
+  const half = (v: number) => Math.round(v * 2) / 2;
   const xs: number[] = [];
   let x = 0;
   for (let i = 0; i < s.length; i++) {
-    if (i) x += cell + Math.round((kern[s[i - 1] + s[i]] ?? 0) * size);
+    if (i) x += cell + half((kern[s[i - 1] + s[i]] ?? -(inset[s[i]] ?? 0)) * size);
     xs.push(x);
   }
-  const left = cx - (x + cell) / 2;
-  const at = (dx: number, dy: number, c: string) =>
-    [...s].forEach((ch, i) => text(g, ch, left + xs[i] + dx, y + dy, { size, color: c, shadow: false }));
+  const left = half(cx - (x + cell) / 2);
+  // text() snaps to whole pixels, so a half is a shift of the canvas.
+  const glyph = (ch: string, gx: number, gy: number, c: string) => {
+    const f = gx - Math.floor(gx);
+    g.save();
+    g.translate(f, 0);
+    text(g, ch, Math.floor(gx), gy, { size, color: c, shadow: false });
+    g.restore();
+  };
+  const at = (dx: number, dy: number, c: string) => [...s].forEach((ch, i) => glyph(ch, left + xs[i] + dx, y + dy, c));
   for (let dx = -o; dx <= o + drop; dx++) for (let dy = -o; dy <= o + drop; dy++) at(dx, dy, edge);
   if (shade) at(2, 2, shade);
   at(0, 0, color);
@@ -139,8 +151,6 @@ export function drawMainMenu(g: CanvasRenderingContext2D, items: MenuItem[], sel
     text(g, `${hot ? '> ' : ''}${it.label}`, r.x + 14, r.y + 6, { size: 8, color: hot ? GOLD : '#ffffff' });
     text(g, it.desc, r.x + 14, r.y + 19, { color: hot ? '#cfd6df' : SOFT, shadow: false });
   });
-  text(g, 'W/S: SELECT   ENTER OR CLICK: GO', VIEW_W / 2, 316, { align: 'center', color: ACCENT });
-  text(g, 'DRAG + RELEASE TO PASS.  R-CLICK HAND OFF.  WASD MOVE.  SHIFT SPRINT.', VIEW_W / 2, 334, { align: 'center', color: SOFT });
 }
 
 // ------------------------------------------------------------ team panels (exhibition, choosing a school)
@@ -286,6 +296,7 @@ export function drawSlots(g: CanvasRenderingContext2D, saves: SaveRow[], cap: nu
       text(g, 'DELETE', d.x + d.w - 2, d.y + 2, { align: 'right', color: inBox(d, v.mx, v.my) ? RED : DIM, shadow: false });
     }
   }
+  drawScrollbar(g, SAVE_X + SAVE_W + 6, SAVE_Y, SAVE_ROWS * SAVE_STEP - (SAVE_STEP - SAVE_H), v.top, SAVE_ROWS, saves.length + 1);
   const used = v.sel > 0;
   drawHint(g, v.confirm >= 0 ? 'ENTER: DELETE   ESC: KEEP IT' : `W/S: PICK   ENTER: ${used ? 'PLAY' : 'NEW DYNASTY'}${used ? '   DEL: DELETE' : ''}   ESC: BACK`);
 }
@@ -378,7 +389,7 @@ export function drawSettings(
 ): void {
   g.fillStyle = t.colors.primary;
   g.fillRect(SET_X, 64, SET_W, 20);
-  text(g, `${t.school.toUpperCase()} ${t.mascot.toUpperCase()}`.slice(0, 40), SET_X + 8, 70);
+  fitCell(g, `${t.school.toUpperCase()} ${t.mascot.toUpperCase()}`, SET_X + 8, 70, SET_W - 16);
   const L = settingLayout(rows);
   g.save();
   g.beginPath();
@@ -408,23 +419,7 @@ export function drawSettings(
     text(g, '>', a.next.x + 10, r.y + 4, { align: 'center', color: live && inBox(a.next, mx, my) ? GOLD : row.dim ? DIM : ACCENT });
   });
   g.restore();
-  // The scrollbar, and fades where there's more above or below.
-  const max = settingMaxScroll(rows);
-  if (max > 0) {
-    const bx = SET_X + SET_W + 6;
-    g.fillStyle = '#1a2230';
-    g.fillRect(bx, SET_VIEW.y, 3, SET_VIEW.h);
-    const th = Math.max(16, Math.round((SET_VIEW.h * SET_VIEW.h) / L.height));
-    g.fillStyle = SOFT;
-    g.fillRect(bx, SET_VIEW.y + Math.round(((SET_VIEW.h - th) * scroll) / max), 3, th);
-    // A little arrow (drawn: the pixel font has none) where there's more above or below.
-    const arrow = (y: number, up: boolean) => {
-      g.fillStyle = SOFT;
-      for (let k = 0; k < 3; k++) g.fillRect(bx + 1 - k, y + (up ? k : 2 - k), 1 + 2 * k, 1);
-    };
-    if (scroll > 0) arrow(SET_VIEW.y - 5, true);
-    if (scroll < max) arrow(SET_VIEW.y + SET_VIEW.h + 2, false);
-  }
+  drawScrollbar(g, SET_X + SET_W + 6, SET_VIEW.y, SET_VIEW.h, scroll, SET_VIEW.h, L.height);
   // The picked row's help: a line, and a second after a newline (what another setting does to it).
   const y = SET_VIEW.y + SET_VIEW.h + 10;
   const [help, more] = (rows[sel]?.help ?? '').split('\n');

@@ -116,7 +116,8 @@ ipcMain.handle('worlds:scan', async () => {
 
 ipcMain.handle('worlds:folder', async () => {
   await fs.mkdir(worldsDir(), { recursive: true });
-  await shell.openPath(worldsDir());
+  // openPath resolves to an error message, empty when the folder opened.
+  return shell.openPath(worldsDir());
 });
 
 ipcMain.handle('worlds:setup', async (_e, files) => {

@@ -1,7 +1,7 @@
 import type { PlayDef } from '../data/plays';
 import { VIEW_H, VIEW_W } from '../engine/constants';
 import { drawMiniPlay } from './playDiagram';
-import { text } from './text';
+import { text, fitCell } from './text';
 
 /**
  * The audible picker (Esc before the snap), drawn over the live field so the defense can still be read: a strip
@@ -77,9 +77,9 @@ export function drawAudible(g: CanvasRenderingContext2D, v: AudibleView): void {
       g.strokeStyle = '#ffffff';
       g.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
     }
-    text(g, `${i + 1} ${p.name.toUpperCase()}`.slice(0, 18), r.x + 4, r.y + 5, { color: hot ? '#ffd23f' : '#ffffff', shadow: false });
+    fitCell(g, `${i + 1} ${p.name.toUpperCase()}`, r.x + 4, r.y + 5, 144, { color: hot ? '#ffd23f' : '#ffffff', shadow: false });
     const tag = called ? 'CALLED' : shift ? 'SHIFT' : 'CHECK';
-    text(g, p.formation.name.toUpperCase().slice(0, 11), r.x + 4, r.y + 15, { color: '#8fa0b8', shadow: false });
+    fitCell(g, p.formation.name.toUpperCase(), r.x + 4, r.y + 15, 88, { color: '#8fa0b8', shadow: false });
     text(g, tag, r.x + r.w - 4, r.y + 15, { align: 'right', color: shift ? '#ffb347' : '#5fd38d', shadow: false });
     drawMiniPlay(g, p, { x: r.x + 6, y: r.y + 25, w: r.w - 12, h: r.h - 28 }, v.flip);
   });

@@ -10,6 +10,7 @@ import { music } from './engine/music';
 import { STARRED_KEY } from './game/starred';
 import { overLink } from './render/links';
 import { text } from './render/text';
+import { beginAuditFrame, endAuditFrame } from './render/uiAudit';
 import { BOOT_KEYS, migrateLegacySave } from './season/save';
 import { bootWorld, EXHIBITION_KEY, SEEN_KEY, WORLDS_KEY } from './world/store';
 import { setupWorldsFolder } from './world/files';
@@ -52,14 +53,19 @@ async function boot(): Promise<void> {
   const input = new Input(canvas);
   const game = new Game();
   if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game; // console debugging
+  if (import.meta.env.DEV) void import('./game/uiTour').then((m) => m.installTour(game));
   // Live-tune the aim feel and CONF.shakenLag; music.next() skips a track, music.history() shows the shuffle.
   if (import.meta.env.DEV) Object.assign(window, { AIM_FEEL, USER_AIM, PLATFORM, QB_CURVE, QB_TEST, ARC_SIGHT, CONF, music });
   let acc = 0;
   let last = performance.now();
 
   const frame = (now: number) => {
+    // The next frame is asked for first, so an error in this one can't stop the loop.
+    requestAnimationFrame(frame);
     acc += Math.min(0.1, (now - last) / 1000);
     last = now;
+    // The UI tour steps the game itself (game/uiTour.ts).
+    if ((window as { __tourPause?: boolean }).__tourPause) acc = 0;
     while (acc >= STEP) {
       game.update(STEP * game.timeScale(), input);
       input.endStep();
@@ -67,10 +73,11 @@ async function boot(): Promise<void> {
     }
     // Everything draws in view pixels; the canvas holds RENDER_SCALE of its own for each.
     g.setTransform(RENDER_SCALE, 0, 0, RENDER_SCALE, 0, 0);
+    beginAuditFrame(g);
     game.render(g);
     canvas.style.cursor = overLink() ? 'pointer' : '';
     if (now - saveFailed < SAVE_ERROR_MS) drawSaveError(g);
-    requestAnimationFrame(frame);
+    endAuditFrame();
   };
   requestAnimationFrame(frame);
 }

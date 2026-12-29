@@ -55,7 +55,7 @@ export function audioCtx(): AudioContext | null {
     g.connect(master);
     buses.set(b, g);
   }
-  applyPrefs();
+  applyPrefs(true);
   ctx.addEventListener('statechange', () => {
     if (ctx?.state === 'running') unlockWaiters.splice(0).forEach((f) => f());
   });
@@ -82,12 +82,17 @@ export function whenRunning(f: () => void): void {
   else unlockWaiters.push(f);
 }
 
-function applyPrefs(): void {
+/** The buses' gains from the prefs. `instant` when the context is made: a new gain node starts at 1, and
+ * easing down from there let the theme's first beat through with the music off. */
+function applyPrefs(instant = false): void {
   if (!ctx) return;
   const t = ctx.currentTime;
   // The ui bus rides the effects volume.
   const v: Record<Bus, number> = { music: prefs.music, sfx: prefs.sfx, ui: prefs.sfx };
-  for (const [b, g] of buses) g.gain.setTargetAtTime(volGain(v[b]), t, 0.03);
+  for (const [b, g] of buses) {
+    if (instant) g.gain.value = volGain(v[b]);
+    else g.gain.setTargetAtTime(volGain(v[b]), t, 0.03);
+  }
 }
 
 export function audioPrefs(): AudioPrefs {

@@ -1,9 +1,9 @@
 import { VIEW_W } from '../engine/constants';
 import type { WorldCheck } from '../world/validate';
 import type { FolderRow, WorldEntry } from '../world/store';
-import { drawHint } from './hud';
+import { drawHint, drawScrollbar } from './hud';
 import { inBox, type Box } from './menuScreen';
-import { text } from './text';
+import { fitText, text, textWidth, wrap } from './text';
 
 /**
  * The WORLDS page (docs/WORLDFILE.md): the player's library (the default world, the imported ones, and on
@@ -115,25 +115,9 @@ function button(g: CanvasRenderingContext2D, b: Box, label: string, hot: boolean
   text(g, label, b.x + b.w / 2, b.y + Math.round((b.h - 8) / 2), { align: 'center', color: !on ? DIM : hot ? color : '#ffffff', shadow: false });
 }
 
-const fit = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}.` : s);
-
-/** Words in lines of at most n characters. */
-function lineWrap(s: string, n: number): string[] {
-  const out: string[] = [];
-  let line = '';
-  for (const w of s.split(' ')) {
-    if (line && line.length + 1 + w.length > n) {
-      out.push(line);
-      line = w;
-    } else line = line ? `${line} ${w}` : w;
-  }
-  if (line) out.push(line);
-  return out;
-}
-
 const TAGS: Record<WorldRow['kind'], [string, string] | null> = { default: null, world: null, new: ['NEW IN FOLDER', GREEN], changed: ['CHANGED IN FOLDER', GOLD] };
 
-/** One world's row: its name and author, a tag for a folder file, and its summary over two lines. */
+/** One world's row: its name and author, a tag for a folder file, and its summary (smaller type when it runs long). */
 function drawRow(g: CanvasRenderingContext2D, b: Box, r: WorldRow, hot: boolean, confirm: boolean): void {
   g.fillStyle = hot ? CARD_HOT : 'rgba(20,27,38,0.9)';
   g.fillRect(b.x, b.y, b.w, b.h);
@@ -142,33 +126,56 @@ function drawRow(g: CanvasRenderingContext2D, b: Box, r: WorldRow, hot: boolean,
     g.fillRect(b.x, b.y, 2, b.h);
   }
   const tag = TAGS[r.kind];
-  const room = ROW_CHARS - (tag ? tag[0].length + 2 : 0);
+  const tagW = tag ? textWidth(g, tag[0]) + 16 : 0;
   const name = r.name.toUpperCase();
-  text(g, fit(name, room), b.x + 10, b.y + 5, { color: hot ? GOLD : '#ffffff', shadow: false });
-  if (r.author && name.length + r.author.length + 5 <= room) text(g, `BY ${r.author.toUpperCase()}`, b.x + 10 + (name.length + 2) * 8, b.y + 5, { color: SOFT, shadow: false });
+  const room = b.w - 20 - tagW;
+  // The author when there's room beside the name; the name alone otherwise.
+  const by = r.author ? `  BY ${r.author.toUpperCase()}` : '';
+  const both = by && textWidth(g, name + by) <= room;
+  fitText(g, name, b.x + 10, b.y + 5, room, { color: hot ? GOLD : '#ffffff', shadow: false });
+  if (both) text(g, by, b.x + 10 + textWidth(g, name), b.y + 5, { color: SOFT, shadow: false });
   if (tag) text(g, tag[0], b.x + b.w - 8, b.y + 5, { align: 'right', color: tag[1], shadow: false });
-  if (confirm) text(g, 'DELETE? DYNASTIES IN IT KEEP THEIR OWN COPY. ENTER: YES', b.x + 10, b.y + 17, { color: RED, shadow: false });
-  else lineWrap(r.summary, ROW_CHARS).slice(0, 2).forEach((l, k) => text(g, l, b.x + 10, b.y + 17 + k * 10, { color: SOFT, shadow: false }));
+  if (confirm) {
+    text(g, 'DELETE? DYNASTIES IN IT KEEP THEIR OWN COPY. ENTER: YES', b.x + 10, b.y + 18, { color: RED, shadow: false });
+    return;
+  }
+  const lines = wrap(r.summary, ROW_CHARS);
+  if (lines.length <= 2) lines.forEach((l, k) => text(g, l, b.x + 10, b.y + 17 + k * 10, { color: SOFT, shadow: false }));
+  else wrap(r.summary, Math.floor((b.w - 20) / 6)).forEach((l, k) => text(g, l, b.x + 10, b.y + 16 + k * 7, { size: 6, color: SOFT, shadow: false }));
 }
 
-function drawRange(g: CanvasRenderingContext2D, top: number, shown: number, n: number): void {
-  if (n > shown) text(g, `${top + 1}-${Math.min(n, top + shown)} OF ${n}`, LIST_X + LIST_W, LIST_Y - 10, { align: 'right', color: DIM, shadow: false });
+/** The list's scrollbar, right of the rows. */
+function listBar(g: CanvasRenderingContext2D, top: number, shown: number, n: number): void {
+  drawScrollbar(g, LIST_X + LIST_W + 5, LIST_Y, shown * ROW_STEP - (ROW_STEP - ROW_H), top, shown, n);
+}
+
+/** Centered lines of a note, wrapped to the screen, from `y`. Returns where the next line goes. */
+function noteLines(g: CanvasRenderingContext2D, s: string, y: number, color: string): number {
+  for (const l of wrap(s, 76)) {
+    text(g, l, VIEW_W / 2, y, { align: 'center', color, shadow: false });
+    y += 10;
+  }
+  return y;
 }
 
 /** The library: folder news first, then the default world, then the installed ones. */
 export function drawWorlds(g: CanvasRenderingContext2D, rows: WorldRow[], folder: boolean, v: WorldsView): void {
   if (v.check) return drawCheck(g, v);
   rows.slice(v.top, v.top + WORLD_ROWS).forEach((r, k) => drawRow(g, worldRowRect(k), r, v.top + k === v.sel, v.confirm === v.top + k));
-  drawRange(g, v.top, WORLD_ROWS, rows.length);
+  listBar(g, v.top, WORLD_ROWS, rows.length);
   const sel = rows[v.sel];
   const file = sel?.kind === 'new' || sel?.kind === 'changed';
   for (const b of worldButtonRects(folder)) {
     const on = b.id === 'import' || b.id === 'folder' || (b.id === 'export' ? !file : sel?.kind === 'world');
     button(g, b.box, b.label, inBox(b.box, v.mx, v.my), on && !v.busy, b.id === 'delete' ? RED : GOLD);
   }
-  text(g, v.busy ? 'WORKING...' : v.note, VIEW_W / 2, 280, { align: 'center', color: v.busy ? GOLD : '#cfd6df', shadow: false });
-  text(g, 'MAKE ONE: EXPORT THE DEFAULT WORLD, EDIT IT, IMPORT IT.', VIEW_W / 2, 298, { align: 'center', color: DIM, shadow: false });
-  if (folder) text(g, 'THE GUIDE: HOW TO MAKE A WORLD.TXT IN THE WORLDS FOLDER.', VIEW_W / 2, 310, { align: 'center', color: DIM, shadow: false });
+  let y = noteLines(g, v.busy ? 'WORKING...' : v.note, 280, v.busy ? GOLD : '#cfd6df');
+  // How to make one, until the player has a world of their own.
+  if (!rows.some((r) => r.kind === 'world')) {
+    y = Math.max(y + 6, 298);
+    text(g, 'MAKE ONE: EXPORT THE DEFAULT WORLD, EDIT IT, IMPORT IT.', VIEW_W / 2, y, { align: 'center', color: DIM, shadow: false });
+    if (folder) text(g, 'THE GUIDE: HOW TO MAKE A WORLD.TXT IN THE WORLDS FOLDER.', VIEW_W / 2, y + 12, { align: 'center', color: DIM, shadow: false });
+  }
   const keys = ['W/S: WORLD', file ? 'ENTER: ADD' : 'ENTER: EXPORT', 'I: IMPORT', ...(folder ? ['F: FOLDER'] : []), ...(sel?.kind === 'world' ? ['DEL: DELETE'] : []), 'ESC: BACK'];
   drawHint(g, v.confirm >= 0 ? 'ENTER: DELETE   ESC: KEEP IT' : keys.join('   '));
 }
@@ -176,10 +183,10 @@ export function drawWorlds(g: CanvasRenderingContext2D, rows: WorldRow[], folder
 /** A new dynasty's world: the default and each installed one; Enter takes it to the school. */
 export function drawPickWorld(g: CanvasRenderingContext2D, rows: WorldRow[], sel: number, top: number, busy: boolean): void {
   rows.slice(top, top + PICK_ROWS).forEach((r, k) => drawRow(g, worldRowRect(k), r, top + k === sel, false));
-  drawRange(g, top, PICK_ROWS, rows.length);
+  listBar(g, top, PICK_ROWS, rows.length);
   const y = LIST_Y + PICK_ROWS * ROW_STEP + 6;
   if (busy) text(g, 'LOADING...', VIEW_W / 2, y, { align: 'center', color: GOLD, shadow: false });
-  else text(g, 'THE DYNASTY KEEPS ITS WORLD. ADD WORLDS ON THE WORLDS PAGE.', VIEW_W / 2, y, { align: 'center', color: DIM, shadow: false });
+  else if (rows.length < 2) text(g, 'ADD WORLDS ON THE WORLDS PAGE.', VIEW_W / 2, y, { align: 'center', color: DIM, shadow: false });
   drawHint(g, 'W/S: WORLD   ENTER: NEXT   ESC: BACK');
 }
 
@@ -216,14 +223,15 @@ function drawCheck(g: CanvasRenderingContext2D, v: WorldsView): void {
   const w = VIEW_W - 2 * x;
   g.fillStyle = 'rgba(20,27,38,0.95)';
   g.fillRect(x, 62, w, 230);
-  text(g, fit(c.world ? `${c.world.name.toUpperCase()}${c.world.author ? `  BY ${c.world.author.toUpperCase()}` : ''}` : c.file.toUpperCase(), 62), x + 10, 70, { color: GOLD, shadow: false });
   const lines = checkLines(c);
+  const title = c.world ? `${c.world.name.toUpperCase()}${c.world.author ? `  BY ${c.world.author.toUpperCase()}` : ''}` : c.file.toUpperCase();
+  fitText(g, title, x + 10, 68, w - 20, { color: GOLD, shadow: false, lineH: 7 });
   lines.slice(v.scroll, v.scroll + CHECK_ROWS).forEach((l, i) => text(g, l.s, x + 10, 86 + i * 11, { color: l.c, shadow: false }));
-  if (lines.length > CHECK_ROWS) text(g, `${v.scroll + 1}-${Math.min(lines.length, v.scroll + CHECK_ROWS)} OF ${lines.length}`, x + w - 8, 70, { align: 'right', color: DIM, shadow: false });
+  drawScrollbar(g, x + w - 7, 86, CHECK_ROWS * 11 - 3, v.scroll, CHECK_ROWS, lines.length);
   const b = checkButtonRects();
   const add = c.replaces ? 'UPDATE WORLD' : 'ADD WORLD';
   if (c.world) button(g, b.add, add, inBox(b.add, v.mx, v.my));
   button(g, b.cancel, c.world ? 'CANCEL' : 'BACK', inBox(b.cancel, v.mx, v.my));
-  if (c.replaces && c.world) text(g, `UPDATES ${c.replaces.name.toUpperCase()}; DYNASTIES KEEP THEIR COPY.`, VIEW_W / 2, 284, { align: 'center', color: SOFT, shadow: false });
+  if (c.replaces && c.world) fitText(g, `UPDATES ${c.replaces.name.toUpperCase()}; DYNASTIES KEEP THEIR COPY.`, VIEW_W / 2, 284, w - 20, { align: 'center', color: SOFT, shadow: false });
   drawHint(g, c.world ? `W/S: SCROLL   ENTER: ${add}   ESC: CANCEL` : 'W/S: SCROLL   ESC: BACK');
 }

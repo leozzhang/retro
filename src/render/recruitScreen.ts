@@ -18,7 +18,7 @@ import { churnLine, coordLine } from '../season/coordDraw';
 import { drawHint } from './hud';
 import { drawPlan, drawPlanHint } from './planScreen';
 import { inBox } from './teamScreen';
-import { text } from './text';
+import { text, fitCell, nameFit, textPair } from './text';
 
 /**
  * HS recruiting (season/recruiting.ts): the BOARD your staff works (stars, rank, your standing, the race,
@@ -166,7 +166,7 @@ export function drawRecruit(g: CanvasRenderingContext2D, s: SeasonState, v: Recr
   if (signing(s)) {
     g.fillStyle = inBox(RECRUIT_ADVANCE, v.mx, v.my) ? '#2a3a52' : '#1f2a3a';
     g.fillRect(RECRUIT_ADVANCE.x, RECRUIT_ADVANCE.y, RECRUIT_ADVANCE.w, RECRUIT_ADVANCE.h);
-    text(g, signed(s) ? 'NEXT SEASON' : 'RUN SIGNING DAY', RECRUIT_ADVANCE.x + RECRUIT_ADVANCE.w / 2, RECRUIT_ADVANCE.y + 3, { align: 'center', color: GOLD, shadow: false });
+    fitCell(g, signed(s) ? 'NEXT SEASON' : 'SIGNING DAY', RECRUIT_ADVANCE.x + RECRUIT_ADVANCE.w / 2, RECRUIT_ADVANCE.y + 3, RECRUIT_ADVANCE.w - 8, { align: 'center', color: GOLD, shadow: false });
   }
   const tw = VIEW_W / RECRUIT_TABS.length;
   RECRUIT_TABS.forEach((t, i) => {
@@ -227,9 +227,9 @@ function drawList(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView): 
     }
     text(g, '*'.repeat(p.stars), cols.stars, y, { color: p.stars >= 5 ? GOLD : p.stars === 4 ? GREEN : SOFT, shadow: false });
     text(g, String(p.rank), cols.rk, y, { color: SOFT, shadow: false });
-    text(g, `${p.a.first[0]}. ${p.a.last}`.toUpperCase().slice(0, 14), cols.name, y, { color: top.has(id) ? GOLD : '#ffffff', shadow: false });
+    fitCell(g, `${p.a.first[0]}. ${p.a.last}`.toUpperCase(), cols.name, y, 112, { color: top.has(id) ? GOLD : '#ffffff', shadow: false });
     text(g, p.pos, cols.pos, y, { color: SOFT, shadow: false });
-    text(g, `${p.a.hometown.city.toUpperCase().slice(0, 11).trimEnd()}, ${p.a.hometown.state}`, cols.home, y, { color: SOFT, shadow: false });
+    fitCell(g, `${p.a.hometown.city.toUpperCase()}, ${p.a.hometown.state}`, cols.home, y, 120, { color: SOFT, shadow: false });
     const st = statusOf(s, id);
     if (st.kind === 'open' || (st.kind === 'committed' && st.team !== u)) {
       const tag = standingOf3(marketRank(s, p, u));
@@ -238,17 +238,15 @@ function drawList(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView): 
     const [t, c] = st.kind === 'signed' ? [`SIGNED ${teamById(st.team!).abbr}`, st.team === u ? GOLD : DIM]
       : st.kind === 'committed' ? [`COMMIT ${teamById(st.team!).abbr}`, st.team === u ? GOLD : ORANGE]
       : st.kind === 'gone' ? ['UNSIGNED', DIM] : ['OPEN', GREEN];
-    text(g, t.slice(0, 12), cols.status, y, { color: c, shadow: false });
+    fitCell(g, t, cols.status, y, 96, { color: c, shadow: false });
     // Your offer (O) or your staff's (S), a visit coming (V), an in-home (H); a pass (X).
     const flags = passed(s, id) ? 'X' : `${own.has(id) ? 'O' : offered.has(id) ? 'S' : ''}${visitGame(s, id) ? 'V' : ''}${rs.homes[u]?.includes(id) ? 'H' : ''}`;
     text(g, flags, cols.flag, y, { color: passed(s, id) ? DIM : ACCENT, shadow: false });
   });
   const id = ids[v.sel];
   if (id) drawCard(g, s, v, id);
-  const base = RECRUIT_TABS[v.tab] === 'BOARD'
-    ? 'W/S  Q/E: GROUP  1-5: ACTIONS  O/S: YOUR OFFER/STAFF\'S'
-    : `W/S  Q/E: GROUP  R: FILTER  1-5: ACTIONS`;
-  drawHint(g, v.note || `A/D: TAB  ${base}${signing(s) ? '  SPACE: SIGNING DAY' : ''}  ESC`);
+  const base = RECRUIT_TABS[v.tab] === 'BOARD' ? 'W/S  Q/E: GROUP  1-5: ACTIONS' : 'W/S  Q/E: GROUP  R: FILTER  1-5: ACTIONS';
+  drawHint(g, v.note || `A/D: TAB  ${base}${signing(s) ? '  SPACE: SIGNING DAY' : ''}  ESC: HUB`);
 }
 
 function drawCard(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView, id: string): void {
@@ -259,27 +257,28 @@ function drawCard(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView, i
   g.fillStyle = '#151c27';
   g.fillRect(4, CARD_Y, VIEW_W - 8, 342 - CARD_Y);
   const line = (i: number) => CARD_Y + 4 + i * 11;
-  text(g, `${athleteName(a).toUpperCase()}  ${p.pos}  ${heightLabel(a.heightIn)} ${a.weightLb}`, 10, line(0));
-  text(g, `${'*'.repeat(p.stars)}  NO. ${p.rank} NATIONALLY, NO. ${p.posRank} ${p.pos}  ${a.hometown.city.toUpperCase()}, ${a.hometown.state}`, 10, line(1), { color: SOFT, shadow: false });
+  const tail = `  ${p.pos}  ${heightLabel(a.heightIn)} ${a.weightLb}`;
+  fitCell(g, `${nameFit(g, athleteName(a).toUpperCase(), 480 - tail.length * 6)}${tail}`, 10, line(0), 480);
+  fitCell(g, `${'*'.repeat(p.stars)}  NO. ${p.rank} NATIONALLY, NO. ${p.posRank} ${p.pos}  ${a.hometown.city.toUpperCase()}, ${a.hometown.state}`, 10, line(1), 480, { color: SOFT, shadow: false });
   const coach = staffFor(s, u)[groupOf(p.pos)];
   const ev = evaluation(s, id);
-  text(g, `${coachName(coach).toUpperCase()} (${groupOf(p.pos)}):`, 10, line(2), { color: DIM, shadow: false });
+  fitCell(g, `${coachName(coach).toUpperCase()} (${groupOf(p.pos)}):`, 10, line(2), 480, { color: DIM, shadow: false });
 
   if (ev) {
-    text(g, `${ev.ready}, ${ev.ceiling}`, 10, line(3), { color: GREEN, shadow: false });
-    text(g, `${ev.sure}${ev.notes.length ? ': ' + ev.notes.join(', ') : ''}`.slice(0, 60), 10, line(4), { color: ev.sure === 'HUNCH' ? ORANGE : ACCENT, shadow: false });
+    fitCell(g, `${ev.ready}, ${ev.ceiling}`, 10, line(3), 480, { color: GREEN, shadow: false });
+    fitCell(g, `${ev.sure}${ev.notes.length ? ': ' + ev.notes.join(', ') : ''}`, 10, line(4), 480, { color: ev.sure === 'HUNCH' ? ORANGE : ACCENT, shadow: false });
   } else text(g, 'NOT EVALUATED YET: PUT HIM ON THE BOARD', 10, line(3), { color: DIM, shadow: false });
   const wants = knownWants(s, id);
-  text(g, `WANTS: ${wants.length ? wants.map((w) => WANT_LABEL[w]).join(', ') : '?'}`, 10, line(5), { color: SOFT, shadow: false });
-  // How his leanings fit your program's identity (season/culture.ts), once you know what he wants.
-  if (wants.length) {
-    const fit = fitText(prospectLean(p), simCulture(s, u));
-    text(g, `FIT: ${fit.text}`, VIEW_W - 10, line(5), { align: 'right', color: fit.tone > 0 ? GREEN : fit.tone < 0 ? ORANGE : DIM, shadow: false });
-  }
+  // What he wants, and how his leanings fit your program's identity (season/culture.ts) once you know them,
+  // left of the action buttons.
+  const wantText = `WANTS: ${wants.length ? wants.map((w) => WANT_LABEL[w]).join(', ') : '?'}`;
+  const fit = wants.length ? fitText(prospectLean(p), simCulture(s, u)) : undefined;
+  textPair(g, wantText, fit ? `FIT: ${fit.text}` : '', 10, VIEW_W - 142, line(5), { color: SOFT, shadow: false },
+    { color: fit && fit.tone > 0 ? GREEN : fit && fit.tone < 0 ? ORANGE : DIM, shadow: false });
   const tops = topSchools(s, p, 4);
   const st = statusOf(s, id);
   const rank = marketRank(s, p, u);
-  text(g, `TOP SCHOOLS: ${tops.length ? tops.map((t) => teamById(t).abbr).join(', ') : 'NONE YET'}`.slice(0, 60), 10, line(6), { color: SOFT, shadow: false });
+  fitCell(g, `TOP SCHOOLS: ${tops.length ? tops.map((t) => teamById(t).abbr).join(', ') : 'NONE YET'}`, 10, line(6), 480, { color: SOFT, shadow: false });
   const visits = rs.ov[id] ?? [];
   const vg = visitGame(s, id);
   const vibe = rs.vibe[id];
@@ -291,7 +290,7 @@ function drawCard(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView, i
   text(g, status ?? `NO. ${rank} FOR HIM. ${race!.t}`, 10, line(8), { color: status ? (st.team === u ? GOLD : ORANGE) : race!.c, shadow: false });
   // Your coordinator on his side, and your staff's turnover (season/coordDraw.ts), under the card's facts.
   const co = [coordLine(s, u, p.pos), churnLine(s, u)].filter(Boolean).join('  ');
-  if (co) text(g, `YOUR ${co}`.slice(0, 58), 10, line(9), { color: SOFT, shadow: false });
+  if (co) fitCell(g, `YOUR ${co}`, 10, line(9), 464, { color: SOFT, shadow: false });
   if (signed(s)) return;
   const offered = (rs.offers[u] ?? []).includes(id);
   const labels: Record<(typeof RECRUIT_ACTIONS)[number], string> = {
@@ -306,7 +305,7 @@ function drawCard(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView, i
     const off = (k === 'IN-HOME' && (!inHomeOpen(s) || rs.homes[u]?.includes(id))) || (k === 'VISIT' && !nextHomeGame(s));
     g.fillStyle = off ? '#111722' : inBox(r, v.mx, v.my) ? '#2a3a52' : '#1f2a3a';
     g.fillRect(r.x, r.y, r.w, r.h);
-    text(g, `${i + 1} ${labels[k]}`, r.x + 4, r.y + 3, { color: off ? DIM : GOLD, shadow: false });
+    fitCell(g, `${i + 1} ${labels[k]}`, r.x + 4, r.y + 3, r.w - 8, { color: off ? DIM : GOLD, shadow: false });
   });
 }
 
@@ -347,7 +346,7 @@ function drawClass(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView):
     }
     text(g, '*'.repeat(p.stars), c.stars, y, { color: p.stars >= 5 ? GOLD : p.stars === 4 ? GREEN : SOFT, shadow: false });
     text(g, String(p.rank), c.rk, y, { color: SOFT, shadow: false });
-    text(g, `${p.a.first[0]}. ${p.a.last}`.toUpperCase().slice(0, 14), c.name, y, { color: '#ffffff', shadow: false });
+    fitCell(g, `${p.a.first[0]}. ${p.a.last}`.toUpperCase(), c.name, y, 112, { color: '#ffffff', shadow: false });
     text(g, p.pos, c.pos, y, { color: SOFT, shadow: false });
     text(g, p.a.hometown.state, c.home, y, { color: SOFT, shadow: false });
     text(g, rs.signed[id] ? 'SIGNED' : 'COMMIT', c.status, y, { color: rs.signed[id] ? GOLD : ORANGE, shadow: false });
@@ -379,7 +378,7 @@ function drawClass(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView):
   for (const [st, val] of Object.entries(s.teamState[u]?.pipe ?? {})) best.set(st, Math.max(best.get(st) ?? 0, val));
   text(g, `PIPELINES: ${pipeLabel(Object.fromEntries(best), 4)}`, x, LIST_Y + 184, { color: ACCENT, shadow: false });
   // Spots held back from the class for the transfer portal: the plan's CLASS MIX (PLAN tab).
-  text(g, `HELD FOR PORTAL: ${portalHold(s, u)} (PLAN: CLASS MIX)`, x, LIST_Y + 198, { color: SOFT, shadow: false });
+  fitCell(g, `HELD FOR PORTAL: ${portalHold(s, u)}`, x, LIST_Y + 198, VIEW_W - 8 - x, { color: SOFT, shadow: false });
   drawHint(g, v.note || `A/D: TAB  Q/E: GROUP  W/S: SCROLL${signing(s) ? `  SPACE: ${signed(s) ? 'NEXT SEASON' : 'SIGNING DAY'}` : ''}  ESC: HUB`);
 }
 

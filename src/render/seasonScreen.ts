@@ -19,9 +19,9 @@ import { pendingMeetings } from '../season/meetings';
 import { squadFor } from '../season/world';
 import { drawHint } from './hud';
 import { drawPips } from './momentArt';
-import { drawRich, gameLink, linkText, newsRich, playerLink, richText, teamLink, type RichLine } from './links';
+import { drawRich, gameLink, linkCell, linkText, newsRich, playerLink, richText, teamLink, type RichLine } from './links';
 import { getSprite, teamUniform } from './sprites';
-import { text } from './text';
+import { fitCell, text, textPair, wrap, type TextOpts, nameFit, textWidth } from './text';
 import { LABELS, TROPHY_SHORT_UP } from '../data/world';
 
 /**
@@ -108,7 +108,7 @@ function navGroups(s: SeasonState): { head: string; items: NavItem[] }[] {
         { id: 'settings', label: 'SETTINGS', page: 'settings', key: 'G' },
       ],
     },
-    { head: 'AROUND THE COUNTRY', items: ['SCORES', 'STANDINGS', 'POLLS', 'NEWS', 'LEADERS', 'AWARDS', 'PLAYOFF'].map(panel) },
+    { head: 'NATIONAL', items: ['SCORES', 'STANDINGS', 'POLLS', 'NEWS', 'LEADERS', 'AWARDS', 'PLAYOFF'].map(panel) },
   ];
 }
 
@@ -250,7 +250,6 @@ function hintFor(s: SeasonState, v: SeasonView, item: NavItem | undefined): stri
   const parts = ['W/S MENU'];
   if (SUB_PANELS.has(v.nav) && (v.nav !== 'POLLS' || latestPoll(s, 'cfp'))) parts.push(`A/D ${v.nav === 'STANDINGS' ? 'CONF' : v.nav === 'POLLS' ? 'POLL' : 'WEEK'}`);
   if (v.nav === 'NEWS') parts.push('Q/E SCROLL');
-  if (v.nav === 'HOME' && s.moments?.length) parts.push('M REPLAY  Y STORYLINES');
   if (v.nav === 'STORYLINES') parts.push('CLICK REPLAY  ESC HOME');
   const act = primaryAction(s);
   if (!act.off) parts.push(`SPACE ${act.label}`);
@@ -269,10 +268,8 @@ export function drawSeason(g: CanvasRenderingContext2D, s: SeasonState, v: Seaso
 
   g.fillStyle = team.colors.primary;
   g.fillRect(0, 0, VIEW_W, 30);
-  text(g, `${rank ? `#${rank} ` : ''}${team.school.toUpperCase()} ${team.mascot.toUpperCase()}`, 10, 6, { size: 8 });
-  text(g, `${recordText(r)}  (${r.cw}-${r.cl} ${team.conference.toUpperCase()})`, 10, 18, { color: '#e6e6e6' });
-  text(g, `${s.year}  ${phaseLabel(s)}`, VIEW_W - 10, 6, { align: 'right', color: GOLD });
-  text(g, nextGameText(s), VIEW_W - 10, 18, { align: 'right', color: '#ffffff' });
+  textPair(g, `${rank ? `#${rank} ` : ''}${team.school.toUpperCase()} ${team.mascot.toUpperCase()}`, `${s.year}  ${phaseLabel(s)}`, 10, VIEW_W - 10, 6, {}, { color: GOLD });
+  textPair(g, `${recordText(r)}  (${r.cw}-${r.cl} ${team.conference.toUpperCase()})`, nextGameText(s), 10, VIEW_W - 10, 18, { color: '#e6e6e6' }, { color: '#ffffff' });
 
   drawSidebar(g, s, v);
   switch (v.nav) {
@@ -368,7 +365,7 @@ function box(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: nu
   g.fillRect(x, y, w, h);
   g.fillStyle = '#1f2a3a';
   g.fillRect(x, y + 14, w, 1);
-  text(g, title, x + 8, y + 4, { color: ACCENT, shadow: false });
+  fitCell(g, title, x + 8, y + 4, w - 16, { color: ACCENT, shadow: false });
 }
 
 /** HOME: this week's game (or the offseason's stages), last week, and the conference race. */
@@ -406,7 +403,7 @@ function drawMatchup(g: CanvasRenderingContext2D, s: SeasonState): void {
   const kind = !game ? 'BYE WEEK'
     : game.name ? game.name.toUpperCase()
     : game.kind === 'conf' ? `${team.conference.toUpperCase()} GAME` : 'NON-CONFERENCE';
-  text(g, `${phaseLabel(s)}  -  ${kind}`.slice(0, 58), PCX, CARD_Y + 6, { align: 'center', color: GOLD });
+  fitCell(g, `${phaseLabel(s)}  -  ${kind}`, PCX, CARD_Y + 6, PW - 16, { align: 'center', color: GOLD });
   if (!game) {
     teamSide(g, s, u, PCX, true);
     return;
@@ -504,8 +501,7 @@ function drawWeekStory(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonVie
     g.fillStyle = GOLD;
     g.fillRect(b.x, b.y, 2, b.h);
     text(g, 'YOUR CALL (ENTER)', b.x + 8, b.y + 4, { color: GOLD, shadow: false });
-    const about = storyTag(s, pend, 27);
-    text(g, about.t, b.x + 8, b.y + 17, { color: '#ffffff', shadow: false });
+    drawRich(g, storyTag(s, pend, g, b.w - 16), b.x + 8, b.y + 17, { color: '#ffffff', shadow: false }, b.w - 16);
     y = b.y + b.h + 6;
   } else if (pendingAsks(s).length) {
     // Redshirt requests left for later (season/redshirts.ts): any still open next week are granted.
@@ -535,10 +531,13 @@ function drawWeekStory(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonVie
     const team = teamById(m.team);
     if (m.p) g.drawImage(getSprite(teamUniform(team, true), m.p.skin, m.kind === 'injury' ? 'stand' : 'cheer', 1), PX + 8, y, 40, 44);
     const tx = m.p ? PX + 54 : PX + 8;
-    const n = Math.floor((PX + HALF_W - 8 - tx) / 8);
-    text(g, m.title.slice(0, n), tx, y + 2, { color: m.kind === 'injury' ? RED : GOLD, shadow: false });
+    const w = PX + HALF_W - 8 - tx;
+    fitCell(g, m.title, tx, y + 2, w, { color: m.kind === 'injury' ? RED : GOLD, shadow: false });
     const teams = [m.team, ...(m.opp ? [m.opp] : [])];
-    newsRich(s, { text: m.sub, teams }, n).slice(0, 3).forEach((l, i) => drawRich(g, l, tx, y + 14 + i * 10, { color: '#ffffff', shadow: false }));
+    // Three lines at most: past that, the lines close up in smaller type.
+    const sub = newsRich(s, { text: m.sub, teams }, Math.floor(w / 8));
+    const small = sub.length > 3 ? newsRich(s, { text: m.sub, teams }, Math.floor(w / 6)) : sub;
+    small.forEach((l, i) => drawRich(g, l, tx, y + 14 + i * (small === sub ? 10 : 7), { color: '#ffffff', shadow: false, ...(small === sub ? {} : { size: 6 }) }, w));
     y += 48;
   }
   // The storylines running, one line each; their stakes and beats are on the STORYLINES page.
@@ -551,8 +550,7 @@ function drawWeekStory(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonVie
     const shown = open.length > room ? open.slice(0, room - 1) : open;
     for (const st of shown) {
       const tail = storyTail(s, st);
-      const row = storyTag(s, st, 27 - (tail ? tail.length + 1 : 0));
-      drawRich(g, row, PX + 8, y, { color: '#ffffff', shadow: false });
+      drawRich(g, storyTag(s, st, g, HALF_W - 16 - (tail ? tail.length * 8 + 8 : 0)), PX + 8, y, { color: '#ffffff', shadow: false }, HALF_W - 16 - (tail ? tail.length * 8 + 8 : 0));
       const slip = st.kind === 'promise' && st.k?.slip;
       if (tail) text(g, tail, PX + HALF_W - 8, y, { align: 'right', color: st.decision && st.decision.chosen === undefined ? GOLD : slip ? RED : SOFT, shadow: false });
       y += 11;
@@ -572,13 +570,15 @@ const STORY_SHORT: Record<Storyline['kind'], string> = {
   promise: 'PROMISE', call: 'YOUR CALL', attention: 'ATTENTION', circled: 'CIRCLED', pursuit: 'PURSUIT',
 };
 
-/** "SLUMP QB SMITH": a storyline's short name and its player (position, last name, linked), in `n` characters. */
-function storyTag(s: SeasonState, st: Storyline, n: number): RichLine {
+/** "SLUMP QB SMITH": a storyline's short name and its player (position, last name, linked); drawn fitted to its room. */
+function storyTag(s: SeasonState, st: Storyline, g?: CanvasRenderingContext2D, maxW = Infinity): RichLine {
   // A coach's call says what it's about; everything else its kind in a word.
   const head = st.kind === 'call' ? st.title : STORY_SHORT[st.kind] ?? st.title;
-  if (!st.star) return { t: head.slice(0, n), spans: [] };
+  if (!st.star) return { t: head, spans: [] };
+  // No room for his name beside a long head: the head alone (his name is on the card it opens).
+  if (g && textWidth(g, `${head} ${st.star.pos} ${st.star.name.split(' ').pop()}`, 6) * 0.7 > maxW) return { t: head, spans: [] };
   const pre = `${head} ${st.star.pos} `;
-  const last = (st.star.name.split(' ').pop() ?? st.star.name).slice(0, Math.max(1, n - pre.length));
+  const last = st.star.name.split(' ').pop() ?? st.star.name;
   return { t: pre + last, spans: [{ start: pre.length, len: last.length, link: playerLink(st.team, st.star.id) }] };
 }
 
@@ -619,7 +619,7 @@ function drawConfMini(g: CanvasRenderingContext2D, s: SeasonState): void {
   const u = s.config.userTeamId;
   const conf = teamById(u).conference;
   const x = PR - HALF_W;
-  box(g, x, LOW_Y, HALF_W, LOW_H, `${conf.toUpperCase()} STANDINGS`.slice(0, 28));
+  box(g, x, LOW_Y, HALF_W, LOW_H, `${conf.toUpperCase()} STANDINGS`);
   text(g, 'CONF  ALL', x + HALF_W - 8, LOW_Y + 20, { align: 'right', color: DIM, shadow: false });
   const rows = standings(s, conf).map((row, i) => ({ row, i }));
   const max = Math.floor((LOW_H - 34) / 10);
@@ -638,21 +638,6 @@ function drawConfMini(g: CanvasRenderingContext2D, s: SeasonState): void {
 }
 
 // ------------------------------------------------------------ panels
-
-/** Words split to `n`-character lines. */
-function wrapWords(t: string, n: number): string[] {
-  const out: string[] = [];
-  let cur = '';
-  for (const w of t.split(' ')) {
-    if (cur && cur.length + 1 + w.length > n) {
-      out.push(cur);
-      cur = '';
-    }
-    cur = cur ? `${cur} ${w}` : w;
-  }
-  if (cur) out.push(cur);
-  return out.flatMap((l) => (l.length > n ? [l.slice(0, n)] : [l]));
-}
 
 /** The user's games; the columns fit the longest opponent and result, and a long game name wraps under itself. */
 function drawSchedule(g: CanvasRenderingContext2D, s: SeasonState): void {
@@ -680,7 +665,7 @@ function drawSchedule(g: CanvasRenderingContext2D, s: SeasonState): void {
     const res = resultText(x, u);
     linkText(g, res, resX, y, { color: res.startsWith('W') ? GREEN : RED }, x.result ? gameLink(x.id) : undefined);
     const full = x.name?.toUpperCase() ?? '';
-    const name = full ? wrapWords(full.length > nameN ? full.replace(/CHAMPIONSHIP$/, 'CHAMP') : full, nameN) : [];
+    const name = full ? wrap(full.length > nameN ? full.replace(/CHAMPIONSHIP$/, 'CHAMP') : full, nameN) : [];
     name.forEach((l, i) => text(g, l, nameX, y + i * 9, { color: ACCENT }));
     y += LINE + Math.max(0, name.length - 1) * 9;
   }
@@ -698,17 +683,14 @@ function drawScores(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonView):
     const y = TOP + 8 + i * LINE;
     const r = x.result!;
     const hw = r.home > r.away;
-    const label = (id: string) => teamLabel(id, before).toUpperCase().slice(0, 15);
-    // The school after any "#5 " in front.
-    const span = (id: string, off: number) => {
-      const l = label(id);
-      const at = l.startsWith('#') ? l.indexOf(' ') + 1 : 0;
-      return lineWith('', off + at, l.length - at, teamLink(id)).spans;
+    // Each team in a 21-character cell (fitted when longer), its score after; the scores open the game's page.
+    const side = (id: string, pts: number, x0: number, o: TextOpts, tail = '') => {
+      linkCell(g, teamLabel(id, before).toUpperCase(), x0, y, 168, o, teamLink(id));
+      linkText(g, `${String(pts).padStart(2)}${tail}`, x0 + 176, y, o, gameLink(x.id));
     };
-    // The scores open the game's page.
-    const score = (start: number, len: number) => ({ start, len, link: gameLink(x.id) });
-    drawRich(g, { t: `${label(x.away).padEnd(15)} ${String(r.away).padStart(2)}`, spans: [...span(x.away, 0), score(16, 2)] }, PX + 40, y, { color: hw ? SOFT : '#ffffff' });
-    drawRich(g, { t: `@ ${label(x.home).padEnd(15)} ${String(r.home).padStart(2)}${r.ot ? ' OT' : ''}`, spans: [...span(x.home, 2), score(18, r.ot ? 5 : 2)] }, PX + 192, y, { color: hw ? '#ffffff' : SOFT });
+    side(x.away, r.away, PX + 8, { color: hw ? SOFT : '#ffffff' });
+    text(g, '@', PX + 218, y, { color: hw ? '#ffffff' : SOFT });
+    side(x.home, r.home, PX + 236, { color: hw ? '#ffffff' : SOFT }, r.ot ? ' OT' : '');
   });
 }
 
@@ -722,9 +704,10 @@ function drawStandings(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonVie
     const y = TOP + 18 + i * LINE;
     const me = row.team === s.config.userTeamId;
     const r = row.rec;
-    const label = teamLabel(row.team, ap).toUpperCase();
-    const line = `${String(i + 1).padStart(2)}. ${label.padEnd(22)} ${`${r.cw}-${r.cl}`.padEnd(6)} ${recordText(r).padEnd(5)} ${String(r.pf).padStart(4)} ${String(r.pa).padStart(4)}`;
-    drawRich(g, lineWith(line, 4, Math.min(22, label.length), teamLink(row.team)), PX + 20, y, { color: me ? GOLD : '#ffffff' });
+    const o = { color: me ? GOLD : '#ffffff' };
+    text(g, `${String(i + 1).padStart(2)}.`, PX + 20, y, o);
+    linkCell(g, teamLabel(row.team, ap).toUpperCase(), PX + 52, y, 176, o, teamLink(row.team));
+    text(g, `${`${r.cw}-${r.cl}`.padEnd(6)} ${recordText(r).padEnd(5)} ${String(r.pf).padStart(4)} ${String(r.pa).padStart(4)}`, PX + 236, y, o);
   });
 }
 
@@ -744,7 +727,8 @@ function drawPolls(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonView): 
     const move = !prev ? '' : !was ? 'NEW' : was === i + 1 ? '' : was > i + 1 ? `+${was - i - 1}` : `-${i + 1 - was}`;
     const me = e.team === s.config.userTeamId;
     const school = teamById(e.team).school.toUpperCase();
-    drawRich(g, lineWith(`${String(i + 1).padStart(2)}. ${school}`, 4, school.length, teamLink(e.team)), x, y, { color: me ? GOLD : '#ffffff' });
+    text(g, `${String(i + 1).padStart(2)}.`, x, y, { color: me ? GOLD : '#ffffff' });
+    linkCell(g, school, x + 32, y, 144, { color: me ? GOLD : '#ffffff' }, teamLink(e.team));
     text(g, recordText(recs.get(e.team)!), x + 184, y, { color: me ? GOLD : '#ffffff' });
     if (kind === 'ap') text(g, String(e.points), x + 294, y, { align: 'right', color: DIM, shadow: false });
     text(g, move, x + 304, y, { color: move.startsWith('-') ? RED : GREEN });
@@ -810,14 +794,13 @@ function drawLeaders(g: CanvasRenderingContext2D, s: SeasonState): void {
     const y0 = TOP - 6 + Math.floor(i / 2) * (LINE * 7);
     text(g, c.label, cx, y0, { color: ACCENT });
     leaders(s, c.key, 5, stats).forEach((l, j) => {
-      const name = l.name.toUpperCase().slice(0, 18);
-      const abbr = teamById(l.team).abbr;
-      drawRich(g, { t: `${name.padEnd(18)} ${abbr.padEnd(5)} ${l[c.key]}`, spans: [{ start: 0, len: name.length, link: playerLink(l.team, l.id) }, { start: 19, len: abbr.length, link: teamLink(l.team) }] }, cx, y0 + (j + 1) * LINE, {
-        color: l.team === s.config.userTeamId ? GOLD : '#ffffff',
-      });
+      const o = { color: l.team === s.config.userTeamId ? GOLD : '#ffffff' };
+      const y = y0 + (j + 1) * LINE;
+      linkCell(g, nameFit(g, l.name.toUpperCase(), 144), cx, y, 144, o, playerLink(l.team, l.id));
+      linkText(g, teamById(l.team).abbr, cx + 152, y, o, teamLink(l.team));
+      text(g, String(l[c.key]), cx + 200, y, o);
     });
   });
-  text(g, 'YOUR LIVE GAMES DON\'T RECORD PLAYER STATS YET', PCX, 326, { align: 'center', color: DIM, shadow: false });
 }
 
 function drawAwards(g: CanvasRenderingContext2D, s: SeasonState): void {
@@ -828,12 +811,12 @@ function drawAwards(g: CanvasRenderingContext2D, s: SeasonState): void {
     text(g, a.name.toUpperCase(), PX, y, { color: GOLD });
     y += LINE;
     for (const [i, f] of a.finalists.slice(0, s.awards.length ? 3 : 10).entries()) {
-      const name = f.name.toUpperCase().slice(0, 21);
-      const school = teamById(f.team).school.toUpperCase().slice(0, 18);
-      const spans = [{ start: 3, len: name.length, link: playerLink(f.team, f.id) }, { start: 29, len: school.length, link: teamLink(f.team) }];
-      drawRich(g, { t: `${i + 1}. ${name.padEnd(21)} ${f.pos.padEnd(3)} ${school.padEnd(18)} ${f.score}`, spans }, PX + 8, y, {
-        color: f.team === s.config.userTeamId ? GOLD : '#ffffff',
-      });
+      const o = { color: f.team === s.config.userTeamId ? GOLD : '#ffffff' };
+      text(g, `${i + 1}.`, PX + 8, y, o);
+      linkCell(g, nameFit(g, f.name.toUpperCase(), 168), PX + 32, y, 168, o, playerLink(f.team, f.id));
+      text(g, f.pos, PX + 208, y, o);
+      linkCell(g, teamById(f.team).school.toUpperCase(), PX + 240, y, 176, o, teamLink(f.team));
+      text(g, String(f.score), PX + 424, y, o);
       y += LINE;
     }
     y += 4;
@@ -875,7 +858,7 @@ function drawPlayoff(g: CanvasRenderingContext2D, s: SeasonState): void {
   });
   const u = s.config.userTeamId;
   const bowl = s.games.find((x) => x.kind === 'bowl' && (x.home === u || x.away === u));
-  if (bowl) text(g, `${bowl.name!.toUpperCase()}: ${vsText(bowl, u)} ${teamById(bowl.home === u ? bowl.away : bowl.home).abbr}  ${resultText(bowl, u)}`.slice(0, 60), PCX, 330, { align: 'center', color: GOLD });
+  if (bowl) fitCell(g, `${bowl.name!.toUpperCase()}: ${vsText(bowl, u)} ${teamById(bowl.home === u ? bowl.away : bowl.home).abbr}  ${resultText(bowl, u)}`, PCX, 330, PW - 16, { align: 'center', color: GOLD });
 }
 
 // ------------------------------------------------------------ STORYLINES
@@ -900,14 +883,6 @@ export function storyAt(s: SeasonState, v: SeasonView, x: number, y: number): St
   return storyRows(s)[v.scroll + Math.floor((y - STORY_TOP) / STORY_ROW)];
 }
 
-/** `t` in `n` characters, cut at a word with ".." when it doesn't fit. */
-function clip(t: string, n: number): string {
-  if (t.length <= n) return t;
-  const cut = t.slice(0, n - 2);
-  const at = cut.lastIndexOf(' ');
-  return `${(at > n / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:.]+$/, '')}..`;
-}
-
 /** Every storyline this season: the running ones first, then how the others ended. A click replays one. */
 function drawStorylines(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonView): void {
   g.fillStyle = CARD;
@@ -928,26 +903,36 @@ function drawStorylines(g: CanvasRenderingContext2D, s: SeasonState, v: SeasonVi
     g.fillStyle = st.decision && st.decision.chosen === undefined ? GOLD : open && st.kind === 'promise' && st.k?.slip ? RED : open ? ACCENT : DIM;
     g.fillRect(PX + 4, y, 2, STORY_ROW - 3);
     const teams = [st.team, ...(st.game ? [s.games.find((x) => x.id === st.game)].flatMap((x) => (x ? [x.home, x.away] : [])) : [])];
+    const when = `WK ${st.opened}${open ? '' : `-${st.beats[st.beats.length - 1]?.week ?? st.opened}`}`;
+    text(g, when, PR - 12, y + 4, { align: 'right', color: DIM, shadow: false });
+    const titleW = PR - 20 - when.length * 8 - (PX + 12);
     if (st.star) {
       const pre = `${st.title}: ${st.star.pos} `;
-      const nm = st.star.name.slice(0, Math.max(1, 44 - pre.length));
-      drawRich(g, { t: pre + nm, spans: [{ start: pre.length, len: nm.length, link: playerLink(st.team, st.star.id) }] }, PX + 12, y + 4, { color: open ? '#ffffff' : SOFT, shadow: false });
-    } else text(g, st.title.slice(0, 44), PX + 12, y + 4, { color: open ? '#ffffff' : SOFT, shadow: false });
-    text(g, `WK ${st.opened}${open ? '' : `-${st.beats[st.beats.length - 1]?.week ?? st.opened}`}`, PR - 12, y + 4, { align: 'right', color: DIM, shadow: false });
+      drawRich(g, { t: pre + st.star.name, spans: [{ start: pre.length, len: st.star.name.length, link: playerLink(st.team, st.star.id) }] }, PX + 12, y + 4, { color: open ? '#ffffff' : SOFT, shadow: false }, titleW);
+    } else fitCell(g, st.title, PX + 12, y + 4, titleW, { color: open ? '#ffffff' : SOFT, shadow: false });
     const now = open ? st.stakes : st.outcome ?? '';
-    // The newest beats that fit whole, oldest first (not one that says the same as the outcome).
-    const beats: string[] = [];
-    const all = st.beats.map((b) => b.text).filter((b) => b !== now);
-    for (const bt of [...all].reverse()) {
-      if ([bt, ...beats].join('  /  ').length > 58) break;
-      beats.unshift(bt);
+    // The stakes (or how it ended) in a line, or in smaller type over the row when they run long; the meter
+    // sits right of an open one. Under a one-line stakes, the newest beats that fit whole, oldest first.
+    const w = PR - 12 - (open && st.meter ? 100 : 0) - (PX + 12);
+    const big = Math.floor(w / 8);
+    const color = open ? GOLD : SOFT;
+    if (now.length <= big) {
+      drawRich(g, richText(s, now, teams), PX + 12, y + 15, { color, shadow: false });
+      const beats: string[] = [];
+      const all = st.beats.map((b) => b.text).filter((b) => b !== now);
+      for (const bt of [...all].reverse()) {
+        if ([bt, ...beats].join('  /  ').length > Math.floor((PR - 12 - (PX + 12)) / 8)) break;
+        beats.unshift(bt);
+      }
+      // The newest beat alone when even it runs long: fitted to the line.
+      const trail = beats.length ? beats.join('  /  ') : all[all.length - 1] ?? '';
+      if (trail) drawRich(g, richText(s, trail, teams), PX + 12, y + 26, { color: DIM, shadow: false }, PR - 12 - (PX + 12));
+    } else {
+      const ls = wrap(now, Math.floor(w / 6));
+      // Three lines fit the row; a longer one closes up its last line.
+      const lines = ls.length > 3 ? [ls[0], ls[1], ls.slice(2).join(' ')] : ls;
+      lines.forEach((l, k) => drawRich(g, richText(s, l, teams), PX + 12, y + 14 + k * 7, { color, shadow: false, size: 6 }, w));
     }
-    const trail = beats.length ? beats.join('  /  ') : clip(all[all.length - 1] ?? '', 58);
-    // How it ended takes both lines when it needs them; the meter sits right of the stakes.
-    const ls = open ? [clip(now, st.meter ? 46 : 58)] : wrapWords(now, 58);
-    const lines = ls.length > 1 ? [ls[0], clip(ls.slice(1).join(' '), 58)] : [ls[0] ?? '', trail];
-    drawRich(g, richText(s, lines[0], teams), PX + 12, y + 15, { color: open ? GOLD : SOFT, shadow: false });
-    drawRich(g, richText(s, lines[1], teams), PX + 12, y + 26, { color: ls.length > 1 ? SOFT : DIM, shadow: false });
     if (st.meter?.pips !== undefined && open) drawPips(g, st.meter.pips, st.meter.of, PR - 92, y + 16, 80, 8);
     else if (st.meter && open) {
       g.fillStyle = '#2a3546';

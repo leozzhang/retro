@@ -8,7 +8,7 @@ import { makeCrowd } from './field';
 import { drawHint } from './hud';
 import { addLink, gameLink, wrapSpans } from './links';
 import { itemSprite, micro, shade, type Px } from './officeArt';
-import { text } from './text';
+import { text, fitCell } from './text';
 
 /**
  * The coach's office (docs/OFFICE.md): OFFICE draws the room the user has earned with everything in
@@ -527,6 +527,6 @@ function drawList(g: CanvasRenderingContext2D, s: SeasonState, v: OfficeView): v
     } else if (mine.length > 1) text(g, `x${mine.length}`, VIEW_W - 16, y + 3, { align: 'right', color: GOLD, shadow: false });
     else if (!last && a.levels) text(g, `${a.levels.length} LEVELS`, VIEW_W - 16, y + 3, { align: 'right', color: DIM, shadow: false });
     const line = last ? (a.levels ? a.desc(last)[0] : `${last.year}: ${a.desc(last)[0]}`) : a.hint;
-    text(g, line.length > 70 ? line.slice(0, 69) + '.' : line, 42, y + 14, { color: last ? SOFT : DIM, shadow: false });
+    fitCell(g, line, 42, y + 14, VIEW_W - 16 - 42, { color: last ? SOFT : DIM, shadow: false });
   });
 }

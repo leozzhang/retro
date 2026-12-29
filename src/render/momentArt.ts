@@ -4,7 +4,7 @@ import { VIEW_W } from '../engine/constants';
 import { hashString, mulberry32 } from '../engine/math';
 import type { MomentPlayer, RatingDelta } from '../season/types';
 import { getSprite, SPR_H, SPR_W, teamUniform, type Pose } from './sprites';
-import { text, textWidth } from './text';
+import { text, textWidth, fitCell } from './text';
 
 /**
  * The Week Wrap's building blocks (render/momentScreen.ts): backdrops, the big player, his card, rolling
@@ -166,10 +166,10 @@ export function playerCard(g: CanvasRenderingContext2D, p: MomentPlayer, x: numb
   g.fillRect(x, y, w, h);
   g.fillStyle = team.colors.primary;
   g.fillRect(x, y, 3, h);
-  text(g, `#${p.num} ${p.name}`.slice(0, Math.floor((w - 60) / 8)), x + 10, y + 7, { color: '#ffffff' });
+  fitCell(g, `#${p.num} ${p.name}`, x + 10, y + 7, (Math.floor((w - 60) / 8)) * 8, { color: '#ffffff' });
   text(g, `${p.pos}  ${p.cls}  ${DEV_LABEL[p.dev].toUpperCase()}`, x + 10, y + 21, { color: SOFT, shadow: false });
   starPips(g, p.stars, x + 10, y + 34);
-  text(g, p.home.slice(0, Math.floor((w - 120) / 8)), x + 62, y + 34, { color: DIM, shadow: false });
+  fitCell(g, p.home, x + 62, y + 34, (Math.floor((w - 120) / 8)) * 8, { color: DIM, shadow: false });
   g.fillStyle = '#1f2a3a';
   g.fillRect(x + w - 46, y + 8, 38, 40);
   text(g, `${p.ovr}`, x + w - 27, y + 14, { size: 16, align: 'center', color: p.ovr >= 90 ? GOLD : p.ovr >= 80 ? GREEN : '#ffffff' });
@@ -277,19 +277,8 @@ export function trophy(g: CanvasRenderingContext2D, x: number, floor: number, k:
   P(-2, 6, 2, 6, B[3]);
 }
 
-/** Wrap text to lines of at most `n` characters. */
-export function wrap(s: string, n: number): string[] {
-  const out: string[] = [];
-  let line = '';
-  for (const w of s.split(' ')) {
-    if ((line ? line.length + 1 : 0) + w.length > n && line) {
-      out.push(line);
-      line = w;
-    } else line = line ? `${line} ${w}` : w;
-  }
-  if (line) out.push(line);
-  return out;
-}
+/** The shared wrap (render/text.ts), kept here for this file's importers. */
+export { wrap } from './text';
 
 /** Text that fades and rises in over `f`. */
 export function rise(g: CanvasRenderingContext2D, s: string, x: number, y: number, f: number, o: Parameters<typeof text>[4] = {}): void {

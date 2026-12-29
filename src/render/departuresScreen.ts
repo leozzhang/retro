@@ -8,12 +8,12 @@ import { DEPARTURES, meetOdds, seniorsLeaving } from '../season/departures';
 import { projLabel } from '../season/draft';
 import type { DraftPick, SeasonState } from '../season/types';
 import { PROMISE_SHORT, retentionAsk } from '../season/meetings';
-import { retentionLines } from './meetingScreen';
+import { drawCardLines, retentionLines } from './meetingScreen';
 import { squadFor } from '../season/world';
 import { drawHint } from './hud';
 import { ovrColor, shortName } from './rosterScreen';
 import { inBox } from './teamScreen';
-import { text } from './text';
+import { text, fitCell, nameFit } from './text';
 
 /**
  * Departures (season/departures.ts), the offseason stage before the portal: the DECLARE WATCH (the
@@ -144,8 +144,8 @@ function drawWatch(g: CanvasRenderingContext2D, s: SeasonState, v: DeparturesVie
   const picks = new Map(draftOf(s).map((p) => [p.id, p]));
   const roster = new Map(squadFor(s, u).athletes.map((a) => [a.id, a]));
   const cols = { name: 10, pos: 132, ovr: 164, cls: 196, proj: 252, odds: 340, lean: 388, act: 486 };
-  heads(g, cols, { name: 'NAME', pos: 'POS', ovr: 'OVR', cls: 'CLASS', proj: 'PROJECTS', odds: 'ODDS', lean: 'LEAN', act: '' });
-  if (!ids.length) {
+  if (ids.length) heads(g, cols, { name: 'NAME', pos: 'POS', ovr: 'OVR', cls: 'CLASS', proj: 'PROJECTS', odds: 'ODDS', lean: 'LEAN', act: '' });
+  else {
     text(g, s.config.delegate.departures ? 'YOUR STAFF IS HANDLING IT (F: TAKE IT BACK)' : 'NOBODY ON YOUR ROSTER IS THINKING ABOUT THE PROS', VIEW_W / 2, 120, { align: 'center', color: SOFT });
   }
   ids.slice(v.top, v.top + 14).forEach((id, i) => {
@@ -155,7 +155,7 @@ function drawWatch(g: CanvasRenderingContext2D, s: SeasonState, v: DeparturesVie
     const left = d?.gone?.find((x) => x.id === id);
     const y = LIST_Y + i * LINE;
     rowBg(g, v, i);
-    text(g, a ? shortName(a, 14) : (left?.name ?? id).toUpperCase().slice(0, 14), cols.name, y, { color: '#ffffff', shadow: false });
+    fitCell(g, a ? shortName(a) : (left?.name ?? id).toUpperCase(), cols.name, y, 112, { color: '#ffffff', shadow: false });
     const pos = a?.pos ?? left?.pos ?? '';
     const ovr = a ? overall(a.r, a.pos) : left?.ovr ?? 0;
     text(g, pos, cols.pos, y, { color: SOFT, shadow: false });
@@ -184,11 +184,10 @@ function drawWatch(g: CanvasRenderingContext2D, s: SeasonState, v: DeparturesVie
   if (e && a) {
     g.fillStyle = '#151c27';
     g.fillRect(4, CARD_Y, VIEW_W - 8, 340 - CARD_Y);
-    text(g, `${athleteName(a).toUpperCase()}  ${a.pos}  ${classLabel(a)}  PROJECTS ${projLabel(e.proj)}`, 10, CARD_Y + 4);
+    const tail = `  ${a.pos}  ${classLabel(a)}  PROJECTS ${projLabel(e.proj)}`;
+    fitCell(g, `${nameFit(g, athleteName(a).toUpperCase(), MEET_BTN.x - 16 - tail.length * 6)}${tail}`, 10, CARD_Y + 4, MEET_BTN.x - 16);
     const want = retentionAsk(s, id, 'draft');
-    const lines = want ? retentionLines(s, a, want.ask, want.alt, 56) : [];
-    lines.push({ t: 'MEET: AN HONEST TALK, NO PROMISE. THE HIGHER HE', c: DIM }, { t: 'PROJECTS, THE LESS LIKELY IT WORKS.', c: DIM });
-    lines.slice(0, 11).forEach((l, i) => text(g, l.t, 10, CARD_Y + 18 + i * 10, { color: l.c, shadow: false }));
+    drawCardLines(g, (n) => (want ? retentionLines(s, a, want.ask, want.alt, n) : []), 56, 10, CARD_Y + 18, 340);
     const live = !done(s) && !s.config.delegate.departures;
     const btn = (r: typeof MEET_BTN, label: string) => {
       g.fillStyle = inBox(r, v.mx, v.my) ? '#2a3a52' : '#1f2a3a';
@@ -201,7 +200,8 @@ function drawWatch(g: CanvasRenderingContext2D, s: SeasonState, v: DeparturesVie
       btn(OFFER_BTN, `3 OFFER ${PROMISE_SHORT[want.alt]}`);
     }
   }
-  drawHint(g, v.note || (done(s) ? 'A/D: TAB  W/S: PLAYER  SPACE: TO THE PORTAL  ESC: HUB' : `W/S: PLAYER  1: MEET (${DEPARTURES.meet.n - (d?.meets ?? 0)} LEFT)  2/3: PROMISE  F: STAFF  SPACE: DRAFT`));
+  drawHint(g, v.note || (done(s) ? 'A/D: TAB  W/S: PLAYER  SPACE: TO THE PORTAL  ESC: HUB'
+    : ids.length ? `W/S: PLAYER  1: MEET (${DEPARTURES.meet.n - (d?.meets ?? 0)} LEFT)  2/3: PROMISE  F: STAFF  SPACE: DRAFT` : 'A/D: TAB  F: STAFF  SPACE: DRAFT  ESC: HUB'));
 }
 
 function drawSeniors(g: CanvasRenderingContext2D, s: SeasonState, v: DeparturesView): void {
@@ -216,7 +216,7 @@ function drawSeniors(g: CanvasRenderingContext2D, s: SeasonState, v: DeparturesV
       const y = LIST_Y + i * LINE;
       rowBg(g, v, i);
       const pk = picks.get(x.id);
-      text(g, x.name.toUpperCase().slice(0, 14), cols.name, y, { color: '#ffffff', shadow: false });
+      fitCell(g, x.name.toUpperCase(), cols.name, y, 112, { color: '#ffffff', shadow: false });
       text(g, x.pos, cols.pos, y, { color: SOFT, shadow: false });
       text(g, String(x.ovr), cols.ovr, y, { color: ovrColor(x.ovr), shadow: false });
       text(g, x.why === 'grad' ? 'GRADUATED' : 'DECLARED EARLY', cols.why, y, { color: x.why === 'grad' ? SOFT : ORANGE, shadow: false });
@@ -231,7 +231,7 @@ function drawSeniors(g: CanvasRenderingContext2D, s: SeasonState, v: DeparturesV
     const y = LIST_Y + i * LINE;
     rowBg(g, v, i);
     const ovr = overall(a.r, a.pos);
-    text(g, shortName(a, 14), cols.name, y, { color: a.real ? GOLD : '#ffffff', shadow: false });
+    fitCell(g, nameFit(g, shortName(a), 112), cols.name, y, 112, { color: a.real ? GOLD : '#ffffff', shadow: false });
     text(g, a.pos, cols.pos, y, { color: SOFT, shadow: false });
     text(g, String(ovr), cols.ovr, y, { color: ovrColor(ovr), shadow: false });
     text(g, classLabel(a), cols.cls, y, { color: SOFT, shadow: false });
@@ -259,9 +259,9 @@ function drawDraft(g: CanvasRenderingContext2D, s: SeasonState, v: DeparturesVie
     text(g, String(p.pick), cols.pick, y, { color: c, shadow: false });
     text(g, String(p.round), cols.rd, y, { color: SOFT, shadow: false });
     text(g, p.city.toUpperCase(), cols.city, y, { color: SOFT, shadow: false });
-    text(g, `${p.name.toUpperCase().slice(0, 17)}${p.early ? '*' : ''}`, cols.name, y, { color: c, shadow: false });
+    fitCell(g, `${p.name.toUpperCase()}${p.early ? '*' : ''}`, cols.name, y, 144, { color: c, shadow: false });
     text(g, p.pos, cols.pos, y, { color: SOFT, shadow: false });
-    text(g, teamById(p.team).school.toUpperCase().slice(0, 16), cols.school, y, { color: c, shadow: false });
+    fitCell(g, teamById(p.team).school.toUpperCase(), cols.school, y, 128, { color: c, shadow: false });
     text(g, String(p.ovr), cols.ovr, y, { color: ovrColor(p.ovr), shadow: false });
   });
   drawHint(g, v.note || 'A/D: TAB  W/S: SCROLL  * EARLY ENTRANT  SPACE: TO THE PORTAL  ESC: HUB');

@@ -11,7 +11,7 @@ import type { NewsItem, SeasonState, TermKind } from '../season/types';
 import { gasFor, headCoachFor, staffFor } from '../season/world';
 import { drawHint } from './hud';
 import { inBox } from './teamScreen';
-import { text } from './text';
+import { text, fitCell, wrap, nameFit } from './text';
 import { coachPipe, pipeLabel } from '../season/recruiting';
 import { asksOf, bringsLine, bringsOf, counterTerms, leadState, loyOf, TERM_KINDS, TERM_LABEL, termFits, termOptions, TERMS, termTags } from '../season/terms';
 import { resumeLine } from './staffScreen';
@@ -198,14 +198,14 @@ function drawHiring(g: CanvasRenderingContext2D, s: SeasonState, v: CarouselView
     rowBack(g, i, v.top + i === v.sel, v);
     const coach = coachNow(s, c.id, role);
     const talked = cs.talks[c.id] ?? 0;
-    text(g, coachName(coach), cols.name, y, { color: talked ? ACCENT : '#ffffff', shadow: false });
+    fitCell(g, nameFit(g, coachName(coach), cols.age - cols.name - 8), cols.name, y, cols.age - cols.name - 8, { color: talked ? ACCENT : '#ffffff', shadow: false });
     text(g, String(coach.age), cols.age, y, { color: SOFT, shadow: false });
-    text(g, fromText(c.from), cols.from, y, { color: SOFT, shadow: false });
+    fitCell(g, fromText(c.from), cols.from, y, cols.rep - cols.from - 8, { color: SOFT, shadow: false });
     text(g, String(Math.round(c.rep)), cols.rep, y, { color: GOLD, shadow: false });
     seenRatings(s, c.id, role).forEach((x, j) => text(g, x.lo === x.hi ? String(x.lo) : `${x.lo}-${x.hi}`, cols.r + j * 50, y, { color: x.lo === x.hi ? '#ffffff' : SOFT, shadow: false }));
-    text(g, talked ? motiveOf(c.id).toUpperCase() : '?', cols.motive, y, { color: talked ? ACCENT : DIM, shadow: false });
+    fitCell(g, talked ? motiveOf(c.id).toUpperCase() : '?', cols.motive, y, cols.status - cols.motive - 8, { color: talked ? ACCENT : DIM, shadow: false });
     const st = cs.offers[chair] === c.id ? ['OFFERED', GREEN] : cs.declined[chair]?.includes(c.id) ? ['DECLINED', RED] : ['', SOFT];
-    text(g, st[0], cols.status, y, { color: st[1], shadow: false });
+    fitCell(g, st[0], cols.status, y, VIEW_W - 8 - cols.status, { color: st[1], shadow: false });
   });
   const c = rows[v.sel];
   if (c) drawCandidate(g, s, v, chair, c);
@@ -259,20 +259,20 @@ function drawCandidate(g: CanvasRenderingContext2D, s: SeasonState, v: CarouselV
   text(g, 'INTEREST:', 10, y0 + 24, { color: DIM, shadow: false });
   text(g, it.word, 86, y0 + 24, { color: INTEREST_COLOR[it.word], shadow: false });
   const others = c.from.includes(':') || c.from === 'free' ? suitors(s, c.id, role) : [];
-  if (others.length) text(g, `ALSO A CANDIDATE AT: ${others.slice(0, 3).map((ch) => teamById(splitChair(ch).team).abbr).join(', ')}${others.length > 3 ? ` +${others.length - 3}` : ''}`.slice(0, 48), 190, y0 + 24, { color: SOFT, shadow: false });
+  if (others.length) fitCell(g, `ALSO A CANDIDATE AT: ${others.slice(0, 3).map((ch) => teamById(splitChair(ch).team).abbr).join(', ')}${others.length > 3 ? ` +${others.length - 3}` : ''}`, 190, y0 + 24, 384, { color: SOFT, shadow: false });
   // The interviews.
   if (!talked) text(g, 'INTERVIEW HIM: HIS MOTIVE AND WHAT HE ASKS FOR, THEN WHAT HE THINKS OF YOU', 10, y0 + 34, { color: DIM });
   else {
     const asks = asksOf(c.id, role);
-    text(g, `${MOTIVE_TEXT[motiveOf(c.id)]}`.slice(0, 60), 10, y0 + 34, { color: ACCENT });
+    fitCell(g, `${MOTIVE_TEXT[motiveOf(c.id)]}`, 10, y0 + 34, 480, { color: ACCENT });
     text(g, `HE ASKS FOR: ${asks.length ? asks.map((k) => TERM_LABEL[k]).join(', ') : 'NOTHING BUT THE JOB'}`, 10, y0 + 44, { color: ACCENT });
   }
   if (talked >= 2) {
     const r = readOf(s, c, chair);
-    text(g, `LIKES: ${r.likes.join(', ') || 'NOTHING IN PARTICULAR'}`.slice(0, 76), 10, y0 + 54, { color: GREEN, shadow: false });
-    text(g, `WORRIED: ${r.worried.join(', ') || 'NOTHING'}`.slice(0, 76), 10, y0 + 64, { color: RED, shadow: false });
+    fitCell(g, `LIKES: ${r.likes.join(', ') || 'NOTHING IN PARTICULAR'}`, 10, y0 + 54, 608, { color: GREEN, shadow: false });
+    fitCell(g, `WORRIED: ${r.worried.join(', ') || 'NOTHING'}`, 10, y0 + 64, 608, { color: RED, shadow: false });
   } else {
-    text(g, resumeLine(s, c.id).slice(0, 76), 10, y0 + 54, { color: '#e6e6e6', shadow: false });
+    fitCell(g, resumeLine(s, c.id), 10, y0 + 54, 608, { color: '#e6e6e6', shadow: false });
     const extra: string[] = [];
     // A coordinator's draw with recruits and transfers, against the league's (season/coordDraw.ts).
     if ((role === 'OC' || role === 'DC') && COORD.on) {
@@ -284,12 +284,12 @@ function drawCandidate(g: CanvasRenderingContext2D, s: SeasonState, v: CarouselV
       extra.push(`RUNS ${STYLES[ocStyle(coach as Coach)].name.toUpperCase()}: ${ocBook(coach as Coach).length} PLAYS${sig ? `, PLUS ${sig}` : ''}`);
     }
     else if (role !== 'HC' && role !== 'DC' && role !== 'TRAINER' && role !== 'ST') extra.push(`PIPELINES: ${pipeLabel(coachPipe(s, c.id))}`);
-    text(g, extra.join('. ').slice(0, 76), 10, y0 + 64, { color: SOFT, shadow: false });
+    fitCell(g, extra.join('. '), 10, y0 + 64, 608, { color: SOFT, shadow: false });
   }
   // What follows him from the chair he's leaving: the recruits he's working, and his players there if they transfer.
   if (c.from.includes(':')) {
     const line = bringsLine(bringsOf(s, c.from, c.id), teamById(splitChair(c.from).team).abbr);
-    if (line) text(g, line.slice(0, 73), 10, y0 + 74, { color: GREEN, shadow: false });
+    if (line) fitCell(g, line, 10, y0 + 74, 584, { color: GREEN, shadow: false });
   }
   // Terms: chips 3-6, live once the offer is made.
   const chips = termChips(role);
@@ -341,19 +341,19 @@ function drawStaff(g: CanvasRenderingContext2D, s: SeasonState, v: CarouselView)
   staffRows().forEach((role, i) => {
     const y = LIST_Y + i * LINE;
     rowBack(g, i, i === v.sel, v);
-    text(g, titleOf(role), cols.role, y, { color: SOFT, shadow: false });
+    fitCell(g, titleOf(role), cols.role, y, cols.name - cols.role - 8, { color: SOFT, shadow: false });
     if (open.has(chairOf(u, role))) {
       text(g, 'OPEN', cols.name, y, { color: RED, shadow: false });
       return;
     }
     const c = staff[role];
     const loy = loyOf(s, c.id);
-    text(g, coachName(c), cols.name, y, { shadow: false });
+    fitCell(g, nameFit(g, coachName(c), cols.age - cols.name - 8), cols.name, y, cols.age - cols.name - 8, { shadow: false });
     text(g, String(c.age), cols.age, y, { color: SOFT, shadow: false });
     text(g, String(Math.round(repOf(s, c.id, role))), cols.rep, y, { color: GOLD, shadow: false });
     text(g, String(Math.round(coachWorth(c))), cols.ovr, y, { shadow: false });
     text(g, String(loy), cols.loy, y, { color: loy >= 65 ? GREEN : loy < 35 ? RED : SOFT, shadow: false });
-    text(g, termTags(s, c.id).slice(0, 11), cols.terms, y, { color: ACCENT, shadow: false });
+    fitCell(g, termTags(s, c.id), cols.terms, y, 88, { color: ACCENT, shadow: false });
     const [ct, cc] = callText(c.id);
     text(g, ct, cols.call, y, { color: cc, shadow: false });
   });
@@ -361,8 +361,8 @@ function drawStaff(g: CanvasRenderingContext2D, s: SeasonState, v: CarouselView)
   gasFor(s, u).forEach((id, i) => {
     const y = LIST_Y + (staffRows().length + i) * LINE;
     const c = coachNow(s, id, parseCoachId(id)!.role);
-    text(g, `GRAD ASST (${c.role})`, cols.role, y, { color: DIM, shadow: false });
-    text(g, coachName(c), cols.name, y, { color: SOFT, shadow: false });
+    fitCell(g, `GRAD ASST (${c.role})`, cols.role, y, cols.name - cols.role - 8, { color: DIM, shadow: false });
+    fitCell(g, nameFit(g, coachName(c), cols.age - cols.name - 8), cols.name, y, cols.age - cols.name - 8, { color: SOFT, shadow: false });
     text(g, String(c.age), cols.age, y, { color: SOFT, shadow: false });
     text(g, String(Math.round(repOf(s, id, c.role))), cols.rep, y, { color: GOLD, shadow: false });
     text(g, String(Math.round(coachWorth(c))), cols.ovr, y, { color: SOFT, shadow: false });
@@ -381,15 +381,15 @@ function drawStaff(g: CanvasRenderingContext2D, s: SeasonState, v: CarouselView)
   if (call) {
     const asks = asksOf(c.id, role);
     const ct = call.ans === 'counter' ? call.terms ?? [] : counterTerms(s, chair, c.id, role);
-    text(g, `${teamById(splitChair(call.chair).team).school.toUpperCase()} WANTS TO TALK TO HIM FOR ${titleOf(splitChair(call.chair).role)}.`.slice(0, 60), 10, CARD_Y + 16, { color: GOLD });
-    text(g, `HE ASKS FOR: ${asks.length ? asks.map((k) => TERM_LABEL[k]).join(', ') : 'NOTHING'}`.slice(0, 60), 10, CARD_Y + 27, { color: ACCENT });
+    fitCell(g, `${teamById(splitChair(call.chair).team).school.toUpperCase()} WANTS TO TALK TO HIM FOR ${titleOf(splitChair(call.chair).role)}.`, 10, CARD_Y + 16, 480, { color: GOLD });
+    fitCell(g, `HE ASKS FOR: ${asks.length ? asks.map((k) => TERM_LABEL[k]).join(', ') : 'NOTHING'}`, 10, CARD_Y + 27, 480, { color: ACCENT });
     const lines = [
       'LET HIM TALK: HE TAKES IT IF HE LIKES IT MORE THAN HERE.',
       'YOUR TREE GROWS IF HE GOES; CLIMBERS NOTICE.',
       `COUNTER: GIVE HIM ${ct.map((k) => TERM_LABEL[k]).join(', ') || 'NOTHING LEFT TO GIVE'} NOW.`,
       `BLOCK: HE STAYS THIS YEAR. LOYALTY ${TERMS.loy.block}.`,
     ];
-    lines.forEach((t, i) => text(g, t.slice(0, 60), 10, CARD_Y + 42 + i * 11, { color: DIM, shadow: false }));
+    lines.forEach((t, i) => fitCell(g, t, 10, CARD_Y + 42 + i * 11, 480, { color: DIM, shadow: false }));
     if (!call.ans || call.ans === 'go') {
       drawButton(g, carouselActionRect(1), call.ans === 'go' ? 'TALKING' : '2 LET HIM TALK', v);
       drawButton(g, carouselActionRect(2), '3 COUNTER', v);
@@ -410,9 +410,13 @@ function drawLeague(g: CanvasRenderingContext2D, s: SeasonState, v: CarouselView
   const rows = leagueRows(s);
   if (!rows.length) text(g, 'NO COACHING CHANGES YET', VIEW_W / 2, 120, { align: 'center', color: SOFT });
   const n = 24;
-  rows.slice(v.top, v.top + n).forEach((item, i) => {
-    const t = item.text.toUpperCase();
-    text(g, t.length > 78 ? `${t.slice(0, 77)}.` : t, 10, 54 + i * 11, { color: item.teams.includes(s.config.userTeamId) ? GOLD : '#e6e6e6', shadow: false });
-  });
+  // From the first item scrolled to, each wrapped (later lines indented), as many as fit.
+  let line = 0;
+  for (const item of rows.slice(v.top)) {
+    const ls = wrap(item.text.toUpperCase(), 76);
+    if (line + ls.length > n) break;
+    ls.forEach((t, k) => text(g, k ? `  ${t}` : t, 10, 54 + (line + k) * 11, { color: item.teams.includes(s.config.userTeamId) ? GOLD : '#e6e6e6', shadow: false }));
+    line += ls.length;
+  }
   drawHint(g, v.note || 'W/S: SCROLL  A/D: TAB  SPACE: NEXT ROUND  ESC: HUB');
 }

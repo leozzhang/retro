@@ -9,7 +9,7 @@ import type { StatKey } from '../season/stats';
 import type { CareerRole, CareerSeason, SeasonState, StoryEvent } from '../season/types';
 import { ovrColor, shortName } from './rosterScreen';
 import { inBox, tabAt, wrap } from './teamScreen';
-import { text } from './text';
+import { text, fitCell, nameFit } from './text';
 
 /**
  * The PLAYER REGISTRY: the REGISTRY tab of a program page (render/programScreen.ts), for any team.
@@ -138,7 +138,7 @@ export function drawCareer(g: CanvasRenderingContext2D, s: SeasonState, squad: S
     g.fillRect(LIST_X, y, LIST_W, ROW_H - 2);
     const c = careerOf(s, a.id);
     const ty = y + 3;
-    text(g, shortName(a, 14), LIST_X + 8, ty, { color: !healthy(a) ? RED : a.real ? GOLD : '#ffffff', shadow: false });
+    fitCell(g, nameFit(g, shortName(a), 112), LIST_X + 8, ty, 112, { color: !healthy(a) ? RED : a.real ? GOLD : '#ffffff', shadow: false });
     text(g, classLabel(a), LIST_X + 136, ty, { color: SOFT, shadow: false });
     const years = (c?.seasons.length ?? 0) + (c?.seasons.some((r) => r.year === s.year) ? 0 : 1);
     text(g, String(years), LIST_X + 200, ty, { align: 'right', color: SOFT, shadow: false });
@@ -161,13 +161,13 @@ function drawCard(g: CanvasRenderingContext2D, s: SeasonState, a: Athlete, team:
   const rows = careerRows(s, a, team);
   const tot = careerTotals(rows);
 
-  text(g, athleteName(a).toUpperCase().slice(0, 30), x, CARD_TOP + 6, { color: a.real ? GOLD : '#ffffff' });
-  text(g, `#${a.num}  ${a.pos}  ${archetypeLabel(a).toUpperCase()}  ${classLabel(a)}`.slice(0, 44), x, CARD_TOP + 18, { color: ACCENT });
+  fitCell(g, athleteName(a).toUpperCase(), x, CARD_TOP + 6, 240, { color: a.real ? GOLD : '#ffffff' });
+  fitCell(g, `#${a.num}  ${a.pos}  ${archetypeLabel(a).toUpperCase()}  ${classLabel(a)}`, x, CARD_TOP + 18, 352, { color: ACCENT });
   const o = overall(a.r, a.pos);
   text(g, String(o), CARD_R - 10, CARD_TOP + 6, { size: 16, align: 'right', color: ovrColor(o) });
   text(g, headline(c, rows).join(', ').toUpperCase(), x, CARD_TOP + 30, { color: GOLD, shadow: false });
   const totals = totalsText(a.pos, tot.st);
-  text(g, `${tot.seasons} SZN  ${tot.gp} GP  ${tot.gs} GS${totals ? `  ${totals}` : ''}`.slice(0, 44), x, CARD_TOP + 42, { color: '#cfd6df', shadow: false });
+  fitCell(g, `${tot.seasons} SZN  ${tot.gp} GP  ${tot.gs} GS${totals ? `  ${totals}` : ''}`, x, CARD_TOP + 42, 352, { color: '#cfd6df', shadow: false });
 
   MODE_BTNS.forEach((b, i) => {
     const on = v.mode === i;

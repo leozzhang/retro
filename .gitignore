@@ -26,3 +26,5 @@ recplan.txt
 
 # Real-name world files for local testing (docs/WORLDFILE.md); never committed or shipped.
 worlds-private/
+uitour/
+uitour.txt

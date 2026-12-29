@@ -1,6 +1,6 @@
 import type { Team } from '../data/teams';
 import { VIEW_W } from '../engine/constants';
-import { text, textWidth } from './text';
+import { cut, text, textWidth } from './text';
 
 function readable(bg: string, fg: string): string {
   return bg.toLowerCase() === fg.toLowerCase() ? '#ffffff' : fg;
@@ -64,7 +64,7 @@ export function drawHint(g: CanvasRenderingContext2D, s: string): void {
   g.fillRect(0, 346, VIEW_W, 14);
   // A hint too wide for the bar closes up its double spaces, then is cut at the edge.
   const max = Math.floor((VIEW_W - 8) / 8);
-  const fit = s.length > max ? s.replace(/ {2,}/g, ' ').slice(0, max) : s;
+  const fit = s.length > max ? cut(s.replace(/ {2,}/g, ' '), max) : s;
   text(g, fit, VIEW_W / 2, 349, { size: 8, align: 'center', color: '#cfd6df' });
 }
 
@@ -146,4 +146,24 @@ export function drawTimeoutPanel(g: CanvasRenderingContext2D, c: TimeoutCard): v
     px += c.max * 9 + 16;
   }
   text(g, c.advice, x + 6, py + 11, { color: '#ffd23f', shadow: false });
+}
+
+/**
+ * A list's scrollbar: a 3 px track at `x` from `y` down `h`, its thumb for `shown` of `total` (rows or
+ * pixels) from `top`, and a small arrow above or below where there's more. Nothing when it all fits.
+ */
+export function drawScrollbar(g: CanvasRenderingContext2D, x: number, y: number, h: number, top: number, shown: number, total: number): void {
+  const max = total - shown;
+  if (max <= 0) return;
+  g.fillStyle = '#1a2230';
+  g.fillRect(x, y, 3, h);
+  const th = Math.max(16, Math.round((h * shown) / total));
+  g.fillStyle = '#8fa0b8';
+  g.fillRect(x, y + Math.round(((h - th) * Math.min(top, max)) / max), 3, th);
+  // The pixel font has no arrows: drawn ones.
+  const arrow = (ay: number, up: boolean) => {
+    for (let k = 0; k < 3; k++) g.fillRect(x + 1 - k, ay + (up ? k : 2 - k), 1 + 2 * k, 1);
+  };
+  if (top > 0) arrow(y - 5, true);
+  if (top < max) arrow(y + h + 2, false);
 }

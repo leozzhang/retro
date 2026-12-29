@@ -5,7 +5,10 @@ import { BUCKET_LABEL, BUCKETS, DEFAULT_PLAN, DIALS, hoursOf, PLAN, staffTime, T
 import type { RecruitPlan, SeasonState } from '../season/types';
 import { drawHint } from './hud';
 import { inBox } from './teamScreen';
-import { text } from './text';
+import { text, wrapFit } from './text';
+
+/** A bucket's name for a narrow segment of the hours bar. */
+const BUCKET_SHORT: Record<(typeof BUCKETS)[number], string> = { contacts: 'CONT', eval: 'EVAL', travel: 'TRVL', visits: 'VIS', portal: 'PORT' };
 
 /**
  * The recruiting plan (season/recruitPlan.ts, docs/RECRUIT_PLAN.md): the recruit screen's PLAN tab and the
@@ -104,19 +107,8 @@ function says(plan: RecruitPlan, row: PlanRow, pos: Position): string {
     : v < 0 ? `${pos} IS LIGHT: ${PLAN.pri.need[-1]}X THE SPOTS. THEY GO TO THE OTHER POSITIONS` : `${pos}: THE USUAL SHARE OF THE CLASS`;
 }
 
-/** Split a line at spaces to fit `n` characters a line. */
-export function wrap(t: string, n: number): string[] {
-  const out: string[] = [];
-  let line = '';
-  for (const w of t.split(' ')) {
-    if ((line + ' ' + w).trim().length > n) {
-      out.push(line);
-      line = w;
-    } else line = (line + ' ' + w).trim();
-  }
-  if (line) out.push(line);
-  return out;
-}
+/** The shared wrap (render/text.ts), kept here for this file's importers. */
+export { wrap } from './text';
 
 export function drawPlan(g: CanvasRenderingContext2D, s: SeasonState, v: PlanView, mx: number, my: number, top = 52): void {
   const plan = s.teamState[s.config.userTeamId]?.rplan ?? DEFAULT_PLAN;
@@ -150,9 +142,10 @@ export function drawPlan(g: CanvasRenderingContext2D, s: SeasonState, v: PlanVie
   let y = ROW_Y + PLAN_ROWS.length * ROW_H + 4;
   const row = PLAN_ROWS[v.row];
   const head = row.kind === 'pri' ? `${pos}: ${PRI_STEPS[(plan.pri?.[pos] ?? 0) + 1]}` : rowSteps(plan, row).steps[rowSteps(plan, row).at];
-  for (const l of wrap(`${head}. ${says(plan, row, pos)}`, 76).slice(0, 2)) {
-    text(g, l, 10, y, { color: ACCENT, shadow: false });
-    y += 10;
+  const said = wrapFit(`${head}. ${says(plan, row, pos)}`, 76, 2);
+  for (const l of said.lines) {
+    text(g, l, 10, y, { color: ACCENT, shadow: false, size: said.size });
+    y += Math.round(10 * said.scale);
   }
   // The staff week: a position coach's hours by bucket, and what the plan moved.
   y += 4;
@@ -168,9 +161,9 @@ export function drawPlan(g: CanvasRenderingContext2D, s: SeasonState, v: PlanVie
     g.fillStyle = colors[i];
     if (w > 0) g.fillRect(x, y, w - 1, 10);
     const d = h[b] - PLAN.hours[b];
-    // The longest label that fits the segment: the bucket's name, its first four letters, or the hours alone.
+    // The longest label that fits the segment: the bucket's name, its short name, or the hours alone.
     const tail = `${h[b]}${d ? (d > 0 ? ` +${d}` : ` ${d}`) : ''}`;
-    const label = [`${BUCKET_LABEL[b]} ${tail}`, `${BUCKET_LABEL[b].slice(0, 4)} ${tail}`, tail].find((t) => t.length * 8 + 6 <= w);
+    const label = [`${BUCKET_LABEL[b]} ${tail}`, `${BUCKET_SHORT[b]} ${tail}`, tail].find((t) => t.length * 8 + 6 <= w);
     if (label) text(g, label, x + 3, y + 2, { color: d > 0 ? GREEN : d < 0 ? ORANGE : '#ffffff', shadow: false });
     x += w;
   });

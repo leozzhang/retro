@@ -19,11 +19,11 @@ import { canChange, PROJECT, projectsOf, slotsOf, suggestProjects } from '../sea
 import { gasFor, headCoachFor, squadFor, staffFor } from '../season/world';
 import { COORD, coordBond, coordView, gainedUnder, SCHEME_PULL, SIDE_OF } from '../season/coordDraw';
 import type { Athlete } from '../data/athletes';
-import { coachLink, linkText, playerLink, type Link } from './links';
+import { coachLink, linkCell, playerLink, type Link } from './links';
 import { dotted, drawTooltip, type Tip } from './tooltip';
 import { ovrColor, shortName } from './rosterScreen';
 import { inBox } from './teamScreen';
-import { text } from './text';
+import { fitCell, text, textWidth } from './text';
 import { LABELS, TROPHY_SHORT, TROPHY_SHORT_UP } from '../data/world';
 
 /**
@@ -258,7 +258,7 @@ export function drawStaffPage(g: CanvasRenderingContext2D, s: SeasonState, team:
     g.fillRect(LIST_X, y, LIST_W, ROW_H - 2);
     const ty = y + 3;
     text(g, shortRole(row), LIST_X + 6, ty, { color: sel ? GOLD : SOFT, shadow: false });
-    text(g, isUser(s, team, row) ? 'YOU' : coachName(row.c).slice(0, 15), LIST_X + 40, ty, { color: '#ffffff', shadow: false });
+    fitCell(g, isUser(s, team, row) ? 'YOU' : coachName(row.c), LIST_X + 40, ty, 120, { color: '#ffffff', shadow: false });
     text(g, String(row.c.age), LIST_X + 182, ty, { align: 'right', color: SOFT, shadow: false });
     text(g, String(inChair(s, team, row)), LIST_X + 212, ty, { align: 'right', color: SOFT, shadow: false });
     const o = Math.round(coachWorth(row.c));
@@ -291,9 +291,9 @@ function drawCard(g: CanvasRenderingContext2D, s: SeasonState, team: string, row
   const x = CARD_X + 8;
   const c = row.c;
   const you = isUser(s, team, row);
-  text(g, you ? 'YOU' : `${c.first} ${c.last}`.toUpperCase().slice(0, 30), x, CARD_TOP + 6);
+  fitCell(g, you ? 'YOU' : `${c.first} ${c.last}`.toUpperCase(), x, CARD_TOP + 6, 240, {});
   const title = row.ga ? `GRAD ASSISTANT (${row.role})` : row.role === 'HC' ? 'HEAD COACH' : COACH_TITLE[row.role as CoachRole];
-  text(g, `${title}, AGE ${c.age}`.slice(0, CHARS - 4), x, CARD_TOP + 18, { color: ACCENT, shadow: false });
+  fitCell(g, `${title}, AGE ${c.age}`, x, CARD_TOP + 18, (CHARS - 4) * 8, { color: ACCENT, shadow: false });
   const o = Math.round(coachWorth(c));
   text(g, String(o), RIGHT, CARD_TOP + 6, { size: 16, align: 'right', color: ovrColor(o) });
   const rep = Math.round(repOf(s, row.id, row.role));
@@ -317,16 +317,19 @@ function drawCard(g: CanvasRenderingContext2D, s: SeasonState, team: string, row
   lines.slice(top, top + fit).forEach((l, i) => {
     const y = BODY_Y + i * LINE;
     if (l.btn) drawButton(g, COL(PROJ_COL), y, l.btn, v);
-    if (l.link) linkText(g, l.t.slice(0, CHARS), x, y, { color: l.c ?? '#e6e6e6', shadow: false }, l.link);
-    else text(g, l.t.slice(0, CHARS), x, y, { color: l.c ?? '#e6e6e6', shadow: false });
-    // Colored pieces over the line, by character column (the font is monospaced, 8 px).
-    for (const p of l.parts ?? []) text(g, p.t, COL(p.at), y, { color: p.c, shadow: false });
+    // The line's own text up to its first colored piece (or the right-hand text), each piece up to the next:
+    // fitted to its room, never cut. Pieces sit by character column (the font is monospaced, 8 px).
+    const rightW = l.r ? textWidth(g, l.r) + 8 : 0;
+    const end = RIGHT - rightW;
+    const parts = l.parts ?? [];
+    linkCell(g, l.t, x, y, (parts.length ? COL(parts[0].at) - 8 : end) - x, { color: l.c ?? '#e6e6e6', shadow: false }, l.link);
+    parts.forEach((p, k) => fitCell(g, p.t, COL(p.at), y, (k + 1 < parts.length ? COL(parts[k + 1].at) - 8 : end) - COL(p.at), { color: p.c, shadow: false }));
     if (l.r) text(g, l.r, RIGHT, y, { align: 'right', color: l.rc ?? SOFT, shadow: false });
     for (const tp of l.tips ?? []) tipAt(g, COL(tp.at), y, tp.len, tp.tip);
     if (l.rtip && l.r) tipAt(g, RIGHT - l.r.length * 8, y, l.r.length, l.rtip);
   });
   const foot = CARD_BOTTOM - 11;
-  if (v.note) text(g, v.note.slice(0, CHARS - 10), x, foot, { color: GOLD, shadow: false });
+  if (v.note) fitCell(g, v.note, x, foot, (CHARS - 10) * 8, { color: GOLD, shadow: false });
   if (lines.length > fit) text(g, `${top + 1}-${Math.min(lines.length, top + fit)} OF ${lines.length}`, RIGHT, foot, { align: 'right', color: DIM, shadow: false });
 }
 
@@ -373,7 +376,7 @@ function ratingLines(s: SeasonState, row: StaffRow, jobs: Partial<Record<RatingN
     const d = was === undefined ? 0 : n - was;
     return {
       t: RATING_LABEL[k], c: '#ffffff', r: d ? `${d > 0 ? '+' : ''}${d}` : '', rc: d > 0 ? GREEN : RED,
-      parts: [{ at: 8, t: String(n).padStart(2), c: ovrColor(n) }, { at: 12, t: (jobs[k] ?? '').slice(0, CHARS - 16), c: SOFT }],
+      parts: [{ at: 8, t: String(n).padStart(2), c: ovrColor(n) }, { at: 12, t: jobs[k] ?? '', c: SOFT }],
       tips: [{ at: 0, len: RATING_LABEL[k].length, tip: RATING_TIP(row.role, k) }],
     };
   });
@@ -387,7 +390,7 @@ const signed = (n: number, d = 2) => `${n >= 0 ? '+' : ''}${n.toFixed(d)}`;
 
 /** A player as a line: his name, a link to his card. */
 function playerLine(s: SeasonState, team: string, a: Athlete, c = '#e6e6e6'): Line {
-  return { t: athleteName(a).toUpperCase().slice(0, 24), c, link: playerLink(team, a.id) };
+  return { t: athleteName(a).toUpperCase(), c, link: playerLink(team, a.id) };
 }
 
 function overviewLines(s: SeasonState, team: string, row: StaffRow): Line[] {
@@ -460,7 +463,7 @@ function careerLines(s: SeasonState, row: StaffRow): Line[] {
   const p = bio.played;
   if (p) {
     const t = teamById(p.team);
-    out.push({ t: `${t.school.toUpperCase()}`.slice(0, 22), link: { kind: 'team', id: p.team }, parts: [{ at: 24, t: p.pos, c: SOFT }], r: `${p.from}-${String(p.to).slice(2)}` });
+    out.push({ t: t.school.toUpperCase(), link: { kind: 'team', id: p.team }, parts: [{ at: 24, t: p.pos, c: SOFT }], r: `${p.from}-${String(p.to).slice(2)}` });
     out.push({ t: p.line, c: p.line === 'ALL-CONFERENCE' || p.player ? GOLD : SOFT });
     if (p.player) out.push({ t: 'HIS PLAYER CARD', link: playerLink(p.team, p.player) });
     if (p.nfl) out.push({ t: `${LABELS.pro}: ${p.nfl.years} SEASON${p.nfl.years > 1 ? 'S' : ''}, ${p.nfl.city.toUpperCase()}`, c: GOLD });
@@ -473,7 +476,7 @@ function careerLines(s: SeasonState, row: StaffRow): Line[] {
     const where = st.team ? teamById(st.team).abbr : st.label!;
     const rec = st.w !== undefined ? `${st.w}-${st.l}` : '';
     const role = STOP_ROLE(st.role);
-    out.push({ t: yrs, c: SOFT, parts: [{ at: 8, t: `${where} ${role}`.slice(0, 29), c: st.to >= s.year - 1 && st.team ? '#ffffff' : '#cfd6df' }], r: rec });
+    out.push({ t: yrs, c: SOFT, parts: [{ at: 8, t: `${where} ${role}`, c: st.to >= s.year - 1 && st.team ? '#ffffff' : '#cfd6df' }], r: rec });
   }
   return out;
 }
@@ -509,7 +512,7 @@ function roomLines(s: SeasonState, team: string, row: StaffRow): Line[] {
       const o = overall(a.r, a.pos);
       const on = proj.includes(a.id);
       out.push({
-        t: shortName(a, 15), c: on ? GOLD : '#e6e6e6', link: playerLink(team, a.id),
+        t: shortName(a), c: on ? GOLD : '#e6e6e6', link: playerLink(team, a.id),
         parts: [{ at: 16, t: a.pos, c: SOFT }, { at: 20, t: String(o), c: ovrColor(o) }, { at: 24, t: String(a.potential), c: SOFT }, { at: 35, t: String(yrs).padStart(2), c: SOFT }],
         r: `${Math.round(bond * 100)}%`, rc: bond >= 1 ? GOLD : SOFT,
         btn: PROJECT.on && a.year !== 'SR' ? { id: a.id, on, live: mine && canChange(s, g) } : undefined,
@@ -536,7 +539,7 @@ function roomLines(s: SeasonState, team: string, row: StaffRow): Line[] {
     for (const { a, yrs, gain, bond } of players) {
       const o = overall(a.r, a.pos);
       out.push({
-        t: shortName(a, 15), c: '#e6e6e6', link: playerLink(team, a.id),
+        t: shortName(a), c: '#e6e6e6', link: playerLink(team, a.id),
         parts: [{ at: 16, t: a.pos, c: SOFT }, { at: 20, t: String(o), c: ovrColor(o) }, { at: 25, t: gain ? `+${gain}` : '-', c: gain ? GREEN : DIM }, { at: 35, t: String(yrs).padStart(2), c: SOFT }],
         r: `${Math.round(bond * 100)}%`, rc: bond >= 0.7 ? GOLD : SOFT,
       });
@@ -548,8 +551,8 @@ function roomLines(s: SeasonState, team: string, row: StaffRow): Line[] {
   if (!mine.length) out.push({ t: s.history.some((h) => h.draft) ? 'NONE YET' : 'NONE YET: THE FIRST DRAFT IS AFTER THIS SEASON', c: SOFT });
   for (const c of mine) {
     out.push({
-      t: creditName(c).toUpperCase().slice(0, 14), c: c.k === 'draft' && c.round === 1 ? GOLD : '#e6e6e6', link: playerLink(c.team, c.id),
-      parts: [{ at: 15, t: c.pos, c: SOFT }, { at: 19, t: teamById(c.team).abbr.slice(0, 5), c: SOFT }, { at: 25, t: String(c.y), c: DIM }],
+      t: creditName(c).toUpperCase(), c: c.k === 'draft' && c.round === 1 ? GOLD : '#e6e6e6', link: playerLink(c.team, c.id),
+      parts: [{ at: 15, t: c.pos, c: SOFT }, { at: 19, t: teamById(c.team).abbr, c: SOFT }, { at: 25, t: String(c.y), c: DIM }],
       r: creditText(c), rc: c.k === 'draft' ? SOFT : ACCENT,
     });
   }
@@ -565,7 +568,7 @@ function treeLines(s: SeasonState, row: StaffRow, you: boolean): Line[] {
   if (!tree.length) out.push({ t: you ? 'NOBODY YET: YOUR ASSISTANTS WHO MOVE ON' : 'NOBODY YET', c: SOFT }, ...(you ? [{ t: 'TO OTHER PROGRAMS GROW IT', c: SOFT }] : []));
   for (const n of tree.sort((a, b) => (a.role === 'HC' ? -1 : 0) - (b.role === 'HC' ? -1 : 0))) {
     const who = coachLine(s, n.id, n.role);
-    out.push({ ...who, t: who.t.slice(0, 17), parts: [{ at: 19, t: teamById(n.team).abbr, c: SOFT }], r: n.role === 'HC' ? 'HEAD COACH' : COACH_TITLE[n.role as CoachRole], rc: n.role === 'HC' ? GOLD : SOFT });
+    out.push({ ...who, parts: [{ at: 19, t: teamById(n.team).abbr, c: SOFT }], r: n.role === 'HC' ? 'HEAD COACH' : COACH_TITLE[n.role as CoachRole], rc: n.role === 'HC' ? GOLD : SOFT });
   }
   const under = s.coaches?.[row.id]?.under ?? [];
   out.push(gap, head(`WORKED UNDER (${under.length})`, TIPS.under));
@@ -576,7 +579,7 @@ function treeLines(s: SeasonState, row: StaffRow, you: boolean): Line[] {
     const who = coachLine(s, id, at.role);
     const home = coachHome(s, id);
     const now = isYou(s, id) ? { team: s.config.userTeamId, role: 'HC' } : home ? { team: home, role: roleOn(s, home, id) } : undefined;
-    out.push({ ...who, t: who.t.slice(0, 17), r: now ? `NOW ${teamById(now.team).abbr} ${now.role}` : 'OUT OF COACHING', rc: SOFT });
+    out.push({ ...who, r: now ? `NOW ${teamById(now.team).abbr} ${now.role}` : 'OUT OF COACHING', rc: SOFT });
   }
   return out;
 }

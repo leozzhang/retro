@@ -149,6 +149,23 @@ import {
 } from './rules';
 import { newWind, nextQuarterWind, windLabel } from './wind';
 
+/** How long a screen's note (what just happened) stays: `base` seconds, plus one a `charsPerSec` characters, at most `max`. */
+const NOTE_SECS = { base: 3, charsPerSec: 25, max: 7 };
+
+/**
+ * A list's picked row and first row shown: the wheel moves the window (and the pick along with it, kept in
+ * view), the keys move the pick and the window follows it.
+ */
+function listScroll(sel: number, top: number, n: number, shown: number, wheel: number): { sel: number; top: number } {
+  const maxTop = Math.max(0, n - shown);
+  if (wheel) {
+    top = Math.max(0, Math.min(maxTop, top + Math.sign(wheel)));
+    sel = Math.max(top, Math.min(top + shown - 1, sel));
+  }
+  top = Math.max(0, Math.min(maxTop, Math.min(Math.max(top, sel - shown + 1), sel)));
+  return { sel, top };
+}
+
 type Screen = 'title' | 'worlds' | 'exhibition' | 'slots' | 'newWorld' | 'newTeam' | 'newSettings' | 'settings' | 'roster' | 'season' | 'team' | 'program' | 'office' | 'playbook' | 'prep' | 'portal' | 'carousel' | 'departures' | 'recruit' | 'redshirts' | 'meetings' | 'staffMeeting' | 'call' | 'play' | 'kick' | 'defense' | 'notice' | 'final' | 'game' | 'wrap' | 'audio' | 'review' | 'growth';
 
 /**
@@ -602,6 +619,12 @@ export class Game {
   /** The title screen's highlight reel, once loaded (null: missing, the still field instead). */
   private titleReel: TitleReel | null = null;
   private reelAsked = false;
+  /**
+   * The title's world: the most recently played save's (docs/WORLDFILE.md). `slot` is whose world `world`
+   * holds (0: none loaded yet); `ready` is false while it loads, which holds the reel back so it doesn't
+   * flash in the wrong world; `tok` drops a load that a newer one overtook.
+   */
+  private titleWorld: { slot: number; world: Awaited<ReturnType<typeof loadSlotWorld>>; ready: boolean; tok: number; asked: boolean } = { slot: 0, world: null, ready: false, tok: 0, asked: false };
   /** The two teams the menus' crowd was painted for. */
   private crowdKey = '';
   private cam = new Camera();
@@ -823,6 +846,34 @@ export class Game {
     return 1;
   }
 
+  /** When each view's note first showed, to clear it after a few seconds (`expireNotes`). */
+  private noteSeen = new WeakMap<object, { s: string; t: number }>();
+
+  /**
+   * A line saying what just happened (EXPORTED, OFFER MADE, OPENED THE WORLDS FOLDER...) clears after a few
+   * seconds, longer for a longer line, and the screen's key hints come back. A line ending in "..." is still
+   * working and stays until it's replaced.
+   */
+  private expireNotes(): void {
+    const views: { note?: string }[] = [
+      this.worldsView, this.portalView, this.departuresView, this.recruitView, this.carouselView,
+      this.meetingView, this.staffMeetingView, ...(this.programView ? [this.programView.staff] : []),
+    ];
+    for (const v of views) {
+      const s = v.note ?? '';
+      if (!s || s.endsWith('...')) {
+        this.noteSeen.delete(v);
+        continue;
+      }
+      const seen = this.noteSeen.get(v);
+      if (!seen || seen.s !== s) this.noteSeen.set(v, { s, t: this.t });
+      else if (this.t - seen.t > Math.min(NOTE_SECS.max, NOTE_SECS.base + s.length / NOTE_SECS.charsPerSec)) {
+        v.note = typeof v.note === 'string' ? '' : undefined;
+        this.noteSeen.delete(v);
+      }
+    }
+  }
+
   update(dt: number, input: Input): void {
     this.t += dt;
     this.mouseMoved = input.mouse.x !== this.menuMouse.x || input.mouse.y !== this.menuMouse.y;
@@ -831,6 +882,7 @@ export class Game {
     if (input.hit('F1', 'Backquote')) this.debug = !this.debug;
     if (input.hit('F2')) this.visionOn = !this.visionOn;
     this.watchOffice();
+    this.expireNotes();
     switch (this.screen) {
       case 'title':
         this.updateTitle(input, dt);
@@ -968,18 +1020,38 @@ export class Game {
 
   /** Back to the main menu (from the hub, or the setup screens). */
   private toTitle(): void {
-    // The title is always the default world; a dynasty or the exhibition puts its own in place (docs/WORLDFILE.md).
-    useWorld(null);
     this.screen = 'title';
     this.menuSel = 0;
+    this.applyTitleWorld();
+  }
+
+  /** The title in the world of the most recently played save, the default with no saves (docs/WORLDFILE.md). */
+  private applyTitleWorld(): void {
+    const t = this.titleWorld;
+    t.asked = true;
+    const last = latestSlot();
+    const tok = ++t.tok;
+    if (!last || last === t.slot) {
+      useWorld(last ? t.world : null);
+      t.ready = true;
+      return;
+    }
+    t.ready = false;
+    void loadSlotWorld(last).then((w) => {
+      if (tok !== t.tok) return;
+      Object.assign(t, { slot: last, world: w, ready: true });
+      if (this.screen === 'title') useWorld(w);
+    });
   }
 
   private updateTitle(input: Input, dt: number): void {
+    // At boot the title opens without toTitle.
+    if (!this.titleWorld.asked) this.applyTitleWorld();
     if (!this.reelAsked) {
       this.reelAsked = true;
       void loadReel().then((r) => (this.titleReel = r));
     }
-    this.titleReel?.update(dt);
+    if (this.titleWorld.ready) this.titleReel?.update(dt);
     const items = this.menuItems();
     const n = items.length;
     const m = input.mouse;
@@ -1017,7 +1089,7 @@ export class Game {
     v.busy = true;
     void scanWorldsFolder()
       .then((files) => (v.folder = folderWorldRows(folderRows(files))))
-      .catch((e) => (v.note = `COULDN'T READ THE WORLDS FOLDER: ${String(e)}`.toUpperCase().slice(0, 76)))
+      .catch((e) => (v.note = `COULDN'T READ THE WORLDS FOLDER: ${String(e)}`.toUpperCase()))
       .finally(() => (v.busy = false));
   }
 
@@ -1041,7 +1113,7 @@ export class Game {
       if (input.hit('Enter')) {
         const r = rows[v.confirm];
         if (r.id) deleteWorld(r.id);
-        v.note = `DELETED ${r.name.toUpperCase()}`.slice(0, 76);
+        v.note = `DELETED ${r.name.toUpperCase()}`;
         v.sel = Math.max(0, v.confirm - 1);
         v.confirm = -1;
         this.scanFolder();
@@ -1066,14 +1138,19 @@ export class Game {
       }
       act = worldButtonRects(folder).find((b) => inRect(m.x, m.y, b.box))?.id ?? act;
     }
-    v.top = Math.min(Math.max(v.top, v.sel - WORLD_ROWS + 1), v.sel);
+    Object.assign(v, listScroll(v.sel, v.top, n, WORLD_ROWS, m.wheel));
     const sel = rows[v.sel];
     if (act === 'add' && sel.folder) {
       const f = sel.folder;
       v.check = { ...readPicked(f.file), file: f.file.name, from: { source: f.file.name, hash: f.hash }, ...(f.replaces ? { replaces: { id: f.replaces.id, name: f.replaces.name } } : {}) };
       v.scroll = 0;
     } else if (act === 'delete' && sel.kind === 'world') v.confirm = v.sel;
-    else if (act === 'folder') void openWorldsFolder();
+    else if (act === 'folder') {
+      v.note = 'OPENING THE WORLDS FOLDER...';
+      void openWorldsFolder().then((ok) => {
+        v.note = ok ? 'OPENED THE WORLDS FOLDER' : 'COULD NOT OPEN THE FOLDER. RESTART THE GAME AND TRY AGAIN.';
+      });
+    }
     else if (act === 'import') {
       v.busy = true;
       void pickWorldFile()
@@ -1084,7 +1161,7 @@ export class Game {
           v.check = { ...readPicked(p), file: p.name, from: { source: p.name, hash: sourceHash(p) }, ...(was ? { replaces: { id: was.id, name: was.name } } : {}) };
           v.scroll = 0;
         })
-        .catch((e) => (v.note = `COULDN'T READ THE FILE: ${String(e)}`.toUpperCase().slice(0, 76)))
+        .catch((e) => (v.note = `COULDN'T READ THE FILE: ${String(e)}`.toUpperCase()))
         .finally(() => (v.busy = false));
     } else if (act === 'export' && !sel.folder) {
       v.busy = true;
@@ -1099,9 +1176,9 @@ export class Game {
         })
         .then((saved) => {
           if (saved) noteExported(saved.name, saved.text, sel.id);
-          v.note = saved ? `EXPORTED ${sel.name.toUpperCase()}${folder ? ' TO THE WORLDS FOLDER' : ''}`.slice(0, 76) : 'NOT EXPORTED';
+          v.note = saved ? `EXPORTED ${sel.name.toUpperCase()}${folder ? ' TO THE WORLDS FOLDER' : ''}` : 'NOT EXPORTED';
         })
-        .catch((e) => (v.note = `COULDN'T EXPORT: ${String(e)}`.toUpperCase().slice(0, 76)))
+        .catch((e) => (v.note = `COULDN'T EXPORT: ${String(e)}`.toUpperCase()))
         .finally(() => (v.busy = false));
     }
   }
@@ -1124,7 +1201,7 @@ export class Game {
       const rows = this.libraryRows();
       v.sel = Math.max(0, rows.findIndex((r) => r.id === e.id));
       v.top = Math.max(0, v.sel - WORLD_ROWS + 1);
-      v.note = `${c.replaces ? 'UPDATED' : 'ADDED'}: ${e.name.toUpperCase()}`.slice(0, 76);
+      v.note = `${c.replaces ? 'UPDATED' : 'ADDED'}: ${e.name.toUpperCase()}`;
     } else if (input.hit('Escape', 'Backspace') || (m.pressed && inRect(m.x, m.y, b.cancel))) v.check = undefined;
   }
 
@@ -1365,6 +1442,7 @@ export class Game {
       if (!s) return;
       // The dynasty's own world first: its teams, names and history (docs/WORLDFILE.md).
       useWorld(world);
+      Object.assign(this.titleWorld, { slot, world });
       // A save from before the portal moved ahead of signing day opens on the portal.
       if (migrateOffseason(s)) saveSlot(slot, s);
       s.config.staffMeetings ??= true;
@@ -1389,6 +1467,7 @@ export class Game {
       const c = slotConfirmRects(k);
       if (input.hit('Enter') || (m.pressed && inRect(m.x, m.y, c.yes))) {
         deleteSlot(v.confirm);
+        if (this.titleWorld.slot === v.confirm) this.titleWorld.slot = 0;
         v.confirm = -1;
         v.sel = Math.min(v.sel, saves.length - 1);
       } else if (input.hit('Escape', 'Backspace') || m.pressed) v.confirm = -1;
@@ -1461,7 +1540,7 @@ export class Game {
         p.sel = p.top + k;
       }
     }
-    p.top = Math.min(Math.max(p.top, p.sel - PICK_ROWS + 1), p.sel);
+    Object.assign(p, listScroll(p.sel, p.top, n, PICK_ROWS, m.wheel));
     if (!go) return;
     const id = rows[p.sel].id;
     p.busy = true;
@@ -1598,6 +1677,7 @@ export class Game {
     this.userIdx = this.newTeamIdx;
     this.season = newSeason(config, (Math.random() * 2 ** 31) >>> 0);
     pinSlotWorld(this.slot, activeWorld());
+    Object.assign(this.titleWorld, { slot: this.slot, world: activeWorld() });
     this.save();
     this.toSeason();
   }
@@ -6740,11 +6820,13 @@ export class Game {
   private drawKickCard(g: CanvasRenderingContext2D, c: Exclude<Card, { kind: 'play' }>, i: number): void {
     if (c.kind === 'twoPt') {
       const r = this.cardFrame(g, i, '2-Pt Try', 'ANY PLAY FROM THE 3');
+      // A sketch of the goal line inside the card, whatever its height.
+      const sh = Math.max(16, Math.min(40, r.h - 34 - 6));
       g.fillStyle = 'rgba(255,255,255,0.12)';
-      g.fillRect(r.x + 40, r.y + 34, r.w - 80, 40);
+      g.fillRect(r.x + 40, r.y + 30, r.w - 80, sh);
       g.fillStyle = this.cpu.colors.primary;
-      g.fillRect(r.x + r.w - 70, r.y + 34, 30, 40);
-      text(g, '+2', r.x + r.w / 2 - 14, r.y + 46, { size: 16, align: 'center', color: '#ffd23f' });
+      g.fillRect(r.x + r.w - 70, r.y + 30, 30, sh);
+      text(g, '+2', r.x + r.w / 2 - 14, r.y + 30 + sh / 2 - 8, { size: 16, align: 'center', color: '#ffd23f' });
       return;
     }
     if (c.kind === 'kneel' || c.kind === 'spike') {
@@ -6834,10 +6916,11 @@ export class Game {
     const { x, y } = this.menuMouse;
     switch (this.screen) {
       case 'title':
-        if (this.titleReel) this.titleReel.draw(g);
+        // The reel waits for the title's world (applyTitleWorld), so it never flashes in the wrong one.
+        if (this.titleReel && this.titleWorld.ready) this.titleReel.draw(g);
         else drawBackdrop(g, this.cam, user, cpu, this.crowd);
         drawMainMenu(g, this.menuItems(), this.menuSel);
-        this.titleReel?.drawCaption(g, 8, 348);
+        if (this.titleWorld.ready) this.titleReel?.drawCaption(g, 8, 348);
         break;
       case 'exhibition':
         drawBackdrop(g, this.cam, user, cpu, this.crowd, 'EXHIBITION', 'ANY TWO TEAMS, ONE GAME');

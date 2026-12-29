@@ -6,7 +6,8 @@ import {
 } from '../engine/constants';
 import { mulberry32, pick } from '../engine/math';
 import { CROSSBAR_Z, POSTS_Y, UPRIGHT_HALF } from '../sim/kicking';
-import { text } from './text';
+import { text, fitSize, textWidth } from './text';
+import { sceneryText } from './uiAudit';
 
 const GRASS_A = '#3d8b37';
 const GRASS_B = '#46973f';
@@ -44,6 +45,10 @@ export function makeCrowd(home: Team, away: Team): HTMLCanvasElement {
 }
 
 export function drawField(g: CanvasRenderingContext2D, cam: Camera, home: Team, away: Team, crowd: HTMLCanvasElement): void {
+  sceneryText(() => paintField(g, cam, home, away, crowd));
+}
+
+function paintField(g: CanvasRenderingContext2D, cam: Camera, home: Team, away: Team, crowd: HTMLCanvasElement): void {
   const sx = (x: number) => Math.round(cam.spreadX((x - cam.x) * PPY_X));
   const sy = (y: number) => Math.round(cam.spreadY(FIELD_TOP_PX + y * PPY_Y));
   const top = sy(0);
@@ -178,6 +183,12 @@ function drawEndZone(
   g.translate((xa + xb) / 2, (top + bot) / 2);
   g.rotate(rot);
   const col = team.colors.secondary === team.colors.primary ? '#ffffff' : team.colors.secondary;
-  text(g, team.school.toUpperCase(), 0, -8, { size: 16, align: 'center', color: col, shadow: 'rgba(0,0,0,0.4)' });
+  // The school's name across the end zone's length: smaller for a long name, then narrower, never past the field.
+  const name = team.school.toUpperCase();
+  const room = bot - top - 12;
+  const size = fitSize(g, name, room, [16, 12, 8]);
+  const w = textWidth(g, name, size);
+  if (w > room) g.scale(room / w, 1);
+  text(g, name, 0, -size / 2, { size, align: 'center', color: col, shadow: 'rgba(0,0,0,0.4)' });
   g.restore();
 }

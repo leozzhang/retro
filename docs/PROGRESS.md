@@ -1,10 +1,31 @@
 # Progress
 
-_Last updated: 2026-12-28_
+_Last updated: 2026-12-29_
+
+## UI cleanup and the UI tour (2026-12-29)
+Done:
+- The title screen no longer shows the in-game controls.
+- Notes such as OPENED THE WORLDS FOLDER clear after a few seconds on every screen that has them (`NOTE_SECS`, `Game.expireNotes`), and the key hints come back.
+- The WORLDS and CHOOSE A WORLD lists scroll with the wheel and show a scrollbar; so do the save slots and the settings page. The how-to lines show only when no world is installed.
+- Text is never cut. A shared toolkit in `render/text.ts` replaces about 270 ad-hoc slices and four copies of `wrap`: `fitCell`, `nameFit`, `textPair`, `fitText`, `wrapFit`, plus `linkCell` and `drawRich` with a width. Names step down from "FIRST LAST" to "F. LAST" to the last name. Cards that run long (the LEAVING and declare-watch cards, big headlines, game page captions, moment scenes) rewrap smaller instead of dropping lines.
+- Other fixes from the sweep:
+  - the end zone lettering fits the field;
+  - the 2-PT card's sketch stays inside the card;
+  - the recruit card's WANTS/FIT line no longer runs under the buttons;
+  - the review's hometown map shows the coach's chair, not three letters of his name;
+  - the empty declare watch drops its headers and player keys;
+  - stale and redundant text removed: the hub's "live games don't record stats", the O/S legend in the recruit hint, the MEET/ENCOURAGE footnotes on the leaving card.
+- `npm run uitour` (docs/UI.md) drives every screen in four worlds and four window sizes: the default, names at the length limits with and without spaces, and 1-3 letter names. It screenshots each stop and flags OFF, OVERLAP, COVERED, CUT and SQUEEZED text through an audit hook in `text()` that's off outside the tour.
+
+Checked: typecheck; `npm test` (the same 4 load timeouts in coaching/moments, both files pass alone); `npm run season` byte-identical apart from timing; `npm run uitour` 0 flags in all four worlds and sizes; a release build leaves the tour out; screenshots looked over.
+
+Next / open:
+- The audit can't see text drawn over a button that started before it by 2 px or less, or clutter. Look at screenshots when changing a screen.
+- The week wrap's scenes are only toured at three points; the moment gallery (`momentGallery.ts`) isn't in the tour.
 
 ## Worlds round 2: a library, a world per dynasty, 20 saves, the worlds folder (2026-12-28)
 Done:
-- No world "in use". The title is always the default world. A new dynasty picks its world in its own step, CHOOSE A WORLD, before the school (skipped when no worlds are installed). The exhibition has a WORLD row (O), remembered under `exhibition-world`.
+- No world "in use". The title shows the world of the most recently played save (the default with no saves). A new dynasty picks its world in its own step, CHOOSE A WORLD, before the school (skipped when no worlds are installed). The exhibition has a WORLD row (O), remembered under `exhibition-world`.
 - The WORLDS page is a library: IMPORT, EXPORT (the default exports as the template), DELETE (dynasties keep their pinned copy), OPEN FOLDER on desktop.
 - The worlds folder (desktop): `Documents/Barely College Football/Worlds/`, holding the guide `HOW TO MAKE A WORLD.txt` (docs/WORLD_GUIDE.md) and `bcf-world.schema.json` (`world/jsonSchema.ts`). Files dropped in show as NEW IN FOLDER, and as CHANGED IN FOLDER after an edit (hash in the library entry; your own exports are remembered in `worlds-seen`). Exports save there by default.
 - Exports carry `$schema`, so editors autocomplete and flag mistakes. The award keys are neutral now (`top`, `qb`, `rb`, `wr`, `k`); old files with the real award ids still read.

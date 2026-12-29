@@ -5,11 +5,11 @@ import { groupOf } from '../season/emphasis';
 import type { ReviewGrowth, SeasonState } from '../season/types';
 import { squadFor } from '../season/world';
 import { drawHint } from './hud';
-import { linkAt as linkAt0, linkText, playerLink, type Link } from './links';
+import { linkAt as linkAt0, playerLink, type Link, linkCell } from './links';
 import { DIM, GOLD, GREEN, hero, SOFT } from './momentArt';
 import { short } from './reviewScreen';
 import { ovrColor } from './rosterScreen';
-import { text } from './text';
+import { text, fitCell, nameFit } from './text';
 import { noteHit, tracked } from '../engine/clicks';
 
 const linkAt = tracked(linkAt0);
@@ -128,7 +128,7 @@ export function drawGrowth(g: CanvasRenderingContext2D, s: SeasonState, v: Growt
     g.fillRect(x, y, 2, 72);
     const a = sq.get(m.id);
     if (a) hero(g, team, a.skin, x + 18, y + 40, 1.4, 'stand', 1);
-    linkText(g, short(m.name, 13), x + 36, y + 5, { color: '#ffffff', shadow: false }, playerLink(r.team, m.id));
+    linkCell(g, nameFit(g, short(m.name), mw - 42), x + 36, y + 5, mw - 42, { color: '#ffffff', shadow: false }, playerLink(r.team, m.id));
     text(g, `${m.pos} ${m.cls}`, x + 36, y + 16, { color: SOFT, shadow: false });
     const now = Math.round(m.from + gain(m) * Math.max(0, fi));
     text(g, `${m.from}`, x + 36, y + 30, { size: 8, color: SOFT });
@@ -136,9 +136,9 @@ export function drawGrowth(g: CanvasRenderingContext2D, s: SeasonState, v: Growt
     text(g, `${now}`, x + 72, y + 28, { size: 12, color: ovrColor(now) });
     text(g, `+${gain(m)}`, x + mw - 6, y + 28, { align: 'right', size: 12, color: GREEN });
     const ch = chips(m.d, 2);
-    text(g, ch.slice(0, Math.floor((mw - 12) / 6)), x + 6, y + 50, { color: GREEN, shadow: false, size: 6 });
+    fitCell(g, ch, x + 6, y + 50, (Math.floor((mw - 12) / 6)) * 6, { color: GREEN, shadow: false, size: 6 });
     const ch2 = chips(Object.fromEntries(Object.entries(m.d).sort((p, q) => q[1] - p[1]).slice(2)), 2);
-    if (ch2) text(g, ch2.slice(0, Math.floor((mw - 12) / 6)), x + 6, y + 60, { color: '#4f9a62', shadow: false, size: 6 });
+    if (ch2) fitCell(g, ch2, x + 6, y + 60, (Math.floor((mw - 12) / 6)) * 6, { color: '#4f9a62', shadow: false, size: 6 });
     g.restore();
   });
 
@@ -158,11 +158,11 @@ export function drawGrowth(g: CanvasRenderingContext2D, s: SeasonState, v: Growt
       g.fillRect(lx + 2, y - 2, lw - 4, ROW);
     }
     text(g, m.pos, cols.pos, y, { color: SOFT, shadow: false });
-    linkText(g, short(m.name, 13), cols.name, y, { color: '#ffffff', shadow: false }, playerLink(r.team, m.id));
+    linkCell(g, nameFit(g, short(m.name), cols.cls - cols.name - 6), cols.name, y, cols.cls - cols.name - 6, { color: '#ffffff', shadow: false }, playerLink(r.team, m.id));
     text(g, m.cls, cols.cls, y, { color: SOFT, shadow: false });
     text(g, `${m.from}>${m.to}`, cols.ovr, y, { color: ovrColor(m.to), shadow: false });
     text(g, gain(m) ? `+${gain(m)}` : '-', cols.gain, y, { color: gain(m) ? GREEN : DIM, shadow: false });
-    text(g, chips(m.d, 2).slice(0, 19), cols.d, y + 1, { color: '#4f9a62', shadow: false, size: 6 });
+    fitCell(g, chips(m.d, 2), cols.d, y + 1, 114, { color: '#4f9a62', shadow: false, size: 6 });
   });
   if (r.growth.length > LIST_ROWS) text(g, `${v.top + 1}-${Math.min(r.growth.length, v.top + LIST_ROWS)}/${r.growth.length}`, lx + lw - 6, 332, { align: 'right', color: DIM, shadow: false, size: 6 });
 

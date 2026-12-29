@@ -11,7 +11,7 @@ import {
 import type { AlumPlaque, CareerRole, SeasonState } from '../season/types';
 import { ovrColor } from './rosterScreen';
 import { wrap } from './teamScreen';
-import { text } from './text';
+import { text, fitCell, nameFit, wrapFit } from './text';
 
 /**
  * THE LETTERMEN: the ALUMNI tab of the user's program page. Every player the user has coached, past
@@ -501,7 +501,7 @@ function drawRoll(g: CanvasRenderingContext2D, s: SeasonState, v: AlumniView): v
     const ty = y + 2;
     const now = !p.exit;
     text(g, String(p.num), L_X + 30, ty, { align: 'right', color: SOFT, shadow: false });
-    text(g, p.name.toUpperCase().slice(0, 14), L_X + 36, ty, { color: tier === 'legend' || tier === 'hof' ? GOLD : now ? '#ffffff' : '#cfd6df', shadow: false });
+    fitCell(g, nameFit(g, p.name.toUpperCase(), 112), L_X + 36, ty, 112, { color: tier === 'legend' || tier === 'hof' ? GOLD : now ? '#ffffff' : '#cfd6df', shadow: false });
     text(g, p.pos, L_X + 152, ty, { color: SOFT, shadow: false });
     const yrs = yearsText(p);
     text(g, yrs.slice(2), L_X + 182, ty, { color: now ? GREEN : SOFT, shadow: false });
@@ -511,7 +511,7 @@ function drawRoll(g: CanvasRenderingContext2D, s: SeasonState, v: AlumniView): v
     hit(v, L_X, y, L_W, ROW_H - 1, { k: 'row', id: p.id });
   });
   if (!list.length) text(g, alumniList(s).some((p) => p.exit) ? 'NOBODY FITS THOSE FILTERS.' : 'YOUR FIRST CLASS IS STILL HERE.', L_X + 8, BODY + 16, { color: DIM, shadow: false });
-  else text(g, `${v.scroll + 1}-${Math.min(list.length, v.scroll + LIST_ROWS)} OF ${list.length}  GREEN: ON THE ROSTER`, L_X, BOTTOM - 9, { color: DIM, shadow: false });
+  else fitCell(g, `${v.scroll + 1}-${Math.min(list.length, v.scroll + LIST_ROWS)} OF ${list.length}  GREEN: ON THE ROSTER`, L_X, BOTTOM - 9, L_W, { color: DIM, shadow: false });
 
   const p = list.find((q) => q.id === v.sel);
   if (p) drawPlaque(g, s, v, p, R_X, BODY - 2, R_W, BOTTOM - BODY + 2);
@@ -659,11 +659,11 @@ function drawPlaque(g: CanvasRenderingContext2D, s: SeasonState, v: AlumniView, 
 
   let ly = y + 68;
   const live = !p.exit ? p.rows[p.rows.length - 1]?.cls : undefined;
-  text(g, `${p.pos}  ${p.arch}  ${heightText(p.ht)} ${p.wt}`.slice(0, 44), ix, ly, { color: ACCENT, shadow: false });
+  fitCell(g, `${p.pos}  ${p.arch}  ${heightText(p.ht)} ${p.wt}`, ix, ly, 352, { color: ACCENT, shadow: false });
   ly += LINE;
-  text(g, `${p.home.toUpperCase()}  ${yearsText(p)}`.slice(0, 44), ix, ly, { color: '#cfd6df', shadow: false });
+  fitCell(g, `${p.home.toUpperCase()}  ${yearsText(p)}`, ix, ly, 352, { color: '#cfd6df', shadow: false });
   ly += LINE;
-  text(g, `IN:  ${arrived(p)}`.slice(0, 42), ix, ly, { color: SOFT, shadow: false });
+  fitCell(g, `IN:  ${arrived(p)}`, ix, ly, 336, { color: SOFT, shadow: false });
   ly += LINE;
   const out = left(p, live);
   // A former player who stayed on to coach: where he coaches now (season/playerCoaches.ts).
@@ -671,7 +671,7 @@ function drawPlaque(g: CanvasRenderingContext2D, s: SeasonState, v: AlumniView, 
   const at = cid ? coachHome(s, cid) : undefined;
   const role = at ? roleOn(s, at, cid!) : '';
   const now = at ? `NOW: ${role === 'GA' || role === 'HC' || role === 'OC' || role === 'DC' || role === 'TRAINER' ? role : `${role} COACH`}, ${teamById(at).abbr}` : '';
-  text(g, `OUT: ${out.t}`.slice(0, now ? 41 - now.length : 42), ix, ly, { color: out.c, shadow: false });
+  fitCell(g, `OUT: ${out.t}`, ix, ly, (now ? 41 - now.length : 42) * 8, { color: out.c, shadow: false });
   if (now) text(g, now, right, ly, { align: 'right', color: GREEN, shadow: false });
   ly += LINE + 5;
 
@@ -704,18 +704,19 @@ function drawPlaque(g: CanvasRenderingContext2D, s: SeasonState, v: AlumniView, 
   text(g, `PEAK ${peak.ovr} IN ${peak.year}`, cx, cy, { color: ovrColor(peak.ovr), shadow: false });
   cy += LINE;
   for (const c of p.card) {
-    text(g, c.slice(0, 26), cx, cy, { color: GREEN, shadow: false });
+    fitCell(g, c, cx, cy, 208, { color: GREEN, shadow: false });
     cy += LINE;
   }
-  for (const l of wrap(totalsLine(p), 26).slice(0, 2)) {
-    text(g, l, cx, cy, { color: '#cfd6df', shadow: false });
-    cy += LINE;
+  const tot = wrapFit(totalsLine(p), 26, 2);
+  for (const l of tot.lines) {
+    text(g, l, cx, cy, { color: '#cfd6df', shadow: false, size: tot.size });
+    cy += Math.round(LINE * tot.scale);
   }
   ly = Math.max(ly + ah + 6, cy + 3);
   const honors = p.honors.slice(0, 3);
   honors.forEach((hn) => {
     star(g, ix, ly + 1, /FINALIST/.test(hn) ? SOFT : GOLD);
-    text(g, hn.slice(0, 42), ix + 10, ly, { color: /FINALIST/.test(hn) ? SOFT : GOLD, shadow: false });
+    fitCell(g, hn, ix + 10, ly, 336, { color: /FINALIST/.test(hn) ? SOFT : GOLD, shadow: false });
     ly += LINE;
   });
   if (honors.length) ly += 3;
@@ -778,7 +779,7 @@ function drawRecords(g: CanvasRenderingContext2D, s: SeasonState, v: AlumniView,
     g.fillRect(L_X, y, L_W, 22);
     text(g, c.label, L_X + 6, y + 2, { color: sel ? GOLD : '#ffffff', shadow: false });
     const top = recordBook(list, c.key, 1).season[0];
-    text(g, top ? `${top.name.toUpperCase().slice(0, 16)} ${top.value} '${top.when.slice(2)}` : '-', L_X + 6, y + 12, { color: SOFT, shadow: false });
+    fitCell(g, top ? `${top.name.toUpperCase()} ${top.value} '${top.when.slice(2)}` : '-', L_X + 6, y + 12, L_W - 12, { color: SOFT, shadow: false });
     hit(v, L_X, y, L_W, 22, { k: 'cat', i });
   });
   const c = RECORD_CATS[v.cat];
@@ -795,7 +796,7 @@ function drawRecords(g: CanvasRenderingContext2D, s: SeasonState, v: AlumniView,
         g.fillRect(R_X, y - 1, R_W, LINE);
       }
       text(g, `${i + 1}.`, R_X + 26, y, { align: 'right', color: DIM, shadow: false });
-      text(g, r.name.toUpperCase().slice(0, 20), R_X + 32, y, { color: i === 0 ? GOLD : tier === 'legend' || tier === 'hof' ? '#ffe98a' : '#ffffff', shadow: false });
+      fitCell(g, nameFit(g, r.name.toUpperCase(), 160), R_X + 32, y, 160, { color: i === 0 ? GOLD : tier === 'legend' || tier === 'hof' ? '#ffe98a' : '#ffffff', shadow: false });
       text(g, r.pos, R_X + 196, y, { color: SOFT, shadow: false });
       text(g, String(r.value), R_X + 290, y, { align: 'right', color: '#ffffff', shadow: false });
       text(g, r.when, R_X + R_W - 2, y, { align: 'right', color: SOFT, shadow: false });
@@ -857,7 +858,7 @@ function drawNumbers(g: CanvasRenderingContext2D, s: SeasonState, v: AlumniView,
     g.fillRect(R_X + 6, y - 2, 3, 14);
     const yrs = w.from === w.to ? String(w.from) : `${w.from}-${String(w.to).slice(2)}`;
     text(g, yrs, R_X + 14, y + 1, { color: SOFT, shadow: false });
-    text(g, w.p.name.toUpperCase().slice(0, 18), R_X + 80, y + 1, { color: tier === 'legend' || tier === 'hof' ? GOLD : '#ffffff', shadow: false });
+    fitCell(g, nameFit(g, w.p.name.toUpperCase(), 144), R_X + 80, y + 1, 144, { color: tier === 'legend' || tier === 'hof' ? GOLD : '#ffffff', shadow: false });
     text(g, w.p.pos, R_X + 232, y + 1, { color: SOFT, shadow: false });
     text(g, TIER_LABEL[tier], R_X + R_W - 10, y + 1, { align: 'right', color: TIER_COLOR[tier], shadow: false });
     hit(v, R_X + 6, y - 2, R_W - 12, 14, { k: 'open', id: w.p.id });
@@ -895,7 +896,7 @@ function drawTimeline(g: CanvasRenderingContext2D, s: SeasonState, v: AlumniView
       st.slice(0, 2).forEach((p, k) => {
         const ty = y + 3 + k * 11;
         const tier = legacyTier(s, p);
-        const name = lastName(p.name).slice(0, 8);
+        const name = lastName(p.name);
         // A new starter's name is bright; a returning one is softer.
         const col = tier === 'legend' || tier === 'hof' ? GOLD : tier === 'star' ? '#ffffff' : prev.has(p.id) ? SOFT : '#cfd6df';
         if (over(v, x + 2, ty - 1, cw - 4, 11)) {
@@ -904,7 +905,7 @@ function drawTimeline(g: CanvasRenderingContext2D, s: SeasonState, v: AlumniView
         }
         g.fillStyle = TIER_COLOR[tier];
         g.fillRect(x + 3, ty + 2, 2, 5);
-        text(g, name, x + 8, ty, { color: col, shadow: false });
+        fitCell(g, name, x + 8, ty, cw - 12, { color: col, shadow: false });
         hit(v, x + 2, ty - 1, cw - 4, 11, { k: 'open', id: p.id });
       });
       // More starters than shown: a dot each down the cell's edge.

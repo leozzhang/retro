@@ -16,12 +16,12 @@ import { SCOUT_TIERS } from '../season/scouting';
 import { commitsOf, releasable } from '../season/recruiting';
 import type { PortalEntrant, PortalReason, SeasonState } from '../season/types';
 import { PROMISE_SHORT, retentionAsk } from '../season/meetings';
-import { retentionLines } from './meetingScreen';
+import { drawCardLines, retentionLines, wrapLines } from './meetingScreen';
 import { prospect } from '../data/recruits';
 import { drawHint } from './hud';
 import { ovrColor, shortName } from './rosterScreen';
 import { inBox } from './teamScreen';
-import { text } from './text';
+import { text, fitCell, nameFit } from './text';
 import { staffFor } from '../season/world';
 import { churnLine, coordLine, leftLine } from '../season/coordDraw';
 
@@ -247,7 +247,7 @@ function drawBoard(g: CanvasRenderingContext2D, s: SeasonState, board: Board, v:
     }
     const sc = scouted(a, staff);
     const mine = e.from === u;
-    text(g, shortName(a, 13), cols.name, y, { color: a.real ? GOLD : mine ? ACCENT : '#ffffff', shadow: false });
+    fitCell(g, nameFit(g, shortName(a), 104), cols.name, y, 104, { color: a.real ? GOLD : mine ? ACCENT : '#ffffff', shadow: false });
     text(g, e.pos, cols.pos, y, { color: SOFT, shadow: false });
     text(g, String(e.ovr), cols.ovr, y, { color: ovrColor(e.ovr), shadow: false });
     text(g, sc.pot, cols.pot, y, { color: SOFT, shadow: false });
@@ -365,7 +365,7 @@ function drawTargets(g: CanvasRenderingContext2D, s: SeasonState, board: Board, 
     const a = board.players.get(e.id)?.a;
     if (!a) return;
     const y = 78 + i * 10;
-    text(g, shortName(a, 13), cols.name, y, { color: a.real ? GOLD : '#ffffff', shadow: false });
+    fitCell(g, nameFit(g, shortName(a), 104), cols.name, y, 104, { color: a.real ? GOLD : '#ffffff', shadow: false });
     text(g, e.pos, cols.pos, y, { color: SOFT, shadow: false });
     text(g, String(e.ovr), cols.ovr, y, { color: ovrColor(e.ovr), shadow: false });
     text(g, teamById(e.from).abbr, cols.from, y, { color: SOFT, shadow: false });
@@ -393,7 +393,7 @@ function rowOrder(s: SeasonState, e: PortalEntrant): number {
 function drawButton(g: CanvasRenderingContext2D, r: { x: number; y: number; w: number; h: number }, label: string, v: PortalView): void {
   g.fillStyle = inBox(r, v.mx, v.my) ? '#2a3a52' : '#1f2a3a';
   g.fillRect(r.x, r.y, r.w, r.h);
-  text(g, label, r.x + r.w / 2, r.y + 3, { align: 'center', color: '#ffffff', shadow: false });
+  fitCell(g, label, r.x + r.w / 2, r.y + 3, r.w - 6, { align: 'center', color: '#ffffff', shadow: false });
 }
 
 function drawRoom(g: CanvasRenderingContext2D, s: SeasonState, board: Board): void {
@@ -408,7 +408,7 @@ function drawRoom(g: CanvasRenderingContext2D, s: SeasonState, board: Board): vo
   text(g, over > 0 ? `${over} OVER PLAN: CUT ON SIGNING DAY IF NO ROOM` : `TRANSFER SPOTS: ${school.hold} HELD + HALF YOUR ENTRANTS`, 10, y0 + 12, { color: over > 0 ? ORANGE : DIM });
   if (rel.length) {
     const last = prospect(rel[rel.length - 1])!;
-    text(g, `X: RELEASE ${last.stars}* ${last.pos} ${last.a.last.toUpperCase().slice(0, 10)} (1 OF ${rel.length})`, VIEW_W - 8, y0 + 12, { align: 'right', color: ORANGE, shadow: false });
+    fitCell(g, `X: RELEASE ${last.stars}* ${last.pos} ${last.a.last.toUpperCase()} (1 OF ${rel.length})`, VIEW_W - 8, y0 + 12, 260, { align: 'right', color: ORANGE, shadow: false });
   }
   // Depth by position against its usual count and minimum.
   // Each header sits over its column.
@@ -437,7 +437,12 @@ function drawRoom(g: CanvasRenderingContext2D, s: SeasonState, board: Board): vo
   const signed = p.entrants.filter((e) => e.out === 'commit' && p.commits[e.id] === u && e.from !== u).sort((a, b) => b.ovr - a.ovr);
   signed.slice(0, 11).forEach((e, i) => {
     const a = board.players.get(e.id)?.a;
-    if (a) text(g, `${e.pos} ${shortName(a, 10)} ${e.ovr} ${teamById(e.from).abbr}`, x, y0 + 40 + i * 10, { shadow: false });
+    if (!a) return;
+    const y = y0 + 40 + i * 10;
+    text(g, e.pos, x, y, { shadow: false });
+    fitCell(g, nameFit(g, shortName(a), 84), x + 32, y, 84, { shadow: false });
+    text(g, String(e.ovr), x + 120, y, { shadow: false });
+    text(g, teamById(e.from).abbr, x + 144, y, { shadow: false });
   });
   if (!signed.length) text(g, 'NONE YET', x, y0 + 40, { color: DIM, shadow: false });
   // Leaving: position, name and overall, then where he went (up to 9 characters) against the edge.
@@ -449,7 +454,10 @@ function drawRoom(g: CanvasRenderingContext2D, s: SeasonState, board: Board): vo
     const st = statusOf(s, e);
     if (!a) return;
     const y = y0 + 40 + i * 10;
-    text(g, `${e.pos.padEnd(3)} ${shortName(a, 11).padEnd(11)} ${e.ovr}`, x2, y, { color: e.out ? SOFT : '#ffffff', shadow: false });
+    const c = e.out ? SOFT : '#ffffff';
+    text(g, e.pos, x2, y, { color: c, shadow: false });
+    fitCell(g, nameFit(g, shortName(a), 92), x2 + 32, y, 92, { color: c, shadow: false });
+    text(g, String(e.ovr), x2 + 128, y, { color: c, shadow: false });
     text(g, st.t, VIEW_W - 8, y, { align: 'right', color: st.c, shadow: false });
   });
   if (!gone.length) text(g, round ? 'NO ONE ENTERED' : 'NOT OPEN YET', x2, y0 + 40, { color: DIM, shadow: false });
@@ -491,7 +499,7 @@ function drawLeaving(g: CanvasRenderingContext2D, s: SeasonState, board: Board, 
       g.fillStyle = '#151c27';
       g.fillRect(r.x, r.y, r.w, r.h);
     }
-    text(g, shortName(a, 14), cols.name, y, { color: a.real ? GOLD : '#ffffff', shadow: false });
+    fitCell(g, nameFit(g, shortName(a), 112), cols.name, y, 112, { color: a.real ? GOLD : '#ffffff', shadow: false });
     text(g, a.pos, cols.pos, y, { color: SOFT, shadow: false });
     text(g, String(pl.ovr), cols.ovr, y, { color: ovrColor(pl.ovr), shadow: false });
     text(g, classLabel(a), cols.cls, y, { color: SOFT, shadow: false });
@@ -516,17 +524,16 @@ function drawLeaving(g: CanvasRenderingContext2D, s: SeasonState, board: Board, 
     const coach = staffFor(s, s.config.userTeamId)[groupOf(a.pos)];
     const want = retentionAsk(s, id, e.reason);
     const pa = board.players.get(id)?.a;
-    const lines = want && pa ? retentionLines(s, pa, want.ask, want.alt, 60) : [];
-    if (odds?.held !== undefined) lines.unshift({ t: `PROJECT OF ${coachName(coach)}: ${Math.round(odds.p * 100)}% TO LEAVE, ${Math.round(odds.held * 100)}% IF HE WEREN'T`, c: GOLD });
+    const head: { t: string; c: string }[] = [];
     // A coach of his who left, and what he grew under a coordinator (season/coordDraw.ts).
     const gone = leftLine(s, s.config.userTeamId, a, s.teamState[s.config.userTeamId]?.progress?.[id]?.cl);
-    if (gone) lines.unshift({ t: gone, c: ORANGE });
+    if (gone) head.push({ t: gone, c: ORANGE });
     // An old coach of his at another school pulls him there (season/portal.ts `formerCoaches`).
     const away = followAway(s, a, s.config.userTeamId, s.teamState[s.config.userTeamId]?.progress?.[id]?.cl?.to);
-    if (away) lines.splice(gone ? 1 : 0, 0, { t: away, c: ORANGE });
-    lines.push({ t: 'MEET: AN HONEST TALK, NO PROMISE. IT MAY KEEP HIM.', c: DIM }, { t: 'ENCOURAGE: HE ENTERS THE PORTAL, NO HARD FEELINGS.', c: DIM });
-    // As many as fit above the hint bar.
-    lines.slice(0, Math.floor((340 - CARD_Y - 28) / 10)).forEach((l, i) => text(g, l.t, 10, CARD_Y + 28 + i * 10, { color: l.c, shadow: false }));
+    if (away) head.push({ t: away, c: ORANGE });
+    if (odds?.held !== undefined) head.push({ t: `PROJECT OF ${coachName(coach)}: ${Math.round(odds.p * 100)}% TO LEAVE, ${Math.round(odds.held * 100)}% IF HE WEREN'T`, c: GOLD });
+    const build = (n: number) => [...wrapLines(head, n), ...(want && pa ? retentionLines(s, pa, want.ask, want.alt, n) : [])];
+    drawCardLines(g, build, 60, 10, CARD_Y + 28, 340);
     if (!round && (!e.act || e.act === 'go')) {
       leavingActions(s, id, e.reason).forEach((l, i) => drawButton(g, actionRect(i), `${i + 1} ${l}`, v));
     }
