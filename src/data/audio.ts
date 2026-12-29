@@ -41,7 +41,7 @@ export const MUSIC = {
  */
 export interface SfxDef {
   files?: string[];
-  synth?: 'whistle' | 'whistleLong' | 'whoosh' | 'swipe' | 'thump' | 'hike';
+  synth?: 'whistle' | 'whoosh' | 'swipe' | 'thump' | 'hike';
   gain: number;
   jitter?: number;
   rate?: number;
@@ -78,7 +78,6 @@ export const SFX = {
   // The field (Kenney Impact Sounds, CC0, and synths).
   hike: { synth: 'hike', gain: 0.5, bus: 'sfx' },
   whistle: { synth: 'whistle', gain: 0.32, bus: 'sfx', gap: 0.4 },
-  whistleLong: { synth: 'whistleLong', gain: 0.32, bus: 'sfx', gap: 0.4 },
   throw: { synth: 'whoosh', gain: 0.45, bus: 'sfx', gap: 0.1 },
   catch: { files: f('catch', 3), gain: 0.7, jitter: 1, rate: 0.8, bus: 'sfx', gap: 0.1 },
   hitHeavy: { files: f('hit-heavy', 5), gain: 0.75, jitter: 1.5, bus: 'sfx', gap: 0.06 },
@@ -91,47 +90,9 @@ export const SFX = {
 } satisfies Record<string, SfxDef>;
 export type SfxId = keyof typeof SFX;
 
-/** The crowd (Gregor Quendel, Free Crowd Cheering Sounds, CC-BY 4.0). Slices are [start, end] seconds of a file. */
-export const CROWD_FILES = {
-  bed: { file: `${SFX_DIR}crowd-bed.mp3`, slice: [13, 29] as [number, number] },
-  roar: [
-    { file: `${SFX_DIR}crowd-roar-0.mp3`, slice: [3.5, 13] as [number, number] },
-    { file: `${SFX_DIR}crowd-roar-1.mp3`, slice: [4, 16] as [number, number] },
-    { file: `${SFX_DIR}crowd-roar-2.mp3`, slice: [4, 13] as [number, number] },
-  ],
-  cheer: [
-    { file: `${SFX_DIR}crowd-cheer-0.mp3`, slice: [7.5, 15] as [number, number] },
-    { file: `${SFX_DIR}crowd-cheer-1.mp3`, slice: [2, 11] as [number, number] },
-  ],
-  chant: { file: `${SFX_DIR}crowd-chant.mp3`, slice: [4.5, 13] as [number, number] },
-};
-
-export const CROWD = {
-  /** The bed's gain: between plays, before a snap (on a big down it rises), and the hush when the home team's hurt. */
-  bed: 0.35,
-  bigDown: 0.6,
-  hush: 0.18,
-  /** Seconds the bed takes to move to a new level, and to come back after a hush or a reaction. */
-  ramp: 0.8,
-  hushHold: 2.5,
-  /** Reactions: a roar for a home score or a home team's big play, a cheer for a good one; the away fans are this share of the noise. */
-  roar: 0.9,
-  cheer: 0.55,
-  awayShare: 0.3,
-  /** Yards that make a play big (a roar) or good (a cheer). */
-  bigYards: 20,
-  goodYards: 8,
-  /** Seconds a reaction lasts before it fades. */
-  reactFade: 1.8,
-  /** Seconds to fade the stadium in at kickoff and out at the final. */
-  fadeIn: 1.5,
-  fadeOut: 2,
-};
-
 /** Credits shown on the title's SETTINGS page. Bert Cole's credit and link are required by his license. */
 export const CREDITS: { line: string; sub: string }[] = [
   { line: 'MUSIC COMPOSED BY BERT COLE', sub: 'BITBYBITSOUND.COM' },
   { line: 'MUSIC BY LUIS ZUNO (ANSIMUZ)', sub: 'ANSIMUZ.COM' },
-  { line: 'CROWD SOUNDS BY GREGOR QUENDEL', sub: 'CC-BY 4.0  OPENGAMEART.ORG' },
   { line: 'SOUND EFFECTS BY KENNEY', sub: 'CC0  KENNEY.NL' },
 ];

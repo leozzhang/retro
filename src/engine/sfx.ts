@@ -192,7 +192,6 @@ function thump(f0: number, f1: number, dur: number, click: number): Synth {
 
 const SYNTHS: Record<NonNullable<SfxDef['synth']>, Synth> = {
   whistle: whistle(0.28),
-  whistleLong: whistle(0.75),
   whoosh: sweep(500, 2200, 0.28, 1.2, 0.06),
   swipe: sweep(1400, 5200, 0.2, 0.8, 0.05),
   thump: thump(140, 45, 0.16, 0.5),

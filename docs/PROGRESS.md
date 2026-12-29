@@ -1,6 +1,11 @@
 # Progress
 
-_Last updated: 2026-12-26_
+_Last updated: 2026-12-28_
+
+## Sound fixes (2026-12-28)
+- **Volume settings now last between launches.** `setAudioPref` wrote the `audio` key, but `main.ts` never preloaded it, so every launch read the defaults. It's now in `initStore`'s boot keys.
+- **Removed as annoying:** the whistle at the end of every play and kick (OFFSIDE keeps its whistle), the whole stadium crowd (`game/crowd.ts`, its files, the `crowd` bus, the CROWD volume row and its credit), and the menu sound for the mouse wheel (`scroll`). The other menu sounds stay.
+- **Checked:** typecheck and `src/logic.test.ts` pass. Not yet heard in the app.
 
 ## Recruiting revamp: the staff always recruits, the head coach steps in, the plan and the staff meetings (2026-12-26)
 Why: HS recruiting and the portal were a binary (`Delegation.recruiting` / `.portal`, F): the staff did it all, or the user did it all. A user on manual could chase a few stars, miss, and finish with no class and no transfers, because nobody recruited around him. The portal's OFFER + PROMISE was free and always clicked, and recruits already judge playing time from the depth chart.

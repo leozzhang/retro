@@ -7,7 +7,7 @@ import { audioCtx, audioRunning, bus, loadBuffer } from './audio';
  * - `hub`: the theme plays on to the end of its current loop if it's playing, then gives way to the
  *   playlist for good (the first hub visit after the menus); otherwise the playlist;
  * - `playlist`: the shuffled playlist, never a track from the last `MUSIC.noRepeat`;
- * - `silent`: fade out (the field: the crowd only). The playlist's track pauses and picks up again after.
+ * - `silent`: fade out (the field: effects only). The playlist's track pauses and picks up again after.
  * Randomness is Math.random: display only, never season state. See docs/AUDIO.md.
  */
 export type MusicMode = 'theme' | 'hub' | 'playlist' | 'silent';

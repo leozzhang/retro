@@ -20,7 +20,6 @@ import { music, type MusicMode } from '../engine/music';
 import { preloadSfx, sfx } from '../engine/sfx';
 import { armClick, noteHit, takeClick, tracked } from '../engine/clicks';
 import { CREDITS } from '../data/audio';
-import { crowd as stadium } from './crowd';
 import { fieldSounds } from './sounds';
 import { clamp, hashString, lerp, mulberry32, type Rng, type Vec3 } from '../engine/math';
 import {
@@ -995,8 +994,7 @@ export class Game {
     const p = audioPrefs();
     return [
       { key: 'music', label: 'MUSIC', value: p.music, help: 'THE SOUNDTRACK IN THE MENUS AND THE HUB' },
-      { key: 'sfx', label: 'EFFECTS', value: p.sfx, help: 'CLICKS, HITS, WHISTLES AND STINGERS' },
-      { key: 'crowd', label: 'CROWD', value: p.crowd, help: 'THE STADIUM ON GAME DAY' },
+      { key: 'sfx', label: 'EFFECTS', value: p.sfx, help: 'CLICKS, HITS AND STINGERS' },
     ];
   }
 
@@ -1030,7 +1028,7 @@ export class Game {
   }
 
   /**
-   * Every step, after the screen's update: the music's mode, the stadium, the field's sounds
+   * Every step, after the screen's update: the music's mode, the field's sounds
    * (game/sounds.ts) and the menus' clicks. Display only: nothing here touches game state.
    */
   private sounds(input: Input): void {
@@ -1040,25 +1038,16 @@ export class Game {
     if (audioRunning() && !this.audioLoaded) {
       this.audioLoaded = true;
       preloadSfx();
-      stadium.preload();
     }
     const onField = this.inGame();
     const menu = scr === 'title' || scr === 'exhibition' || scr === 'slots' || scr === 'newTeam' || scr === 'newSettings' || scr === 'roster' || (scr === 'audio' && this.audioBack === 'title');
     const mode: MusicMode = onField ? 'silent' : menu ? 'theme' : 'hub';
     music.setMode(mode);
     music.update();
-    if (onField) stadium.start();
-    else stadium.stop();
-    // The field: what's on screen, with whose ball it is and whose stadium.
-    const userHome = !!this.user && this.homeId === this.user.id;
+    // The field: what's on screen.
     const show = scr === 'notice' ? this.notices[0]?.show : undefined;
-    if (scr === 'play') fieldSounds.play(this.play, { userBall: true, userHome, down: this.drive.down });
-    else if (scr === 'defense') fieldSounds.play(this.play, { userBall: false, userHome });
-    else if (show?.play) fieldSounds.play(show.play, { userBall: show.userBall, userHome });
-    else fieldSounds.play(null, { userBall: true, userHome });
-    if (scr === 'kick') fieldSounds.kick(this.kick, { userBall: true, userHome });
-    else if (show?.kick) fieldSounds.kick(show.kick, { userBall: show.userBall, userHome });
-    else fieldSounds.kick(null, { userBall: true, userHome });
+    fieldSounds.play(scr === 'play' || scr === 'defense' ? this.play : (show?.play ?? null));
+    fieldSounds.kick(scr === 'kick' ? this.kick : (show?.kick ?? null));
     fieldSounds.update();
     if (scr === 'final' && !this.finalSung) {
       this.finalSung = true;
@@ -1081,7 +1070,6 @@ export class Game {
     if (input.hit('Escape', 'Backspace')) sfx('back');
     else if (input.hit('Enter', 'Space') || clicked || input.hit('Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9')) sfx('select');
     else if (input.hit('ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Tab')) sfx('nav');
-    else if (input.mouse.wheel) sfx('scroll');
     else if (scr !== prev && input.anyHit()) sfx('select');
     const hover = overLink();
     if (hover && !this.lastHover) sfx('hover');

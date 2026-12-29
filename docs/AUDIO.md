@@ -1,9 +1,9 @@
 # Audio
 
-The music, the sound effects and the stadium crowd. All of it is display only: no audio code touches game state or the season RNG. Without Web Audio (Node: the tests and the headless reports) every call is a no-op.
+The music and the sound effects. There is no crowd sound and no whistle at the end of a play: both were removed as annoying (2026-12-28). All of it is display only: no audio code touches game state or the season RNG. Without Web Audio (Node: the tests and the headless reports) every call is a no-op.
 
 ## Files
-- Music is in `public/audio/music/`, the effects and crowd are in `public/audio/sfx/`. Vite serves `public/` in dev and copies it into `dist/`, so the desktop app gets it too.
+- Music is in `public/audio/music/`, the effects are in `public/audio/sfx/`. Vite serves `public/` in dev and copies it into `dist/`, so the desktop app gets it too.
 - The manifest is `src/data/audio.ts`. It holds `THEME`, `PLAYLIST`, `SFX`, `CROWD_FILES`, the knobs `MUSIC` and `CROWD`, and `CREDITS`.
 - To swap a sound, drop a file into `public/audio/sfx/` and point its `SFX` entry at it. Any synth entry (`synth: ...`) can be replaced by `files: [...]` the same way.
 - The original download folders in the repo root are gitignored. Only the copies under `public/` ship.
@@ -11,10 +11,9 @@ The music, the sound effects and the stadium crowd. All of it is display only: n
 ## Code
 | File | Role |
 |---|---|
-| `engine/audio.ts` | One AudioContext. Buses master → music, sfx, crowd, ui. The volume prefs (`audio` storage key, global, 0–10 each), unlocking, and a decoded-buffer cache. |
+| `engine/audio.ts` | One AudioContext. Buses master → music, sfx, ui. The volume prefs (`audio` storage key, global, 0–10 each for music and effects; preloaded at boot by `main.ts`, so they last between launches), unlocking, and a decoded-buffer cache. |
 | `engine/music.ts` | The music director: `music.setMode('theme' \| 'hub' \| 'playlist' \| 'silent')`, then `music.update()` once a step. |
 | `engine/sfx.ts` | `sfx(id, {gain, rate, pan, delay})`. File variants with pitch jitter, and the synths: whistle, throw whoosh, card swipe, kick thump, hike. |
-| `game/crowd.ts` | The stadium: a looping bed and the reactions laid on top of it (roar, cheer, chant, hush). |
 | `game/sounds.ts` | `fieldSounds`: watches the `Play` or `KickPlay` on screen from outside and plays what changed. |
 | `game/game.ts` `sounds()` | Each step: the music mode, the stadium on or off, which play to watch, the final's stinger, office toasts, and menu clicks. |
 
@@ -24,7 +23,7 @@ The music, the sound effects and the stadium crowd. All of it is display only: n
 - **Theme:** "I've Got Your Back!". It plays the intro once, then the main loop, gaplessly, on the menus: title, exhibition, roster, save slots, new dynasty, and the SOUND page opened from the title.
 - **Hub (every other screen off the field):** if the theme is playing, it plays to the end of its current loop and then fades into the playlist. Otherwise the playlist plays. Practically, the theme follows you into the hub once and comes back only from the title.
 - **Playlist:** 30 ansimuz tracks (Action 1, Action 2, Adventure). Each pick is uniformly random among tracks not in the last `MUSIC.noRepeat` (12) played. Tracks crossfade. Each track streams through an `<audio>` element, so the whole playlist is never decoded at once.
-- **The field (call, play, kick, notice, final):** the music fades out and only the crowd and the effects play. The paused track resumes where it stopped after the game. Going back to the menus drops it instead.
+- **The field (call, play, kick, notice, final):** the music fades out and only the effects play. The paused track resumes where it stopped after the game. Going back to the menus drops it instead.
 - **Autoplay:** the desktop app sets `autoplayPolicy: 'no-user-gesture-required'`, so the theme plays at boot. A browser waits for the first key or click, and `Input` calls `unlockAudio()` on each one.
 - **Dev:** `music.next()` skips a track and `music.history()` lists the shuffle (`window.music`).
 
@@ -35,7 +34,7 @@ These play in `Game.sounds()` on every screen except play, kick and the wrap:
 - Enter, Space, or a digit: `select`
 - a click: `select`, but only when it hits something. Each hit test (`inRect`, `inBox`, and the screens' `...At` lookups wrapped by `tracked`) reports to `engine/clicks.ts`. A click also counts when it changed the screen, or on the screens where a click anywhere goes on (notice, final, roster). A click on nothing is silent.
 - arrows, WASD, Q/E, Tab: `nav`
-- the mouse wheel: `scroll`
+- the mouse wheel: nothing (its `scroll` sound was removed as unpleasant)
 - a hotkey that changed the screen: `select`
 - the mouse moving onto a link: `hover`
 
@@ -48,39 +47,32 @@ These play in `Game.sounds()` on every screen except play, kick and the wrap:
 ### Field event map (`game/sounds.ts`)
 | What changed | Sound |
 |---|---|
-| presnap → snap | `hike`; the crowd bed settles |
+| presnap → snap | `hike` |
 | `thrown` | `throw` whoosh, pitched by ball speed; softer on a pitch |
 | `handedOff` | a soft `catch` |
 | popups CATCH!, IN STRIDE!, FINGERTIPS!, DIVING CATCH! (plus `ground`) | `catch` |
 | TIPPED! | a high `hitLight` |
-| BROKEN TACKLE!, SPUN OUT! | `hit` and a cheer |
+| BROKEN TACKLE!, SPUN OUT! | `hit` |
 | MADE HIM MISS! | a low whoosh |
 | OFFSIDE | `whistle` |
-| carrier `CROWD.bigYards` past the line | a roar while he's still running |
-| outcome tackle | hit, heavy/medium/light by the carrier's speed, then `whistle`; a cheer or roar by yards, or a home hush for a loss |
-| outcome sack | `hitHeavy`, `ground`, `whistle`, reaction against the offense |
-| outcome incomplete | `ground`, `whistle` |
-| outcome td | `jingleTd`, `whistleLong`, roar |
-| outcome int / fumble | `jingleTurnover`, `whistle`, reaction against the offense |
+| outcome tackle | hit, heavy/medium/light by the carrier's speed |
+| outcome sack | `hitHeavy`, `ground` |
+| outcome incomplete | `ground` |
+| outcome td | `jingleTd` |
+| outcome int / fumble | `jingleTurnover` |
 | kick → flight | `kick` and `kickThump` |
 | kick → return | `catch` |
 | DOINK! | `doink` (metal) |
 | BLOCKED! | `hitHeavy` |
-| fg/xp good | `jingleFg` and a cheer (a roar for a field goal) |
+| fg/xp good | `jingleFg` |
 | miss | `jingleMiss` |
-| return TD | `jingleTd` and a roar |
-
-### Crowd
-- **The bed:** a 16 s slice of Quendel's ambience, looped. It sits at `CROWD.bed`, rises to `bigDown` before a 3rd or 4th down, an FG or a kickoff, and drops to `hush` for `hushHold` seconds when the home team is hurt.
-- **Reactions:** a roar or a cheer, from slices of the cheering recordings. The home crowd reacts at full strength. When the visitors do something good, the visiting fans cheer at `awayShare` and the home crowd hushes. `userHome` comes from `Game.homeId`; on a show, `userBall` comes from the KeyShow.
-- **There is no groan recording yet.** A home team's bad play is the hush.
+| return TD | `jingleTd` |
 
 ## Sources and licenses
 | What | Source | License |
 |---|---|---|
 | Theme "I've Got Your Back!" | Bert Cole, 16-Bit Starter Pack, bitbybitsound.com | Credit required ("Music composed by Bert Cole" plus a link). No resale and no derivative works. Shown under the title's SETTINGS → CREDITS. |
 | Playlist | Luis Zuno (ansimuz), Action Pack 1 and 2, Adventure Pack 1 | Free for any use. Credit appreciated and given. |
-| Crowd | Gregor Quendel, Free Crowd Cheering Sounds, opengameart.org/content/free-crowd-cheering-sounds | CC-BY 4.0, credited. |
 | UI, impacts, jingles | Kenney: Interface Sounds, UI Audio, Impact Sounds, Music Jingles (kenney.nl) | CC0 |
 | Whistle, whooshes, swipe, thump, hike | Synthesized in `engine/sfx.ts` | ours |
 
@@ -93,4 +85,4 @@ Files picked from the Kenney packs:
 - `doink`: impactMetal_heavy.
 - `jingle-*`: the 8-bit (NES) jingles. They were chosen by pitch contour: rising for td (14), fg (03), win (12), unlock (09) and decide (16); falling for loss (11), miss (04) and turnover (07). They were not chosen by ear, so swap any that don't fit.
 
-Possible upgrades: a crowd groan, a real referee whistle, and pad pops. Freesound.org has CC0 recordings of all three, but downloads need an account.
+Possible upgrades: pad pops. Freesound.org has CC0 recordings, but downloads need an account.

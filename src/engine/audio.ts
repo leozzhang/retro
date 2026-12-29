@@ -1,22 +1,21 @@
 import { getItem, setItem } from './storage';
 
 /**
- * The game's one AudioContext and its buses: master, then music, sfx (the field), crowd and ui.
+ * The game's one AudioContext and its buses: master, then music, sfx (the field) and ui.
  * Everything here is a no-op without Web Audio (Node: the tests and the headless reports), so
  * sim code can never reach a speaker. See docs/AUDIO.md.
  */
 
-export type Bus = 'music' | 'sfx' | 'crowd' | 'ui';
+export type Bus = 'music' | 'sfx' | 'ui';
 
 /** The user's volumes, 0..10 each. Global (not per dynasty), stored on their own. */
 export interface AudioPrefs {
   music: number;
   sfx: number;
-  crowd: number;
 }
 
 export const AUDIO_KEY = 'audio';
-const DEFAULT_PREFS: AudioPrefs = { music: 7, sfx: 8, crowd: 7 };
+const DEFAULT_PREFS: AudioPrefs = { music: 7, sfx: 8 };
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -30,7 +29,7 @@ function readPrefs(): AudioPrefs {
     const raw = getItem(AUDIO_KEY);
     const p = raw ? (JSON.parse(raw) as Partial<AudioPrefs>) : {};
     const clamp = (v: unknown, d: number) => (typeof v === 'number' && v >= 0 && v <= 10 ? Math.round(v) : d);
-    return { music: clamp(p.music, DEFAULT_PREFS.music), sfx: clamp(p.sfx, DEFAULT_PREFS.sfx), crowd: clamp(p.crowd, DEFAULT_PREFS.crowd) };
+    return { music: clamp(p.music, DEFAULT_PREFS.music), sfx: clamp(p.sfx, DEFAULT_PREFS.sfx) };
   } catch {
     return { ...DEFAULT_PREFS };
   }
@@ -51,7 +50,7 @@ export function audioCtx(): AudioContext | null {
   ctx = new AC();
   master = ctx.createGain();
   master.connect(ctx.destination);
-  for (const b of ['music', 'sfx', 'crowd', 'ui'] as Bus[]) {
+  for (const b of ['music', 'sfx', 'ui'] as Bus[]) {
     const g = ctx.createGain();
     g.connect(master);
     buses.set(b, g);
@@ -87,7 +86,7 @@ function applyPrefs(): void {
   if (!ctx) return;
   const t = ctx.currentTime;
   // The ui bus rides the effects volume.
-  const v: Record<Bus, number> = { music: prefs.music, sfx: prefs.sfx, crowd: prefs.crowd, ui: prefs.sfx };
+  const v: Record<Bus, number> = { music: prefs.music, sfx: prefs.sfx, ui: prefs.sfx };
   for (const [b, g] of buses) g.gain.setTargetAtTime(volGain(v[b]), t, 0.03);
 }
 

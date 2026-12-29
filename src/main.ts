@@ -4,6 +4,7 @@ import { CONF } from './data/confidence';
 import { RENDER_SCALE, STEP, VIEW_H, VIEW_W } from './engine/constants';
 import { Input } from './engine/input';
 import { initStore, onStoreError } from './engine/storage';
+import { AUDIO_KEY } from './engine/audio';
 import { Game } from './game/game';
 import { music } from './engine/music';
 import { STARRED_KEY } from './game/starred';
@@ -32,7 +33,7 @@ async function boot(): Promise<void> {
   } catch {
     // Fall back to monospace if the font fails to load.
   }
-  await initStore([...BOOT_KEYS, STARRED_KEY]);
+  await initStore([...BOOT_KEYS, STARRED_KEY, AUDIO_KEY]);
   migrateLegacySave();
   let saveFailed = -Infinity;
   onStoreError(() => {
