@@ -71,13 +71,15 @@ export interface WorldRivalry {
 }
 
 export interface WorldFile {
+  /** Where an editor finds the JSON schema (world/jsonSchema.ts); the game ignores it. */
+  $schema?: string;
   format: typeof WORLD_FORMAT;
   version: number;
   name: string;
   author?: string;
   description?: string;
   labels?: Partial<Labels>;
-  /** By award id (heisman, obrien, walker, biletnikoff, groza). `short` is the top award in a word. */
+  /** By award key (`AWARD_KEYS`: top, qb, rb, wr, k). `short` is the top award in a word. */
   awards?: Record<string, { name?: string; short?: string }>;
   conferences?: WorldConference[];
   /** By team id (docs/WORLD.md lists them). */
@@ -88,6 +90,14 @@ export interface WorldFile {
   /** Name pools for generated players, recruits and coaches. */
   names?: { first?: string[]; last?: string[] };
 }
+
+/**
+ * The awards' keys in a file, by the game's award id: neutral words, since the ids are named for the real
+ * awards. The ids themselves are still read, for files made before.
+ */
+export const AWARD_KEYS: Record<string, string> = { heisman: 'top', obrien: 'qb', walker: 'rb', biletnikoff: 'wr', groza: 'k' };
+/** A file's award key (or an old id) to the game's award id, or undefined. */
+export const awardIdOf = (key: string): string | undefined => Object.entries(AWARD_KEYS).find(([id, k]) => k === key || id === key)?.[0];
 
 /** The largest logo, in pixels. */
 export const LOGO_MAX = { w: 128, h: 64 };

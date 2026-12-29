@@ -8,7 +8,7 @@ import type { ConferenceRules } from '../data/season/conferences';
 import type { BowlDef } from '../data/season/postseason';
 import type { Rivalry } from '../data/season/rivalries';
 import { checkWorld } from './validate';
-import { WORLD_FORMAT, WORLD_VERSION, type WorldFile, type WorldName, type WorldTeam } from './schema';
+import { AWARD_KEYS, WORLD_FORMAT, WORLD_VERSION, type WorldFile, type WorldName, type WorldTeam } from './schema';
 
 /**
  * `npm run realworld`: a world file of the real 2026 FBS for local testing (docs/WORLDFILE.md), built from
@@ -81,7 +81,7 @@ describe.runIf(process.env.npm_lifecycle_event === 'realworld')('real world', ()
       author: 'local test file',
       description: 'For testing only. Never share or ship.',
       labels: ex.labels,
-      awards: Object.fromEntries(Object.entries(awards).map(([id, name]) => [id, id === 'heisman' ? { name, short: ex.trophyShort } : { name }])),
+      awards: Object.fromEntries(Object.entries(awards).map(([id, name]) => [AWARD_KEYS[id], id === 'heisman' ? { name, short: ex.trophyShort } : { name }])),
       conferences: CONFERENCES.map((c) => ({
         name: c, abbr: ex.confAbbr[c] ?? c.slice(0, 3).toUpperCase(), confGames: CONF_RULES[c].confGames, champGame: CONF_RULES[c].champGame,
         ...(CONF_RULES[c].confGames === 0 && !CONF_RULES[c].champGame ? { independent: true } : {}),

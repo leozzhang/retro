@@ -1,5 +1,6 @@
 import { getItem, loadItem, removeItem, setItem } from '../engine/storage';
-import { teamById } from '../data/teams';
+import { teamById, teamColors, type Team, type TeamColors } from '../data/teams';
+import { DEFAULT } from '../world/defaults';
 import { activeWorld } from '../world/apply';
 import { checkWorld } from '../world/validate';
 import type { WorldFile } from '../world/schema';
@@ -14,8 +15,11 @@ export const SAVE_VERSION = 1;
 /** The single save from before dynasty slots; `migrateLegacySave` moves it into slot 1. */
 export const SEASON_KEY = `season-v${SAVE_VERSION}`;
 
-/** Dynasty save slots, numbered from 1. */
-export const SLOTS = 3;
+/**
+ * Dynasty saves, numbered from 1: at most this many (a save is a few MB and grows each season). The
+ * first three were the old fixed slots and keep their keys.
+ */
+export const SLOTS = 20;
 /** A slot's season: loaded only when it's picked (`loadSlot`). */
 const slotKey = (slot: number) => `season-v${SAVE_VERSION}-${slot}`;
 /** A slot's summary for the save-slot cards: small, so every slot's is preloaded at boot. */
@@ -30,6 +34,7 @@ export interface SlotMeta {
   /** The school's name in the dynasty's world, which may not be the one in use when the cards are drawn. */
   school?: string;
   mascot?: string;
+  colors?: TeamColors;
   /** The dynasty's world (docs/WORLDFILE.md), if not the default. */
   world?: string;
   year: number;
@@ -90,7 +95,7 @@ function parse(raw: string | null): SeasonState | null {
 export function metaOf(s: SeasonState): SlotMeta {
   const u = s.config.userTeamId;
   return {
-    teamId: u, school: teamById(u).school, mascot: teamById(u).mascot, ...(activeWorld() ? { world: activeWorld()!.name } : {}), year: s.year, phase: phaseLabel(s), record: recordText(records(s).get(u)!), rank: rankIn(latestPoll(s, 'ap'), u),
+    teamId: u, school: teamById(u).school, mascot: teamById(u).mascot, colors: teamById(u).colors, ...(activeWorld() ? { world: activeWorld()!.name } : {}), year: s.year, phase: phaseLabel(s), record: recordText(records(s).get(u)!), rank: rankIn(latestPoll(s, 'ap'), u),
     // The current season is in `history` once it's over, so count it once.
     seasons: s.history.filter((h) => h.year !== s.year).length + 1, savedAt: Date.now(),
   };
@@ -100,6 +105,18 @@ export function metaOf(s: SeasonState): SlotMeta {
 export function saveSlot(slot: number, state: SeasonState): void {
   setItem(slotKey(slot), packSeason(state));
   setItem(metaKey(slot), JSON.stringify(metaOf(state)));
+}
+
+/**
+ * The user's team as the slot's dynasty knows it: the names and colors of its own world, whatever world is in
+ * use. A save from before world files has neither, and is in the default world.
+ */
+export function slotTeam(m: SlotMeta): Team {
+  const t = teamById(m.teamId);
+  if (m.colors) return { ...t, school: m.school ?? t.school, mascot: m.mascot ?? t.mascot, colors: m.colors };
+  const p = m.world ? undefined : DEFAULT.profiles.find((x) => x.id === m.teamId);
+  if (p) return { ...t, school: p.school, mascot: p.mascot, abbr: p.abbr, colors: teamColors(p), profile: p };
+  return { ...t, school: m.school ?? t.school, mascot: m.mascot ?? t.mascot };
 }
 
 export function slotMeta(slot: number): SlotMeta | null {
@@ -140,6 +157,16 @@ export async function loadSlotWorld(slot: number): Promise<WorldFile | null> {
   } catch {
     return null;
   }
+}
+
+/** The slots in use, most recently played first (the DYNASTY page's list). */
+export function usedSlots(): number[] {
+  const used: { slot: number; at: number }[] = [];
+  for (let i = 1; i <= SLOTS; i++) {
+    const m = slotMeta(i);
+    if (m) used.push({ slot: i, at: m.savedAt });
+  }
+  return used.sort((a, b) => b.at - a.at || a.slot - b.slot).map((u) => u.slot);
 }
 
 /** The slot saved most recently (the main menu's CONTINUE), or 0 if every slot is empty. */

@@ -1,23 +1,29 @@
 import { isTeamId } from './defaults';
 import { checkWorld, type WorldCheck } from './validate';
 import type { WorldFile } from './schema';
+import type { WorldSource } from './store';
 
 /**
- * Reading and writing world files (docs/WORLDFILE.md): the desktop app's file dialogs (electron/preload.cjs),
- * or in a browser a file picker and a download. Logos can come as PNGs named by team id (`alabama.png`)
- * next to the file, in a `logos/` folder (desktop) or picked along with it (browser); they're folded into
- * the world, so it's one file from then on.
+ * Reading and writing world files (docs/WORLDFILE.md): the desktop app's file dialogs and its worlds folder
+ * (electron/preload.cjs), or in a browser a file picker and a download. Logos can come as PNGs named by team
+ * id (`alabama.png`) next to the file, in a `logos/` folder (desktop) or picked along with it (browser);
+ * they're folded into the world, so it's one file from then on.
  */
-interface Picked {
-  name: string;
-  text: string;
-  /** Team id to PNG data URL. */
-  logos: Record<string, string>;
-}
+type Picked = WorldSource;
+
+/** Logos come from the desktop app as base64. */
+type Raw = { name: string; text: string; logos: Record<string, string> };
 
 interface DesktopWorlds {
-  open(): Promise<{ name: string; text: string; logos: Record<string, string> } | null>;
-  save(name: string, text: string): Promise<boolean>;
+  open(): Promise<Raw | null>;
+  /** The saved file's name (relative to the worlds folder when it's in it), or null if not saved. */
+  save(name: string, text: string): Promise<string | null>;
+  /** Every world file in the worlds folder (a file at the top, or a folder with one file and its logos/). */
+  scan(): Promise<Raw[]>;
+  /** Opens the worlds folder in the system's file browser. */
+  folder(): Promise<void>;
+  /** Writes the schema and the guide into the worlds folder. */
+  setup(files: { name: string; text: string }[]): Promise<void>;
 }
 
 const desktop = (): DesktopWorlds | undefined =>
@@ -49,14 +55,34 @@ async function pickInBrowser(): Promise<Picked | null> {
   return { name: json.name, text: await readAs(json, 'text'), logos };
 }
 
+const fromRaw = (r: Raw): Picked => ({ ...r, logos: Object.fromEntries(Object.entries(r.logos).map(([id, b64]) => [id, `data:image/png;base64,${b64}`])) });
+
 /** Asks for a world file. Null if the player backed out. */
 export async function pickWorldFile(): Promise<Picked | null> {
   const d = desktop();
   if (d) {
     const r = await d.open();
-    return r && { ...r, logos: Object.fromEntries(Object.entries(r.logos).map(([id, b64]) => [id, `data:image/png;base64,${b64}`])) };
+    return r && fromRaw(r);
   }
   return pickInBrowser();
+}
+
+/** The desktop app has a worlds folder; a browser doesn't. */
+export const hasWorldsFolder = (): boolean => !!desktop();
+
+/** The worlds folder's files (none in a browser). */
+export async function scanWorldsFolder(): Promise<Picked[]> {
+  const d = desktop();
+  return d ? (await d.scan()).map(fromRaw) : [];
+}
+
+export async function openWorldsFolder(): Promise<void> {
+  await desktop()?.folder();
+}
+
+/** Puts the schema and the guide in the worlds folder (desktop; at boot). */
+export async function setupWorldsFolder(files: { name: string; text: string }[]): Promise<void> {
+  await desktop()?.setup(files);
 }
 
 /** Reads a picked file: its JSON, its logos folded in, and the check. */
@@ -75,17 +101,20 @@ export function readPicked(p: Picked): WorldCheck {
   return checkWorld(raw);
 }
 
-/** Saves a world as one file. False if it wasn't saved. */
-export async function saveWorldFile(w: WorldFile): Promise<boolean> {
+/** Saves a world as one file: the saved name and its text, or null if it wasn't saved. */
+export async function saveWorldFile(w: WorldFile): Promise<{ name: string; text: string } | null> {
   const name = `${w.name.replace(/[^A-Za-z0-9 _-]+/g, '').trim() || 'world'}.bcfworld.json`;
   const text = JSON.stringify(w, null, 1);
   const d = desktop();
-  if (d) return d.save(name, text);
+  if (d) {
+    const saved = await d.save(name, text);
+    return saved ? { name: saved, text } : null;
+  }
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return true;
+  return { name, text };
 }

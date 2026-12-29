@@ -1,9 +1,9 @@
 import { teamRatings, buildSquad } from '../data/depth';
 import { drawLogo as drawTeamLogo } from '../world/logos';
-import { teamById, type Team } from '../data/teams';
+import type { Team } from '../data/teams';
 import type { Camera } from '../engine/camera';
 import { VIEW_W } from '../engine/constants';
-import type { SlotMeta } from '../season/save';
+import { slotTeam, type SlotMeta } from '../season/save';
 import { drawField } from './field';
 import { drawHint } from './hud';
 import { getSprite, teamUniform } from './sprites';
@@ -166,7 +166,14 @@ export const PANEL_CONF_Y = [218, 234] as const;
 /** The exhibition's second options line, under the buttons (PLAY DEFENSE): its rows for clicks. */
 export const EXHIBITION_LINE2_Y = [316, 328] as const;
 
-export function drawExhibition(g: CanvasRenderingContext2D, user: Team, cpu: Team, quarter: string, keys: string, mx: number, my: number, keys2 = ''): void {
+/** The exhibition's WORLD row (shown when the library has worlds), for clicks. */
+export const EXHIBITION_WORLD_Y = [64, 82] as const;
+
+export function drawExhibition(g: CanvasRenderingContext2D, user: Team, cpu: Team, quarter: string, keys: string, mx: number, my: number, keys2 = '', world = ''): void {
+  if (world) {
+    const [y0, y1] = EXHIBITION_WORLD_Y;
+    text(g, `WORLD:  <  ${world.toUpperCase()}  >   (O)`, VIEW_W / 2, y0 + 5, { align: 'center', color: my >= y0 && my < y1 ? GOLD : ACCENT, shadow: false });
+  }
   drawTeamPanel(g, user, 160, 'YOUR TEAM', 'A/D TEAM  W/S CONF', true);
   drawTeamPanel(g, cpu, 480, 'OPPONENT', 'ARROW KEYS', false);
   text(g, 'VS', VIEW_W / 2, 152, { size: 16, align: 'center', color: '#ffffff' });
@@ -185,41 +192,30 @@ export function drawExhibition(g: CanvasRenderingContext2D, user: Team, cpu: Tea
   drawHint(g, 'ENTER: KICK OFF   X: SIM GAME   R / T: ROSTERS   ESC: BACK');
 }
 
-export function drawNewTeam(g: CanvasRenderingContext2D, t: Team, slot: number, mx: number, my: number): void {
-  drawTeamPanel(g, t, VIEW_W / 2, `SLOT ${slot}`, '', true);
+export function drawNewTeam(g: CanvasRenderingContext2D, t: Team, mx: number, my: number): void {
+  drawTeamPanel(g, t, VIEW_W / 2, 'YOUR SCHOOL', '', true);
   goButton(g, 'NEXT', inBox(GO_BTN, mx, my));
   drawHint(g, 'A/D: TEAM   W/S: CONFERENCE   ENTER: NEXT   ESC: BACK');
 }
 
 // ------------------------------------------------------------ save slots
 
-const SLOT_W = 180;
-const SLOT_H = 214;
-const SLOT_GAP = 16;
-const SLOT_Y = 72;
+/** The DYNASTY page: + NEW DYNASTY, then the saves, most recently played first, as a scrolling list. */
+const SAVE_X = 70;
+const SAVE_W = VIEW_W - 2 * SAVE_X;
+const SAVE_Y = 66;
+const SAVE_H = 42;
+const SAVE_STEP = 45;
+export const SAVE_ROWS = 6;
 
-export function slotRect(i: number): Box {
-  const x0 = (VIEW_W - (3 * SLOT_W + 2 * SLOT_GAP)) / 2;
-  return { x: x0 + i * (SLOT_W + SLOT_GAP), y: SLOT_Y, w: SLOT_W, h: SLOT_H };
-}
-
-/** The small DELETE button on a used slot. */
-export function slotDeleteRect(i: number): Box {
-  const r = slotRect(i);
-  return { x: r.x + r.w / 2 - 34, y: r.y + r.h - 22, w: 68, h: 14 };
-}
-
-/** The confirm and cancel buttons once DELETE is pressed. */
-export function slotConfirmRects(i: number): { yes: Box; no: Box } {
-  const r = slotRect(i);
-  return {
-    yes: { x: r.x + 14, y: r.y + 130, w: 70, h: 18 },
-    no: { x: r.x + r.w - 84, y: r.y + 130, w: 70, h: 18 },
-  };
-}
+/** A save as listed: its slot number and card. */
+export type SaveRow = { slot: number; meta: SlotMeta };
 
 export interface SlotsView {
+  /** The picked row: 0 is + NEW DYNASTY, then the saves in order. */
   sel: number;
+  /** The first row shown. */
+  top: number;
   /** The slot asking "DELETE?", or -1. */
   confirm: number;
   /** The slot whose save is loading, or -1. */
@@ -228,60 +224,70 @@ export interface SlotsView {
   my: number;
 }
 
-export function drawSlots(g: CanvasRenderingContext2D, metas: (SlotMeta | null)[], v: SlotsView): void {
-  metas.forEach((m, i) => {
-    const r = slotRect(i);
+/** The k-th row on screen. */
+export function slotRect(k: number): Box {
+  return { x: SAVE_X, y: SAVE_Y + k * SAVE_STEP, w: SAVE_W, h: SAVE_H };
+}
+
+/** The small DELETE button on a save's row. */
+export function slotDeleteRect(k: number): Box {
+  const r = slotRect(k);
+  return { x: r.x + r.w - 64, y: r.y + 3, w: 58, h: 12 };
+}
+
+/** The confirm and cancel buttons once DELETE is pressed. */
+export function slotConfirmRects(k: number): { yes: Box; no: Box } {
+  const r = slotRect(k);
+  return { yes: { x: r.x + r.w - 160, y: r.y + 12, w: 70, h: 18 }, no: { x: r.x + r.w - 82, y: r.y + 12, w: 70, h: 18 } };
+}
+
+export function drawSlots(g: CanvasRenderingContext2D, saves: SaveRow[], cap: number, v: SlotsView): void {
+  const full = saves.length >= cap;
+  for (let k = 0; k < SAVE_ROWS; k++) {
+    const i = v.top + k;
+    if (i > saves.length) break;
+    const r = slotRect(k);
     const hot = i === v.sel;
     g.fillStyle = hot ? CARD_HOT : 'rgba(20,27,38,0.9)';
     g.fillRect(r.x, r.y, r.w, r.h);
-    if (!m) {
-      text(g, `SLOT ${i + 1}`, r.x + r.w / 2, r.y + 10, { align: 'center', color: DIM, shadow: false });
-      text(g, '+', r.x + r.w / 2, r.y + 80, { size: 24, align: 'center', color: hot ? GOLD : SOFT });
-      text(g, 'NEW DYNASTY', r.x + r.w / 2, r.y + 120, { align: 'center', color: hot ? GOLD : '#ffffff' });
-      text(g, 'EMPTY', r.x + r.w / 2, r.y + 136, { align: 'center', color: DIM, shadow: false });
-    } else {
-      const t = teamById(m.teamId);
-      g.fillStyle = t.colors.primary;
-      g.fillRect(r.x, r.y, r.w, 24);
-      text(g, `SLOT ${i + 1}`, r.x + 8, r.y + 8);
-      text(g, `${m.seasons} SEASON${m.seasons === 1 ? '' : 'S'}`, r.x + r.w - 8, r.y + 8, { align: 'right', color: '#e6e6e6' });
-      g.drawImage(getSprite(teamUniform(t, true), '#c68a5e', 'stand', 1), r.x + r.w / 2 - 30, r.y + 30, 60, 66);
-      // The names in the dynasty's own world, which may not be the one in use (docs/WORLDFILE.md).
-      text(g, `${m.rank ? `#${m.rank} ` : ''}${(m.school ?? t.school).toUpperCase()}`.slice(0, 20), r.x + r.w / 2, r.y + 104, { align: 'center', color: '#ffffff' });
-      text(g, (m.mascot ?? t.mascot).toUpperCase().slice(0, 20), r.x + r.w / 2, r.y + 116, { align: 'center', color: SOFT, shadow: false });
-      if (v.confirm === i) {
-        g.fillStyle = '#3c0a0e';
-        g.fillRect(r.x, r.y + 96, r.w, r.h - 96);
-        text(g, 'DELETE THIS', r.x + r.w / 2, r.y + 104, { align: 'center', color: RED });
-        text(g, 'DYNASTY?', r.x + r.w / 2, r.y + 116, { align: 'center', color: RED });
-        const c = slotConfirmRects(i);
-        button(g, c.yes, 'DELETE', inBox(c.yes, v.mx, v.my), RED);
-        button(g, c.no, 'KEEP', inBox(c.no, v.mx, v.my));
-        text(g, 'CAN\'T BE UNDONE', r.x + r.w / 2, r.y + 160, { align: 'center', color: SOFT, shadow: false });
-      } else {
-        // "OFFSEASON: SIGNING DAY" splits over the two lines.
-        const off = m.phase.startsWith('OFFSEASON: ');
-        text(g, `${m.year}${off ? ' OFFSEASON' : ''}`, r.x + r.w / 2, r.y + 136, { align: 'center', color: GOLD });
-        text(g, (off ? m.phase.slice(11) : m.phase).slice(0, 21), r.x + r.w / 2, r.y + 148, { align: 'center', color: '#cfd6df', shadow: false });
-        text(g, m.record, r.x + r.w / 2, r.y + 164, { align: 'center', color: '#ffffff' });
-        if (v.loading === i) text(g, 'LOADING...', r.x + r.w / 2, r.y + 180, { align: 'center', color: GOLD });
-        else if (m.world) text(g, m.world.toUpperCase().slice(0, 21), r.x + r.w / 2, r.y + 180, { align: 'center', color: DIM, shadow: false });
-        const d = slotDeleteRect(i);
-        const dh = inBox(d, v.mx, v.my);
-        text(g, 'DELETE', d.x + d.w / 2, d.y + 3, { align: 'center', color: dh ? RED : DIM, shadow: false });
-      }
-    }
-    // The selected slot's outline.
-    g.fillStyle = hot ? GOLD : '#2a3546';
-    g.fillRect(r.x, r.y + r.h - 2, r.w, 2);
     if (hot) {
+      g.fillStyle = GOLD;
       g.fillRect(r.x, r.y, 2, r.h);
-      g.fillRect(r.x + r.w - 2, r.y, 2, r.h);
-      g.fillRect(r.x, r.y, r.w, 2);
     }
-  });
-  const used = metas[v.sel];
-  drawHint(g, v.confirm >= 0 ? 'ENTER: DELETE   ESC: KEEP IT' : `A/D: SLOT   ENTER: ${used ? 'PLAY' : 'NEW DYNASTY'}${used ? '   DEL: DELETE' : ''}   ESC: BACK`);
+    if (i === 0) {
+      text(g, '+ NEW DYNASTY', r.x + 12, r.y + 8, { color: full ? DIM : hot ? GOLD : '#ffffff', shadow: false });
+      text(g, `${saves.length} OF ${cap} SAVES`, r.x + r.w - 8, r.y + 8, { align: 'right', color: DIM, shadow: false });
+      text(g, full ? `${cap} SAVES: DELETE ONE TO START ANOTHER` : 'PICK A WORLD, THEN A SCHOOL', r.x + 12, r.y + 22, { color: full ? RED : SOFT, shadow: false });
+      continue;
+    }
+    const { slot, meta: m } = saves[i - 1];
+    // The team in the dynasty's own world, which may not be the one on screen (docs/WORLDFILE.md).
+    const t = slotTeam(m);
+    g.fillStyle = t.colors.primary;
+    g.fillRect(r.x + 2, r.y, 4, r.h);
+    g.drawImage(getSprite(teamUniform(t, true), '#c68a5e', 'stand', 1), r.x + 12, r.y + 4, 30, 33);
+    const x = r.x + 50;
+    if (v.confirm === slot) {
+      g.fillStyle = '#3c0a0e';
+      g.fillRect(r.x + 46, r.y, r.w - 46, r.h);
+      text(g, `DELETE ${t.school.toUpperCase()}?`, x, r.y + 9, { color: RED, shadow: false });
+      text(g, 'CAN\'T BE UNDONE', x, r.y + 23, { color: SOFT, shadow: false });
+      const c = slotConfirmRects(k);
+      button(g, c.yes, 'DELETE', inBox(c.yes, v.mx, v.my), RED);
+      button(g, c.no, 'KEEP', inBox(c.no, v.mx, v.my));
+      continue;
+    }
+    text(g, `${m.rank ? `#${m.rank} ` : ''}${t.school} ${t.mascot}`.toUpperCase(), x, r.y + 5, { color: '#ffffff', shadow: false });
+    text(g, `${m.year} ${m.phase}   ${m.record}   ${m.seasons} SEASON${m.seasons === 1 ? '' : 'S'}`, x, r.y + 17, { color: '#cfd6df', shadow: false });
+    text(g, (m.world ?? 'DEFAULT WORLD').toUpperCase(), x, r.y + 29, { color: DIM, shadow: false });
+    if (v.loading === slot) text(g, 'LOADING...', r.x + r.w - 8, r.y + 5, { align: 'right', color: GOLD, shadow: false });
+    else {
+      const d = slotDeleteRect(k);
+      text(g, 'DELETE', d.x + d.w - 2, d.y + 2, { align: 'right', color: inBox(d, v.mx, v.my) ? RED : DIM, shadow: false });
+    }
+  }
+  const used = v.sel > 0;
+  drawHint(g, v.confirm >= 0 ? 'ENTER: DELETE   ESC: KEEP IT' : `W/S: PICK   ENTER: ${used ? 'PLAY' : 'NEW DYNASTY'}${used ? '   DEL: DELETE' : ''}   ESC: BACK`);
 }
 
 // ------------------------------------------------------------ dynasty settings
@@ -368,12 +374,11 @@ export function inSettingView(x: number, y: number): boolean {
  * `note` is a line under the help (a setting another one pulled down).
  */
 export function drawSettings(
-  g: CanvasRenderingContext2D, t: Team, slot: number, rows: SettingRow[], sel: number, mx: number, my: number, hub = false, scroll = 0, note = '',
+  g: CanvasRenderingContext2D, t: Team, rows: SettingRow[], sel: number, mx: number, my: number, hub = false, scroll = 0, note = '',
 ): void {
   g.fillStyle = t.colors.primary;
   g.fillRect(SET_X, 64, SET_W, 20);
   text(g, `${t.school.toUpperCase()} ${t.mascot.toUpperCase()}`.slice(0, 40), SET_X + 8, 70);
-  text(g, `SLOT ${slot}`, SET_X + SET_W - 8, 70, { align: 'right', color: '#e6e6e6' });
   const L = settingLayout(rows);
   g.save();
   g.beginPath();

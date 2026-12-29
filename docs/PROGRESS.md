@@ -2,6 +2,23 @@
 
 _Last updated: 2026-12-28_
 
+## Worlds round 2: a library, a world per dynasty, 20 saves, the worlds folder (2026-12-28)
+Done:
+- No world "in use". The title is always the default world. A new dynasty picks its world in its own step, CHOOSE A WORLD, before the school (skipped when no worlds are installed). The exhibition has a WORLD row (O), remembered under `exhibition-world`.
+- The WORLDS page is a library: IMPORT, EXPORT (the default exports as the template), DELETE (dynasties keep their pinned copy), OPEN FOLDER on desktop.
+- The worlds folder (desktop): `Documents/Barely College Football/Worlds/`, holding the guide `HOW TO MAKE A WORLD.txt` (docs/WORLD_GUIDE.md) and `bcf-world.schema.json` (`world/jsonSchema.ts`). Files dropped in show as NEW IN FOLDER, and as CHANGED IN FOLDER after an edit (hash in the library entry; your own exports are remembered in `worlds-seen`). Exports save there by default.
+- Exports carry `$schema`, so editors autocomplete and flag mistakes. The award keys are neutral now (`top`, `qb`, `rb`, `wr`, `k`); old files with the real award ids still read.
+- Up to 20 saves (`SLOTS`), shown as a scrolling list, most recently played first, each with its world. The old slots 1-3 carry over.
+- docs/SHARING.md: the Steam Workshop plan and the rules the developer keeps (never makes, hosts or links a real-name world).
+
+Checked: typecheck; `npm test` (4 timeouts in coaching/moments under full load; both files pass alone); browser and desktop app walkthroughs (folder scan, new/changed, update in place, OPEN FOLDER, the pick step, the exhibition row, the 20 cap, delete).
+
+Next / open:
+- The export save dialog on desktop wasn't exercised by hand (native dialog).
+- A library entry installed before hashes existed shows a same-named folder file as NEW instead of CHANGED.
+- Steam Workshop at release (steamworks.js, PUBLISH from WORLDS, the subscribed folder scanned like the worlds folder).
+- For the lawyer: team ids are real schools' short names (`alabama`, `ohiostate`), visible in files and the schema; `ProgramHistory` has a `heisman` field name.
+
 ## World files: load your own world from one file (2026-12-28)
 Why: playing with the real names makes the game feel much more real. The game ships only the fictional world. Players load their own world, with names, teams, conferences, uniforms, logos and guarded strength, from one file. Format and rules: docs/WORLDFILE.md.
 
@@ -9,7 +26,7 @@ Done:
 - **The format** (`src/world/schema.ts`, `*.bcfworld.json`). Any field left out keeps the default; a list in the file replaces the default list. EXPORT writes the full world, so the default's export is the template.
 - **Guarded strength** (`validate.ts`). Errors refuse the file. Clamps bring strength into the default world's ranges: tier, prestige, targets, units, standouts, conference games, title games, rivalry week. Warnings cover a league mean off by 2+, too many tier-1 or tier-2 teams, conference size, bowl slots, short name pools and the draft city count. The import screen lists all three before ADD WORLD.
 - **Applied in place** (`apply.ts`). The module data is refilled and every cache registered with `worldCache` (`registry.ts`) is cleared. Conference ids are names within a world (`Conference = string`, `isIndependent`). The poll, playoff and draft labels come from `LABELS`, and the top award from `setTrophy`. Roster and coach names go on after generation, so a rename-only file changes no rating or result. History is generated for the world unless the file gives it.
-- **Saves:** a dynasty pins its world (`slot-world-v1-N`, `season/save.ts`) and always reloads in it. The slot card shows the world's name. The active world is used for the title, exhibitions and new dynasties.
+- **Saves:** a dynasty pins its world (`slot-world-v1-N`, `season/save.ts`) and always reloads in it. The save cards and CONTINUE show each dynasty's team in its own world, with its names and colors (`slotTeam`), and every card names its world, DEFAULT WORLD included. A save from before world files reads as the default world. The active world is used for the title, exhibitions and new dynasties.
 - **Logos and uniforms:** PNG pixel logos, at most 128x64 (`logos.ts`), are drawn at midfield, on the menu team panels and on the program page's FAN PULSE card. `uniform` overrides the 13 team colors field by field.
 - **WORLDS page** on the title menu: IMPORT, USE, EXPORT, DELETE (`render/worldsScreen.ts`). The desktop app reads a file plus a `logos/` folder beside it; the browser takes the JSON and PNGs together.
 - **The real-FBS test file:** `npm run realworld` builds `worlds-private/real-fbs-2026.bcfworld.json` (gitignored, never shipped) from the `real-world-2026` tag, plus the 2026 head coaches researched into `worlds-private/research/real-extras.json`, plus any `worlds-private/logos/*.png`.

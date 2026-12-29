@@ -1,13 +1,14 @@
 import { VIEW_W } from '../engine/constants';
 import type { WorldCheck } from '../world/validate';
-import type { WorldEntry } from '../world/store';
+import type { FolderRow, WorldEntry } from '../world/store';
 import { drawHint } from './hud';
 import { inBox, type Box } from './menuScreen';
 import { text } from './text';
 
 /**
- * The WORLDS page (docs/WORLDFILE.md): the default world and the imported ones, which one is in use, and
- * an imported file's check before it's added. Input is in game/game.ts.
+ * The WORLDS page (docs/WORLDFILE.md): the player's library (the default world, the imported ones, and on
+ * the desktop the files in the worlds folder that are new or changed), an imported file's check before
+ * it's added, and the new dynasty's CHOOSE A WORLD. Input is in game/game.ts.
  */
 
 const DIM = '#5d6b80';
@@ -24,6 +25,8 @@ const LIST_Y = 66;
 const ROW_H = 38;
 const ROW_STEP = 42;
 export const WORLD_ROWS = 4;
+/** CHOOSE A WORLD has no buttons, so more rows. */
+export const PICK_ROWS = 6;
 /** Characters a row's line holds (8 px each, inside its padding). */
 const ROW_CHARS = Math.floor((LIST_W - 20) / 8);
 
@@ -35,8 +38,10 @@ export interface WorldsView {
   confirm: number;
   /** A line under the list: what just happened. */
   note: string;
-  /** An imported file being looked at before it's added. */
-  check?: WorldCheck & { file: string };
+  /** The worlds folder's new and changed files, as rows (read when the page opens). */
+  folder: WorldRow[];
+  /** An imported file being looked at before it's added: where it came from, and the world it replaces. */
+  check?: WorldCheck & { file: string; from?: { source: string; hash: string }; replaces?: { id: string; name: string } };
   /** The check's first line shown. */
   scroll: number;
   busy: boolean;
@@ -44,38 +49,61 @@ export interface WorldsView {
   my: number;
 }
 
-/** The rows: the default world first, then the imported ones. */
+/** A row: the default world, an installed world, or a file in the worlds folder that's new or changed. */
 export interface WorldRow {
+  kind: 'default' | 'world' | 'new' | 'changed';
   id: string | null;
   name: string;
   author: string;
   summary: string;
+  /** A folder row's file and the library entry it would replace. */
+  folder?: FolderRow;
 }
 
+export const DEFAULT_ROW: WorldRow = { kind: 'default', id: null, name: 'DEFAULT WORLD', author: '', summary: 'THE GAME\'S OWN TEAMS, CONFERENCES AND HISTORY. EXPORT IT FOR A TEMPLATE.' };
+
+/** The library's rows: the default world, then the installed ones. */
 export const worldRows = (list: WorldEntry[]): WorldRow[] => [
-  { id: null, name: 'DEFAULT WORLD', author: '', summary: 'THE GAME\'S OWN TEAMS, CONFERENCES AND HISTORY' },
-  ...list.map((e) => ({ id: e.id, name: e.name, author: e.author, summary: e.summary })),
+  DEFAULT_ROW,
+  ...list.map((e): WorldRow => ({ kind: 'world', id: e.id, name: e.name, author: e.author, summary: e.summary })),
 ];
+
+/** The folder's news as rows; the name is the file's own when it reads. */
+export function folderWorldRows(rows: FolderRow[]): WorldRow[] {
+  return rows.map((f) => {
+    let name = f.file.name;
+    try {
+      const w = JSON.parse(f.file.text) as { name?: unknown };
+      if (typeof w.name === 'string' && w.name.trim()) name = w.name;
+    } catch {
+      // Shown by its file name; the check says what's wrong.
+    }
+    const logos = Object.keys(f.file.logos).length;
+    const summary = `FILE: ${f.file.name}${logos ? ` + ${logos} LOGOS` : ''}${f.replaces ? `. ADDING IT UPDATES ${f.replaces.name}` : ''}`;
+    return { kind: f.replaces ? 'changed' : 'new', id: null, name, author: '', summary: summary.toUpperCase(), folder: f };
+  });
+}
 
 export function worldRowRect(i: number): Box {
   return { x: LIST_X, y: LIST_Y + i * ROW_STEP, w: LIST_W, h: ROW_H };
 }
 
-export type WorldAction = 'import' | 'use' | 'export' | 'delete';
-const ACTIONS: { id: WorldAction; label: string }[] = [
-  { id: 'import', label: 'IMPORT' }, { id: 'use', label: 'USE' }, { id: 'export', label: 'EXPORT' }, { id: 'delete', label: 'DELETE' },
-];
+export type WorldAction = 'import' | 'export' | 'delete' | 'folder';
 
-export function worldButtonRects(): { id: WorldAction; label: string; box: Box }[] {
-  const w = 96;
+export function worldButtonRects(folder: boolean): { id: WorldAction; label: string; box: Box }[] {
+  const actions: { id: WorldAction; label: string }[] = [
+    { id: 'import', label: 'IMPORT' }, { id: 'export', label: 'EXPORT' }, { id: 'delete', label: 'DELETE' },
+    ...(folder ? [{ id: 'folder' as const, label: 'OPEN FOLDER' }] : []),
+  ];
+  const w = folder ? 110 : 96;
   const gap = 10;
-  const x0 = (VIEW_W - (ACTIONS.length * w + (ACTIONS.length - 1) * gap)) / 2;
-  return ACTIONS.map((a, i) => ({ ...a, box: { x: x0 + i * (w + gap), y: 252, w, h: 20 } }));
+  const x0 = (VIEW_W - (actions.length * w + (actions.length - 1) * gap)) / 2;
+  return actions.map((a, i) => ({ ...a, box: { x: x0 + i * (w + gap), y: 252, w, h: 20 } }));
 }
 
 /** The check's ADD and CANCEL. */
 export function checkButtonRects(): { add: Box; cancel: Box } {
-  return { add: { x: VIEW_W / 2 - 110, y: 300, w: 100, h: 20 }, cancel: { x: VIEW_W / 2 + 10, y: 300, w: 100, h: 20 } };
+  return { add: { x: VIEW_W / 2 - 130, y: 300, w: 120, h: 20 }, cancel: { x: VIEW_W / 2 + 10, y: 300, w: 120, h: 20 } };
 }
 
 function button(g: CanvasRenderingContext2D, b: Box, label: string, hot: boolean, on = true, color = GOLD): void {
@@ -103,37 +131,56 @@ function lineWrap(s: string, n: number): string[] {
   return out;
 }
 
-export function drawWorlds(g: CanvasRenderingContext2D, rows: WorldRow[], activeId: string | null, v: WorldsView): void {
+const TAGS: Record<WorldRow['kind'], [string, string] | null> = { default: null, world: null, new: ['NEW IN FOLDER', GREEN], changed: ['CHANGED IN FOLDER', GOLD] };
+
+/** One world's row: its name and author, a tag for a folder file, and its summary over two lines. */
+function drawRow(g: CanvasRenderingContext2D, b: Box, r: WorldRow, hot: boolean, confirm: boolean): void {
+  g.fillStyle = hot ? CARD_HOT : 'rgba(20,27,38,0.9)';
+  g.fillRect(b.x, b.y, b.w, b.h);
+  if (hot) {
+    g.fillStyle = GOLD;
+    g.fillRect(b.x, b.y, 2, b.h);
+  }
+  const tag = TAGS[r.kind];
+  const room = ROW_CHARS - (tag ? tag[0].length + 2 : 0);
+  const name = r.name.toUpperCase();
+  text(g, fit(name, room), b.x + 10, b.y + 5, { color: hot ? GOLD : '#ffffff', shadow: false });
+  if (r.author && name.length + r.author.length + 5 <= room) text(g, `BY ${r.author.toUpperCase()}`, b.x + 10 + (name.length + 2) * 8, b.y + 5, { color: SOFT, shadow: false });
+  if (tag) text(g, tag[0], b.x + b.w - 8, b.y + 5, { align: 'right', color: tag[1], shadow: false });
+  if (confirm) text(g, 'DELETE? DYNASTIES IN IT KEEP THEIR OWN COPY. ENTER: YES', b.x + 10, b.y + 17, { color: RED, shadow: false });
+  else lineWrap(r.summary, ROW_CHARS).slice(0, 2).forEach((l, k) => text(g, l, b.x + 10, b.y + 17 + k * 10, { color: SOFT, shadow: false }));
+}
+
+function drawRange(g: CanvasRenderingContext2D, top: number, shown: number, n: number): void {
+  if (n > shown) text(g, `${top + 1}-${Math.min(n, top + shown)} OF ${n}`, LIST_X + LIST_W, LIST_Y - 10, { align: 'right', color: DIM, shadow: false });
+}
+
+/** The library: folder news first, then the default world, then the installed ones. */
+export function drawWorlds(g: CanvasRenderingContext2D, rows: WorldRow[], folder: boolean, v: WorldsView): void {
   if (v.check) return drawCheck(g, v);
-  rows.slice(v.top, v.top + WORLD_ROWS).forEach((r, k) => {
-    const i = v.top + k;
-    const b = worldRowRect(k);
-    const hot = i === v.sel;
-    g.fillStyle = hot ? CARD_HOT : 'rgba(20,27,38,0.9)';
-    g.fillRect(b.x, b.y, b.w, b.h);
-    if (hot) {
-      g.fillStyle = GOLD;
-      g.fillRect(b.x, b.y, 2, b.h);
-    }
-    const inUse = r.id === activeId;
-    const name = r.name.toUpperCase();
-    text(g, fit(name, ROW_CHARS - 8), b.x + 10, b.y + 5, { color: hot ? GOLD : '#ffffff', shadow: false });
-    if (r.author && name.length + r.author.length + 6 <= ROW_CHARS - 8) {
-      text(g, `BY ${r.author.toUpperCase()}`, b.x + 10 + (name.length + 2) * 8, b.y + 5, { color: SOFT, shadow: false });
-    }
-    if (inUse) text(g, 'IN USE', b.x + b.w - 8, b.y + 5, { align: 'right', color: GREEN, shadow: false });
-    if (v.confirm === i) text(g, 'DELETE? ENTER: YES  ESC: NO', b.x + 10, b.y + 17, { color: RED, shadow: false });
-    else lineWrap(r.summary, ROW_CHARS).slice(0, 2).forEach((l, k) => text(g, l, b.x + 10, b.y + 17 + k * 10, { color: SOFT, shadow: false }));
-  });
-  if (rows.length > WORLD_ROWS) text(g, `${v.top + 1}-${Math.min(rows.length, v.top + WORLD_ROWS)} OF ${rows.length}`, LIST_X + LIST_W, LIST_Y - 10, { align: 'right', color: DIM, shadow: false });
+  rows.slice(v.top, v.top + WORLD_ROWS).forEach((r, k) => drawRow(g, worldRowRect(k), r, v.top + k === v.sel, v.confirm === v.top + k));
+  drawRange(g, v.top, WORLD_ROWS, rows.length);
   const sel = rows[v.sel];
-  for (const b of worldButtonRects()) {
-    const on = b.id === 'import' || b.id === 'export' || (b.id === 'use' ? sel?.id !== activeId : sel?.id !== null);
+  const file = sel?.kind === 'new' || sel?.kind === 'changed';
+  for (const b of worldButtonRects(folder)) {
+    const on = b.id === 'import' || b.id === 'folder' || (b.id === 'export' ? !file : sel?.kind === 'world');
     button(g, b.box, b.label, inBox(b.box, v.mx, v.my), on && !v.busy, b.id === 'delete' ? RED : GOLD);
   }
-  text(g, v.busy ? 'WORKING...' : v.note, VIEW_W / 2, 282, { align: 'center', color: v.busy ? GOLD : '#cfd6df', shadow: false });
-  text(g, 'NEW DYNASTIES USE THE WORLD IN USE. A DYNASTY KEEPS ITS OWN.', VIEW_W / 2, 300, { align: 'center', color: DIM, shadow: false });
-  drawHint(g, v.confirm >= 0 ? 'ENTER: DELETE   ESC: KEEP IT' : 'W/S: WORLD   ENTER: USE   I: IMPORT   E: EXPORT   DEL: DELETE   ESC: BACK');
+  text(g, v.busy ? 'WORKING...' : v.note, VIEW_W / 2, 280, { align: 'center', color: v.busy ? GOLD : '#cfd6df', shadow: false });
+  text(g, 'MAKE ONE: EXPORT THE DEFAULT WORLD, EDIT IT, IMPORT IT.', VIEW_W / 2, 298, { align: 'center', color: DIM, shadow: false });
+  if (folder) text(g, 'THE GUIDE: HOW TO MAKE A WORLD.TXT IN THE WORLDS FOLDER.', VIEW_W / 2, 310, { align: 'center', color: DIM, shadow: false });
+  const keys = ['W/S: WORLD', file ? 'ENTER: ADD' : 'ENTER: EXPORT', 'I: IMPORT', ...(folder ? ['F: FOLDER'] : []), ...(sel?.kind === 'world' ? ['DEL: DELETE'] : []), 'ESC: BACK'];
+  drawHint(g, v.confirm >= 0 ? 'ENTER: DELETE   ESC: KEEP IT' : keys.join('   '));
+}
+
+/** A new dynasty's world: the default and each installed one; Enter takes it to the school. */
+export function drawPickWorld(g: CanvasRenderingContext2D, rows: WorldRow[], sel: number, top: number, busy: boolean): void {
+  rows.slice(top, top + PICK_ROWS).forEach((r, k) => drawRow(g, worldRowRect(k), r, top + k === sel, false));
+  drawRange(g, top, PICK_ROWS, rows.length);
+  const y = LIST_Y + PICK_ROWS * ROW_STEP + 6;
+  if (busy) text(g, 'LOADING...', VIEW_W / 2, y, { align: 'center', color: GOLD, shadow: false });
+  else text(g, 'THE DYNASTY KEEPS ITS WORLD. ADD WORLDS ON THE WORLDS PAGE.', VIEW_W / 2, y, { align: 'center', color: DIM, shadow: false });
+  drawHint(g, 'W/S: WORLD   ENTER: NEXT   ESC: BACK');
 }
 
 /** Lines of the check, wrapped to the panel. */
@@ -174,7 +221,9 @@ function drawCheck(g: CanvasRenderingContext2D, v: WorldsView): void {
   lines.slice(v.scroll, v.scroll + CHECK_ROWS).forEach((l, i) => text(g, l.s, x + 10, 86 + i * 11, { color: l.c, shadow: false }));
   if (lines.length > CHECK_ROWS) text(g, `${v.scroll + 1}-${Math.min(lines.length, v.scroll + CHECK_ROWS)} OF ${lines.length}`, x + w - 8, 70, { align: 'right', color: DIM, shadow: false });
   const b = checkButtonRects();
-  if (c.world) button(g, b.add, 'ADD WORLD', inBox(b.add, v.mx, v.my));
+  const add = c.replaces ? 'UPDATE WORLD' : 'ADD WORLD';
+  if (c.world) button(g, b.add, add, inBox(b.add, v.mx, v.my));
   button(g, b.cancel, c.world ? 'CANCEL' : 'BACK', inBox(b.cancel, v.mx, v.my));
-  drawHint(g, c.world ? 'W/S: SCROLL   ENTER: ADD WORLD   ESC: CANCEL' : 'W/S: SCROLL   ESC: BACK');
+  if (c.replaces && c.world) text(g, `UPDATES ${c.replaces.name.toUpperCase()}; DYNASTIES KEEP THEIR COPY.`, VIEW_W / 2, 284, { align: 'center', color: SOFT, shadow: false });
+  drawHint(g, c.world ? `W/S: SCROLL   ENTER: ${add}   ESC: CANCEL` : 'W/S: SCROLL   ESC: BACK');
 }

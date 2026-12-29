@@ -46,7 +46,7 @@ import {
 } from '../render/seasonScreen';
 import {
   drawAudioSettings, drawBackdrop, drawExhibition, drawMainMenu, drawNewTeam, drawSettings, drawSlots, EXHIBITION_LINE2_Y, GO_BTN, SIM_GAME_BTN, menuRect, PANEL_CONF_Y, PANEL_TEAM_Y, inSettingView, settingArrows, settingMaxScroll, settingRect, settingRowRect, settingScrollTo,
-  slotConfirmRects, slotDeleteRect, slotRect, type MenuItem, type SettingRow, type SlotsView,
+  EXHIBITION_WORLD_Y, SAVE_ROWS, slotConfirmRects, slotDeleteRect, slotRect, type MenuItem, type SettingRow, type SlotsView,
 } from '../render/menuScreen';
 import {
   drawRecruit, FILTER_BTN, GROUP_CHIPS, groupChipRect, newRecruitView, RECRUIT_ACTIONS, RECRUIT_ADVANCE, RECRUIT_ROWS, RECRUIT_TABS, recruitActionRect,
@@ -77,12 +77,12 @@ import { buildStaff, coachName, dcAdjust, GROUPS, ocAdjust, type Coach, type Gro
 import { scoutReport } from '../season/scouting';
 import { BUILDS } from '../season/culture';
 import { DEPTH_BTN, REVIEW_BTN, depthView, drawTeam, dropIndex, fullMove, inBox as inBox0, rowAt as rowAt0, tabAt as tabAt0, type TeamView } from '../render/teamScreen';
-import { deleteSlot, freeSlot, latestSlot, loadSlot, loadSlotWorld, pinSlotWorld, saveSlot, slotMeta, SLOTS } from '../season/save';
+import { deleteSlot, freeSlot, latestSlot, loadSlot, loadSlotWorld, pinSlotWorld, saveSlot, slotMeta, slotTeam, SLOTS, usedSlots } from '../season/save';
 import { activeWorld } from '../world/apply';
 import { exportWorld } from '../world/export';
-import { pickWorldFile, readPicked, saveWorldFile } from '../world/files';
-import { activeWorldId, deleteWorld, installWorld, listWorlds, loadWorld, restoreActiveWorld, useActiveWorld, useWorld } from '../world/store';
-import { CHECK_ROWS, checkButtonRects, checkLines, drawWorlds, WORLD_ROWS, worldButtonRects, worldRowRect, worldRows, type WorldAction, type WorldsView } from '../render/worldsScreen';
+import { hasWorldsFolder, openWorldsFolder, pickWorldFile, readPicked, saveWorldFile, scanWorldsFolder } from '../world/files';
+import { deleteWorld, exhibitionWorldId, folderRows, installWorld, listWorlds, loadWorld, noteExported, setExhibitionWorld, sourceHash, useWorld } from '../world/store';
+import { CHECK_ROWS, checkButtonRects, checkLines, drawPickWorld, drawWorlds, folderWorldRows, PICK_ROWS, WORLD_ROWS, worldButtonRects, worldRowRect, worldRows, type WorldAction, type WorldRow, type WorldsView } from '../render/worldsScreen';
 import { advanceWeek, defaultConfig, engineTeam, newSeason, seasonOver, simSeason, userGameThisWeek } from '../season/season';
 import { lastWeekMoments, markSeen, unseenWrap } from '../season/moments';
 import { decide, pendingDecisions, storyOf } from '../season/storylines';
@@ -149,7 +149,7 @@ import {
 } from './rules';
 import { newWind, nextQuarterWind, windLabel } from './wind';
 
-type Screen = 'title' | 'worlds' | 'exhibition' | 'slots' | 'newTeam' | 'newSettings' | 'settings' | 'roster' | 'season' | 'team' | 'program' | 'office' | 'playbook' | 'prep' | 'portal' | 'carousel' | 'departures' | 'recruit' | 'redshirts' | 'meetings' | 'staffMeeting' | 'call' | 'play' | 'kick' | 'defense' | 'notice' | 'final' | 'game' | 'wrap' | 'audio' | 'review' | 'growth';
+type Screen = 'title' | 'worlds' | 'exhibition' | 'slots' | 'newWorld' | 'newTeam' | 'newSettings' | 'settings' | 'roster' | 'season' | 'team' | 'program' | 'office' | 'playbook' | 'prep' | 'portal' | 'carousel' | 'departures' | 'recruit' | 'redshirts' | 'meetings' | 'staffMeeting' | 'call' | 'play' | 'kick' | 'defense' | 'notice' | 'final' | 'game' | 'wrap' | 'audio' | 'review' | 'growth';
 
 /**
  * What the call screen offers: the full playbook, the choice after a touchdown,
@@ -558,9 +558,14 @@ export class Game {
   private finalSung = false;
   private audioLoaded = false;
   /** The dynasty save slots, and the slot being played (1 to `SLOTS`; 0 outside a dynasty). */
-  private slotsView: SlotsView = { sel: 0, confirm: -1, loading: -1, mx: 0, my: 0 };
+  private slotsView: SlotsView = { sel: 0, top: 0, confirm: -1, loading: -1, mx: 0, my: 0 };
   /** The WORLDS page (docs/WORLDFILE.md). */
-  private worldsView: WorldsView = { sel: 0, top: 0, confirm: -1, note: '', scroll: 0, busy: false, mx: 0, my: 0 };
+  private worldsView: WorldsView = { sel: 0, top: 0, confirm: -1, note: '', folder: [], scroll: 0, busy: false, mx: 0, my: 0 };
+  /** CHOOSE A WORLD, a new dynasty's first step: the picked row, the first shown, and a world loading. */
+  private pickWorld = { sel: 0, top: 0, busy: false, skipped: false };
+  /** The exhibition's world (an installed world's id, or null for the default) and its loading. */
+  private exhWorld: string | null = null;
+  private exhBusy = false;
   private slot = 0;
   /** A new dynasty: its school, the settings rows' picks, and the highlighted row. */
   private newTeamIdx = this.userIdx;
@@ -836,6 +841,9 @@ export class Game {
       case 'slots':
         this.updateSlots(input);
         break;
+      case 'newWorld':
+        this.updatePickWorld(input);
+        break;
       case 'newTeam':
         this.updateNewTeam(input);
         break;
@@ -949,18 +957,19 @@ export class Game {
     const items: MenuItem[] = [];
     const last = latestSlot();
     const m = last ? slotMeta(last) : null;
-    if (m) items.push({ id: 'continue', label: `CONTINUE: ${(m.school ?? teamById(m.teamId).school).toUpperCase()}`.slice(0, 32), desc: `${m.year}  ${m.phase}`.slice(0, 32) });
+    if (m) items.push({ id: 'continue', label: `CONTINUE: ${slotTeam(m).school.toUpperCase()}`.slice(0, 32), desc: `${m.year}  ${m.phase}`.slice(0, 32) });
     items.push({ id: 'dynasty', label: 'DYNASTY', desc: 'BUILD A PROGRAM OVER SEASONS' });
     items.push({ id: 'exhibition', label: 'EXHIBITION', desc: 'PICK TWO TEAMS AND KICK OFF' });
-    items.push({ id: 'worlds', label: 'WORLDS', desc: `IN USE: ${(activeWorld()?.name ?? 'DEFAULT').toUpperCase()}`.slice(0, 32) });
+    const nWorlds = listWorlds().length;
+    items.push({ id: 'worlds', label: 'WORLDS', desc: nWorlds ? `${nWorlds} WORLD${nWorlds === 1 ? '' : 'S'}: IMPORT, EXPORT, SHARE` : 'IMPORT, EXPORT AND SHARE WORLDS' });
     items.push({ id: 'sound', label: 'SETTINGS', desc: 'SOUND AND CREDITS' });
     return items;
   }
 
   /** Back to the main menu (from the hub, or the setup screens). */
   private toTitle(): void {
-    // A dynasty's world gives way to the one in use (docs/WORLDFILE.md).
-    restoreActiveWorld();
+    // The title is always the default world; a dynasty or the exhibition puts its own in place (docs/WORLDFILE.md).
+    useWorld(null);
     this.screen = 'title';
     this.menuSel = 0;
   }
@@ -989,23 +998,35 @@ export class Game {
     if (item.id === 'continue') this.openSlot(latestSlot());
     else if (item.id === 'sound') this.toAudio('title');
     else if (item.id === 'worlds') this.toWorlds();
-    else if (item.id === 'dynasty') {
-      this.screen = 'slots';
-      const last = latestSlot();
-      this.slotsView = { sel: Math.max(0, (last || freeSlot() || 1) - 1), confirm: -1, loading: -1, mx: m.x, my: m.y };
-    } else this.screen = 'exhibition';
+    else if (item.id === 'dynasty') this.toSlots();
+    else this.toExhibition();
   }
 
   // ------------------------------------------------------------ worlds
 
   private toWorlds(): void {
-    const rows = worldRows(listWorlds());
-    const sel = Math.max(0, rows.findIndex((r) => r.id === activeWorldId()));
-    this.worldsView = { sel, top: Math.max(0, sel - WORLD_ROWS + 1), confirm: -1, note: '', scroll: 0, busy: false, mx: 0, my: 0 };
+    this.worldsView = { sel: 0, top: 0, confirm: -1, note: '', folder: [], scroll: 0, busy: false, mx: 0, my: 0 };
     this.screen = 'worlds';
+    this.scanFolder();
   }
 
-  /** The WORLDS page: pick a world to use, import one (checked first), export one, delete one. */
+  /** The worlds folder's new and changed files (desktop), read again whenever the page opens or the library changes. */
+  private scanFolder(): void {
+    if (!hasWorldsFolder()) return;
+    const v = this.worldsView;
+    v.busy = true;
+    void scanWorldsFolder()
+      .then((files) => (v.folder = folderWorldRows(folderRows(files))))
+      .catch((e) => (v.note = `COULDN'T READ THE WORLDS FOLDER: ${String(e)}`.toUpperCase().slice(0, 76)))
+      .finally(() => (v.busy = false));
+  }
+
+  /** The library's rows: the folder's news first, then the default world and the installed ones. */
+  private libraryRows(): WorldRow[] {
+    return [...this.worldsView.folder, ...worldRows(listWorlds())];
+  }
+
+  /** The WORLDS page: the player's worlds. Import one (checked first), export one to share, delete one, open the folder. */
   private updateWorlds(input: Input): void {
     const v = this.worldsView;
     const m = input.mouse;
@@ -1013,16 +1034,17 @@ export class Game {
     v.my = m.y;
     if (v.busy) return;
     if (v.check) return this.updateWorldCheck(input);
-    const rows = worldRows(listWorlds());
+    const rows = this.libraryRows();
     const n = rows.length;
     v.sel = Math.min(v.sel, n - 1);
     if (v.confirm >= 0) {
-      if (input.hit('Enter') ) {
+      if (input.hit('Enter')) {
         const r = rows[v.confirm];
         if (r.id) deleteWorld(r.id);
-        v.note = `DELETED ${r.name.toUpperCase()}`.slice(0, 60);
+        v.note = `DELETED ${r.name.toUpperCase()}`.slice(0, 76);
         v.sel = Math.max(0, v.confirm - 1);
         v.confirm = -1;
+        this.scanFolder();
       } else if (input.hit('Escape', 'Backspace') || m.pressed) v.confirm = -1;
       return;
     }
@@ -1032,32 +1054,39 @@ export class Game {
     }
     if (input.hit('KeyW', 'ArrowUp')) v.sel = (v.sel + n - 1) % n;
     if (input.hit('KeyS', 'ArrowDown')) v.sel = (v.sel + 1) % n;
-    let act: WorldAction | null = input.hit('Enter', 'Space') ? 'use' : input.hit('KeyI') ? 'import' : input.hit('KeyE') ? 'export' : input.hit('Delete', 'KeyX') ? 'delete' : null;
+    const folder = hasWorldsFolder();
+    let act: WorldAction | 'add' | null = input.hit('KeyI') ? 'import' : input.hit('KeyE') ? 'export' : input.hit('Delete', 'KeyX') ? 'delete' : folder && input.hit('KeyF') ? 'folder' : null;
+    if (input.hit('Enter', 'Space')) act = rows[v.sel].folder ? 'add' : 'export';
     if (m.pressed) {
-      for (let k = 0; k < WORLD_ROWS; k++) if (v.top + k < n && inRect(m.x, m.y, worldRowRect(k))) v.sel = v.top + k;
-      act = worldButtonRects().find((b) => inRect(m.x, m.y, b.box))?.id ?? act;
+      for (let k = 0; k < WORLD_ROWS; k++) {
+        if (v.top + k >= n || !inRect(m.x, m.y, worldRowRect(k))) continue;
+        // A click on a folder file's row checks it; on a world, it picks it.
+        if (v.sel === v.top + k && rows[v.sel].folder) act = 'add';
+        v.sel = v.top + k;
+      }
+      act = worldButtonRects(folder).find((b) => inRect(m.x, m.y, b.box))?.id ?? act;
     }
     v.top = Math.min(Math.max(v.top, v.sel - WORLD_ROWS + 1), v.sel);
     const sel = rows[v.sel];
-    if (act === 'use' && sel.id !== activeWorldId()) {
-      v.busy = true;
-      void useActiveWorld(sel.id).then(() => {
-        v.busy = false;
-        v.note = `NOW IN USE: ${sel.name.toUpperCase()}`.slice(0, 60);
-      });
-    } else if (act === 'delete' && sel.id) v.confirm = v.sel;
+    if (act === 'add' && sel.folder) {
+      const f = sel.folder;
+      v.check = { ...readPicked(f.file), file: f.file.name, from: { source: f.file.name, hash: f.hash }, ...(f.replaces ? { replaces: { id: f.replaces.id, name: f.replaces.name } } : {}) };
+      v.scroll = 0;
+    } else if (act === 'delete' && sel.kind === 'world') v.confirm = v.sel;
+    else if (act === 'folder') void openWorldsFolder();
     else if (act === 'import') {
       v.busy = true;
       void pickWorldFile()
         .then((p) => {
-          if (p) {
-            v.check = { ...readPicked(p), file: p.name };
-            v.scroll = 0;
-          }
+          if (!p) return;
+          // A file already in the library comes back as an update to it.
+          const was = listWorlds().find((e) => e.source === p.name);
+          v.check = { ...readPicked(p), file: p.name, from: { source: p.name, hash: sourceHash(p) }, ...(was ? { replaces: { id: was.id, name: was.name } } : {}) };
+          v.scroll = 0;
         })
-        .catch((e) => (v.note = `COULDN'T READ THE FILE: ${String(e)}`.toUpperCase().slice(0, 70)))
+        .catch((e) => (v.note = `COULDN'T READ THE FILE: ${String(e)}`.toUpperCase().slice(0, 76)))
         .finally(() => (v.busy = false));
-    } else if (act === 'export') {
+    } else if (act === 'export' && !sel.folder) {
       v.busy = true;
       void (sel.id ? loadWorld(sel.id) : Promise.resolve(null))
         .then((w) => {
@@ -1068,13 +1097,16 @@ export class Game {
           useWorld(was);
           return saveWorldFile(file);
         })
-        .then((ok) => (v.note = ok ? `EXPORTED ${sel.name.toUpperCase()}`.slice(0, 60) : 'NOT EXPORTED'))
-        .catch((e) => (v.note = `COULDN'T EXPORT: ${String(e)}`.toUpperCase().slice(0, 70)))
+        .then((saved) => {
+          if (saved) noteExported(saved.name, saved.text, sel.id);
+          v.note = saved ? `EXPORTED ${sel.name.toUpperCase()}${folder ? ' TO THE WORLDS FOLDER' : ''}`.slice(0, 76) : 'NOT EXPORTED';
+        })
+        .catch((e) => (v.note = `COULDN'T EXPORT: ${String(e)}`.toUpperCase().slice(0, 76)))
         .finally(() => (v.busy = false));
     }
   }
 
-  /** An imported file's check: scroll it, then ADD WORLD (it becomes the world in use) or CANCEL. */
+  /** An imported file's check: scroll it, then ADD WORLD (or UPDATE WORLD for one already in the library) or CANCEL. */
   private updateWorldCheck(input: Input): void {
     const v = this.worldsView;
     const c = v.check!;
@@ -1086,15 +1118,13 @@ export class Game {
     const b = checkButtonRects();
     const add = c.world && (input.hit('Enter') || (m.pressed && inRect(m.x, m.y, b.add)));
     if (add) {
-      const e = installWorld(c.world!);
+      const e = installWorld(c.world!, c.from, c.replaces?.id);
       v.check = undefined;
-      v.busy = true;
-      void useActiveWorld(e.id).then(() => {
-        v.busy = false;
-        v.sel = worldRows(listWorlds()).findIndex((r) => r.id === e.id);
-        v.top = Math.max(0, v.sel - WORLD_ROWS + 1);
-        v.note = `ADDED AND IN USE: ${e.name.toUpperCase()}`.slice(0, 60);
-      });
+      v.folder = v.folder.filter((r) => r.folder?.file.name !== c.from?.source);
+      const rows = this.libraryRows();
+      v.sel = Math.max(0, rows.findIndex((r) => r.id === e.id));
+      v.top = Math.max(0, v.sel - WORLD_ROWS + 1);
+      v.note = `${c.replaces ? 'UPDATED' : 'ADDED'}: ${e.name.toUpperCase()}`.slice(0, 76);
     } else if (input.hit('Escape', 'Backspace') || (m.pressed && inRect(m.x, m.y, b.cancel))) v.check = undefined;
   }
 
@@ -1156,7 +1186,7 @@ export class Game {
       preloadSfx();
     }
     const onField = this.inGame();
-    const menu = scr === 'title' || scr === 'worlds' || scr === 'exhibition' || scr === 'slots' || scr === 'newTeam' || scr === 'newSettings' || scr === 'roster' || (scr === 'audio' && this.audioBack === 'title');
+    const menu = scr === 'title' || scr === 'worlds' || scr === 'exhibition' || scr === 'slots' || scr === 'newWorld' || scr === 'newTeam' || scr === 'newSettings' || scr === 'roster' || (scr === 'audio' && this.audioBack === 'title');
     const mode: MusicMode = onField ? 'silent' : menu ? 'theme' : 'hub';
     music.setMode(mode);
     music.update();
@@ -1194,10 +1224,46 @@ export class Game {
 
   // ------------------------------------------------------------ exhibition
 
+  /** The exhibition, in the world last picked there (the default if none, or if it was deleted). */
+  private toExhibition(): void {
+    this.screen = 'exhibition';
+    this.setExhibitionWorld(exhibitionWorldId());
+  }
+
+  /** Puts the exhibition's world in place and remembers it. The teams stay picked by their place in the list. */
+  private setExhibitionWorld(id: string | null): void {
+    this.exhWorld = id;
+    setExhibitionWorld(id);
+    this.exhBusy = true;
+    void (id ? loadWorld(id) : Promise.resolve(null)).then((w) => {
+      this.exhBusy = false;
+      if (this.screen !== 'exhibition') return;
+      if (id && !w) this.exhWorld = null;
+      useWorld(w);
+    });
+  }
+
+  /** The exhibition's world's name, or '' when the library has none to choose from. */
+  private exhibitionWorldName(): string {
+    const list = listWorlds();
+    if (!list.length) return '';
+    return list.find((e) => e.id === this.exhWorld)?.name ?? 'DEFAULT WORLD';
+  }
+
   private updateExhibition(input: Input): void {
     const nq = QUARTER_OPTIONS.length;
     if (input.hit('Escape', 'Backspace')) {
       this.toTitle();
+      return;
+    }
+    if (this.exhBusy) return;
+    const worlds = listWorlds();
+    const [wy0, wy1] = EXHIBITION_WORLD_Y;
+    const worldClick = input.mouse.pressed && worlds.length > 0 && input.mouse.y >= wy0 && input.mouse.y < wy1;
+    if (worlds.length && (input.hit('KeyO') || worldClick)) {
+      const ids = [null, ...worlds.map((e) => e.id)];
+      const d = worldClick && input.mouse.x < VIEW_W / 2 ? -1 : 1;
+      this.setExhibitionWorld(ids[(ids.indexOf(this.exhWorld) + d + ids.length) % ids.length]);
       return;
     }
     if (input.hit('KeyA')) this.userIdx = this.stepTeam(this.userIdx, -1, this.cpuIdx);
@@ -1277,10 +1343,23 @@ export class Game {
 
   // ------------------------------------------------------------ dynasty slots
 
-  /** Load a slot's dynasty and open its hub. The save loads in the background; the card shows LOADING. */
+  /** The world in place, by name, for the dynasty screens' subtitles. */
+  private worldLabel(): string {
+    return (activeWorld()?.name ?? 'the default world').toUpperCase();
+  }
+
+  /** The DYNASTY page: + NEW DYNASTY, then the saves, most recently played first. */
+  private toSlots(): void {
+    useWorld(null);
+    this.screen = 'slots';
+    const sel = usedSlots().length ? 1 : 0;
+    this.slotsView = { sel, top: 0, confirm: -1, loading: -1, mx: 0, my: 0 };
+  }
+
+  /** Load a slot's dynasty and open its hub. The save loads in the background; its row shows LOADING. */
   private openSlot(slot: number): void {
     if (!slot || this.slotsView.loading >= 0) return;
-    this.slotsView.loading = slot - 1;
+    this.slotsView.loading = slot;
     void Promise.all([loadSlot(slot), loadSlotWorld(slot)]).then(([s, world]) => {
       this.slotsView.loading = -1;
       if (!s) return;
@@ -1301,50 +1380,110 @@ export class Game {
     v.mx = m.x;
     v.my = m.y;
     if (v.loading >= 0) return;
+    const saves = usedSlots();
+    const n = saves.length + 1;
+    v.sel = Math.min(v.sel, n - 1);
+    const shown = (slot: number) => saves.indexOf(slot) + 1 - v.top;
     if (v.confirm >= 0) {
-      const c = slotConfirmRects(v.confirm);
+      const k = shown(v.confirm);
+      const c = slotConfirmRects(k);
       if (input.hit('Enter') || (m.pressed && inRect(m.x, m.y, c.yes))) {
-        deleteSlot(v.confirm + 1);
+        deleteSlot(v.confirm);
         v.confirm = -1;
-      } else if (input.hit('Escape', 'Backspace') || (m.pressed && !inRect(m.x, m.y, c.yes))) v.confirm = -1;
+        v.sel = Math.min(v.sel, saves.length - 1);
+      } else if (input.hit('Escape', 'Backspace') || m.pressed) v.confirm = -1;
       return;
     }
     if (input.hit('Escape', 'Backspace')) {
       this.toTitle();
       return;
     }
-    if (input.hit('KeyA', 'ArrowLeft')) v.sel = (v.sel + SLOTS - 1) % SLOTS;
-    if (input.hit('KeyD', 'ArrowRight')) v.sel = (v.sel + 1) % SLOTS;
+    const moved = input.hit('KeyW', 'ArrowUp', 'KeyS', 'ArrowDown');
+    if (input.hit('KeyW', 'ArrowUp')) v.sel = (v.sel + n - 1) % n;
+    if (input.hit('KeyS', 'ArrowDown')) v.sel = (v.sel + 1) % n;
+    // The wheel scrolls the list; the keys bring the picked row into view.
+    if (m.wheel) v.top = Math.max(0, Math.min(n - SAVE_ROWS, v.top + Math.sign(m.wheel)));
+    if (moved) v.top = Math.max(0, Math.min(v.top, v.sel), v.sel - SAVE_ROWS + 1);
     let go = input.hit('Enter', 'Space');
     if (m.pressed) {
-      const i = Array.from({ length: SLOTS }, (_, k) => k).find((k) => inRect(m.x, m.y, slotRect(k)));
-      if (i !== undefined) {
+      for (let k = 0; k < SAVE_ROWS; k++) {
+        const i = v.top + k;
+        if (i >= n || !inRect(m.x, m.y, slotRect(k))) continue;
         v.sel = i;
-        if (slotMeta(i + 1) && inRect(m.x, m.y, slotDeleteRect(i))) {
-          v.confirm = i;
+        if (i > 0 && inRect(m.x, m.y, slotDeleteRect(k))) {
+          v.confirm = saves[i - 1];
           return;
         }
         go = true;
       }
     }
-    if (input.hit('Delete') && slotMeta(v.sel + 1)) {
-      v.confirm = v.sel;
+    if (input.hit('Delete') && v.sel > 0) {
+      v.confirm = saves[v.sel - 1];
       return;
     }
     if (!go) return;
-    if (slotMeta(v.sel + 1)) this.openSlot(v.sel + 1);
+    if (v.sel > 0) this.openSlot(saves[v.sel - 1]);
     else {
-      this.slot = v.sel + 1;
-      this.newTeamIdx = this.userIdx;
-      this.screen = 'newTeam';
+      const slot = freeSlot();
+      if (!slot) return;
+      this.slot = slot;
+      this.toPickWorld();
     }
+  }
+
+  /** A new dynasty's first step, CHOOSE A WORLD; skipped when the library has only the default world. */
+  private toPickWorld(): void {
+    const skip = !listWorlds().length;
+    this.pickWorld = { sel: 0, top: 0, busy: false, skipped: skip };
+    if (skip) {
+      useWorld(null);
+      this.toNewTeam();
+    } else this.screen = 'newWorld';
+  }
+
+  private updatePickWorld(input: Input): void {
+    const p = this.pickWorld;
+    if (p.busy) return;
+    const rows = worldRows(listWorlds());
+    const n = rows.length;
+    const m = input.mouse;
+    if (input.hit('Escape', 'Backspace')) {
+      this.toSlots();
+      return;
+    }
+    if (input.hit('KeyW', 'ArrowUp')) p.sel = (p.sel + n - 1) % n;
+    if (input.hit('KeyS', 'ArrowDown')) p.sel = (p.sel + 1) % n;
+    let go = input.hit('Enter', 'Space');
+    if (m.pressed) {
+      for (let k = 0; k < PICK_ROWS; k++) {
+        if (p.top + k >= n || !inRect(m.x, m.y, worldRowRect(k))) continue;
+        go ||= p.sel === p.top + k;
+        p.sel = p.top + k;
+      }
+    }
+    p.top = Math.min(Math.max(p.top, p.sel - PICK_ROWS + 1), p.sel);
+    if (!go) return;
+    const id = rows[p.sel].id;
+    p.busy = true;
+    void (id ? loadWorld(id) : Promise.resolve(null)).then((w) => {
+      p.busy = false;
+      // A world that no longer reads stays out; the default stands in.
+      useWorld(w);
+      this.toNewTeam();
+    });
+  }
+
+  private toNewTeam(): void {
+    this.newTeamIdx = this.userIdx;
+    this.screen = 'newTeam';
   }
 
   /** Choosing the new dynasty's school: A/D within the conference, W/S the conference. */
   private updateNewTeam(input: Input): void {
     const m = input.mouse;
     if (input.hit('Escape', 'Backspace')) {
-      this.screen = 'slots';
+      if (this.pickWorld.skipped) this.toSlots();
+      else this.screen = 'newWorld';
       return;
     }
     if (input.hit('KeyA', 'ArrowLeft')) this.newTeamIdx = this.stepTeam(this.newTeamIdx, -1, -1);
@@ -6139,7 +6278,7 @@ export class Game {
     beginLinks(this.menuMouse.x, this.menuMouse.y);
     if (
       this.screen === 'title' || this.screen === 'exhibition' || this.screen === 'slots' || this.screen === 'newTeam' || this.screen === 'newSettings' ||
-      this.screen === 'settings' || this.screen === 'audio' || this.screen === 'worlds'
+      this.screen === 'settings' || this.screen === 'audio' || this.screen === 'worlds' || this.screen === 'newWorld'
     ) {
       this.renderMenu(g);
       return;
@@ -6705,23 +6844,28 @@ export class Game {
         drawExhibition(
           g, user, cpu, `${QUARTER_LABELS[this.qIdx]}: ${QUARTER_OPTIONS[this.qIdx]}:00 QUARTERS, ~${Math.round(QUARTER_DRIVES[this.qIdx])} DRIVES`,
           this.exhibitionOptions().join('  '), x, y, `PLAY DEFENSE: ${LIVE_DEF_LABEL[this.exhibitionLiveDef]} (P)   DEFENSE DRILL (G)`,
+          this.exhBusy ? 'LOADING...' : this.exhibitionWorldName(),
         );
         break;
       case 'slots':
-        drawBackdrop(g, this.cam, user, cpu, this.crowd, 'DYNASTY', 'CHOOSE A SAVE SLOT');
-        drawSlots(g, Array.from({ length: SLOTS }, (_, i) => slotMeta(i + 1)), this.slotsView);
+        drawBackdrop(g, this.cam, user, cpu, this.crowd, 'DYNASTY', 'PLAY A SAVE OR START A NEW ONE');
+        drawSlots(g, usedSlots().map((slot) => ({ slot, meta: slotMeta(slot)! })), SLOTS, this.slotsView);
+        break;
+      case 'newWorld':
+        drawBackdrop(g, this.cam, user, cpu, this.crowd, 'CHOOSE A WORLD', 'THE TEAMS, NAMES AND HISTORY OF THE NEW DYNASTY');
+        drawPickWorld(g, worldRows(listWorlds()), this.pickWorld.sel, this.pickWorld.top, this.pickWorld.busy);
         break;
       case 'newTeam':
-        drawBackdrop(g, this.cam, user, cpu, this.crowd, 'CHOOSE YOUR SCHOOL', `NEW DYNASTY IN ${(activeWorld()?.name ?? 'THE DEFAULT WORLD').toUpperCase()}`.slice(0, 60));
-        drawNewTeam(g, user, this.slot, x, y);
+        drawBackdrop(g, this.cam, user, cpu, this.crowd, 'CHOOSE YOUR SCHOOL', `NEW DYNASTY IN ${this.worldLabel()}`);
+        drawNewTeam(g, user, x, y);
         break;
       case 'newSettings':
-        drawBackdrop(g, this.cam, user, cpu, this.crowd, 'DYNASTY SETTINGS', 'NEW DYNASTY');
-        drawSettings(g, user, this.slot, this.settingRows(), this.settingSel, x, y, false, this.settingScroll, this.settingNoteText());
+        drawBackdrop(g, this.cam, user, cpu, this.crowd, 'DYNASTY SETTINGS', `NEW DYNASTY IN ${this.worldLabel()}`);
+        drawSettings(g, user, this.settingRows(), this.settingSel, x, y, false, this.settingScroll, this.settingNoteText());
         break;
       case 'settings':
-        drawBackdrop(g, this.cam, user, cpu, this.crowd, 'DYNASTY SETTINGS', 'CHANGES SAVE AS YOU MAKE THEM');
-        drawSettings(g, user, this.slot, this.settingRows(true), this.settingSel, x, y, true, this.settingScroll, this.settingNoteText());
+        drawBackdrop(g, this.cam, user, cpu, this.crowd, 'DYNASTY SETTINGS', `IN ${this.worldLabel()}. CHANGES SAVE AS YOU MAKE THEM`);
+        drawSettings(g, user, this.settingRows(true), this.settingSel, x, y, true, this.settingScroll, this.settingNoteText());
         break;
       case 'audio':
         drawBackdrop(g, this.cam, user, cpu, this.crowd, 'SETTINGS', 'SOUND AND CREDITS');
@@ -6729,7 +6873,7 @@ export class Game {
         break;
       case 'worlds':
         drawBackdrop(g, this.cam, user, cpu, this.crowd, 'WORLDS', 'THE TEAMS, NAMES AND HISTORY YOUR GAMES USE');
-        drawWorlds(g, worldRows(listWorlds()), activeWorldId(), this.worldsView);
+        drawWorlds(g, this.libraryRows(), hasWorldsFolder(), this.worldsView);
         break;
     }
   }

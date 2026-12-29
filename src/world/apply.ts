@@ -13,7 +13,7 @@ import { PRO_CITIES } from '../season/draft';
 import { worldHistory } from '../worldHistory';
 import { DEFAULT } from './defaults';
 import { worldChanged } from './registry';
-import type { WorldFile } from './schema';
+import { AWARD_KEYS, type WorldFile } from './schema';
 
 /**
  * Puts a world in place (docs/WORLDFILE.md): the default world first, then the file over it. The data
@@ -71,11 +71,13 @@ export function applyWorld(w: WorldFile | null): void {
 
 function overlay(w: WorldFile, profiles: TeamProfile[]): void {
   Object.assign(LABELS, w.labels ?? {});
-  const top = w.awards?.heisman;
+  // The file's awards are by key (`AWARD_KEYS`); checkWorld has turned an old file's ids into keys.
+  const award = (id: string) => w.awards?.[AWARD_KEYS[id]];
+  const top = award('heisman');
   if (top?.name || top?.short) setTrophy(top.name ?? DEFAULT.trophy, top.short ?? top.name ?? DEFAULT.trophyShort);
   for (const a of AWARDS) {
     if (a.id === 'heisman') a.name = top?.name ?? DEFAULT.trophy;
-    else if (w.awards?.[a.id]?.name) a.name = w.awards[a.id].name!;
+    else if (award(a.id)?.name) a.name = award(a.id)!.name!;
   }
   if (w.conferences) {
     refill(CONFERENCES, w.conferences.map((c) => c.name));

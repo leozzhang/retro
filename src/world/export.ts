@@ -10,7 +10,8 @@ import { LABELS, TROPHY, TROPHY_SHORT } from '../data/world';
 import { AWARDS } from '../season/awards';
 import { PRO_CITIES } from '../season/draft';
 import { activeWorld } from './apply';
-import { WORLD_FORMAT, WORLD_VERSION, type WorldFile, type WorldTeam } from './schema';
+import { SCHEMA_FILE } from './jsonSchema';
+import { AWARD_KEYS, WORLD_FORMAT, WORLD_VERSION, type WorldFile, type WorldTeam } from './schema';
 
 /**
  * The world in place as a file: every team, conference, bowl, rivalry, label and name pool. The default
@@ -39,13 +40,15 @@ export function exportWorld(meta?: { name?: string; author?: string; description
     };
   }
   return {
+    // Next to the schema in the worlds folder, an editor autocompletes and checks the file (jsonSchema.ts).
+    $schema: `./${SCHEMA_FILE}`,
     format: WORLD_FORMAT,
     version: WORLD_VERSION,
     name: meta?.name ?? w?.name ?? 'Default World',
     author: meta?.author ?? w?.author ?? '',
     description: meta?.description ?? w?.description ?? '',
     labels: { ...LABELS },
-    awards: Object.fromEntries(AWARDS.map((a) => [a.id, a.id === 'heisman' ? { name: TROPHY, short: TROPHY_SHORT } : { name: a.name }])),
+    awards: Object.fromEntries(AWARDS.map((a) => [AWARD_KEYS[a.id], a.id === 'heisman' ? { name: TROPHY, short: TROPHY_SHORT } : { name: a.name }])),
     conferences: CONFERENCES.map((c) => ({
       name: c, abbr: CONF_ABBR[c], confGames: CONF_RULES[c].confGames, champGame: CONF_RULES[c].champGame,
       ...(CONF_RULES[c].independent ? { independent: true } : {}),

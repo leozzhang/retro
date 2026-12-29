@@ -1,16 +1,17 @@
 # World files
 
-A world file is one JSON file that renames and reshapes the game's world: teams, mascots, conferences, bowls, rivalries, award names, poll and draft labels, head coaches, assistants, roster names, uniforms, logos and, within limits, team strength. The game ships only its fictional default world (docs/WORLD.md). Real names come from files players make or share themselves.
+A world file is one JSON file that renames and reshapes the game's world: teams, mascots, conferences, bowls, rivalries, award names, poll and draft labels, head coaches, assistants, roster names, uniforms, logos and, within limits, team strength. The game ships only its fictional default world (docs/WORLD.md). Real names come from files players make or share themselves. The guide for players is docs/WORLD_GUIDE.md; the plan for sharing on Steam is docs/SHARING.md.
 
-Code: `src/world/`: `schema.ts` (the format), `validate.ts` (the check), `apply.ts` (putting a world in place), `export.ts`, `store.ts` (installed worlds, the one in use), `files.ts` (file dialogs), `logos.ts`, `registry.ts` (caches that reset). Screen: `render/worldsScreen.ts`, the WORLDS item on the title menu.
+Code: `src/world/`: `schema.ts` (the format), `validate.ts` (the check), `jsonSchema.ts` (the same rules as a JSON schema for editors), `apply.ts` (putting a world in place), `export.ts`, `store.ts` (the library, the folder's news, the exhibition's world), `files.ts` (file dialogs and the worlds folder), `logos.ts`, `registry.ts` (caches that reset). Screens: `render/worldsScreen.ts` (WORLDS on the title menu, and a new dynasty's CHOOSE A WORLD).
 
 ## Using one
-- **WORLDS** on the title menu lists the default world and every imported one. IMPORT checks a file first. It shows what refuses the file, what was brought into range, and what's worth knowing; ADD WORLD installs it and puts it in use. USE switches worlds. EXPORT saves a world as one file. DELETE removes an imported world.
-- The world in use is the one the title, exhibitions and **new** dynasties get. A dynasty keeps a copy of the world it started in (`slot-world-v1-N`) and always loads in it. Deleting or changing a world never touches a save, and slots from before worlds load in the default.
+- **Nothing is "in use".** Each dynasty picks its world as it starts: + NEW DYNASTY, then CHOOSE A WORLD (skipped when the library has only the default), then the school. The dynasty keeps a copy of that world (`slot-world-v1-N`) and always loads in it. Deleting or updating a world never touches a save, and saves from before worlds load in the default. The exhibition has its own WORLD row (O), remembered under `exhibition-world`. The title is always the default world.
+- **WORLDS** on the title menu is the library: DEFAULT WORLD (EXPORT it for the template) and every imported world. IMPORT checks a file first: what refuses it, what was brought into range, what's worth knowing; ADD WORLD installs it. EXPORT (or Enter) writes a world as one file to share, logos included. DELETE removes an imported world. OPEN FOLDER (F, desktop) opens the worlds folder.
+- **The worlds folder** (desktop): `Documents/Barely College Football/Worlds`. The game writes the guide (`HOW TO MAKE A WORLD.txt`, from docs/WORLD_GUIDE.md) and the schema (`bcf-world.schema.json`) there at boot, and lists the folder's files on WORLDS each time the page opens: a world file at the top level, or a subfolder with one world file and a `logos/` folder. A file not in the library shows as NEW IN FOLDER; one changed since it was added (or an export of a world, once edited) as CHANGED IN FOLDER, and adding it replaces that world (UPDATE WORLD). The library keeps each world's source file name and a hash (`sourceHash`); exports the game wrote are remembered (`worlds-seen`) so they don't come back as news unedited. Exports and imports open their dialogs in the folder.
 - Logos: put PNGs named by team id (`alabama.png`) in a `logos/` folder next to the file (desktop), or pick them together with the file (browser). They're folded into the world, so EXPORT gives one self-contained file.
 
 ## Making one
-Start from the template: EXPORT the DEFAULT WORLD. It lists every team by id with all its fields, every conference, bowl, rivalry, label, award and name pool. Edit what you want, delete what you don't. **Any field left out keeps the default**, so a file can be as small as a few renames:
+Start from the template: EXPORT the DEFAULT WORLD. It lists every team by id with all its fields, every conference, bowl, rivalry, label, award and name pool, and starts with `"$schema": "./bcf-world.schema.json"`, so an editor such as VS Code checks it and suggests fields while it sits in the worlds folder (the game ignores `$schema`; a test holds the default export to the schema). Edit what you want, delete what you don't. **Any field left out keeps the default**, so a file can be as small as a few renames:
 
 ```json
 { "format": "bcf-world", "version": 1, "name": "My World",
@@ -21,7 +22,7 @@ Start from the template: EXPORT the DEFAULT WORLD. It lists every team by id wit
 |---|---|
 | `format`, `version`, `name` | Required: `"bcf-world"`, `1`, and the name shown in the list (40 characters). `author`, `description` are optional. |
 | `labels` | `press` (the writers' poll, "PRESS TOP 25"), `playoff` (the committee's rankings), `pro` (the pro league: "THE PRO DRAFT"). 10 characters each. |
-| `awards` | By id: `heisman` (the top award; `name` and `short`, the word fans say, "won the Stiff-Arm"), `obrien`, `walker`, `biletnikoff`, `groza`. |
+| `awards` | By key: `top` (the top award; `name` and `short`, the word fans say, "won the Stiff-Arm"), `qb`, `rb`, `wr`, `k`. The keys are neutral words (`AWARD_KEYS`, world/schema.ts); the game's internal award ids, which files made before used, still read. |
 | `conferences` | The whole list, if given: `name`, `abbr` (5), `confGames`, `champGame`, `independent`. Teams and bowl tie-ins name conferences by `name`. |
 | `teams` | By team id (the 138 ids in the template; adding or removing teams comes later). Fields below. |
 | `bowls` | The whole list, best pick first: `name`, `tieIns` (two conference names or `null`). |
@@ -62,4 +63,4 @@ To see what a world does to the sim, run any report in it: `WORLD=path/to/file.j
 The head coaches came from Wikipedia's list of current FBS coaches (through week 15 of 2026). Where it already lists a hire for 2027, the coach of the 2026 season was filled in by hand; those teams are listed under `verify` in real-extras.json.
 
 ## Later
-Adding and removing teams, the playoff's size and auto-bids, conference divisions, a spreadsheet route (CSV in and out), Steam Workshop, and a per-team logo picker in the game.
+Adding and removing teams, the playoff's size and auto-bids, conference divisions, a spreadsheet route (CSV in and out), Steam Workshop (docs/SHARING.md), and a per-team logo picker in the game.

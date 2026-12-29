@@ -4,7 +4,7 @@ import { REGION } from '../data/fbs/geo';
 import type { Standout, Unit } from '../data/fbs/profile';
 import { POSITIONS, type Position } from '../data/positions';
 import { DEFAULT, isTeamId, RANGES } from './defaults';
-import { LOGO_MAX, WORLD_FORMAT, WORLD_VERSION, type WorldConference, type WorldFile, type WorldTeam } from './schema';
+import { AWARD_KEYS, awardIdOf, LOGO_MAX, WORLD_FORMAT, WORLD_VERSION, type WorldConference, type WorldFile, type WorldTeam } from './schema';
 
 /**
  * Reads a world file (docs/WORLDFILE.md): what refuses it (`errors`), what was brought into range
@@ -24,10 +24,13 @@ const SCHEMES = ['air-raid', 'spread', 'pro', 'option', 'power-run'];
 const TIERS = ['elite', 'star', 'good'];
 const UNIFORM_KEYS = ['helmet', 'stripe', 'logo', 'mask', 'jerseyHome', 'trimHome', 'jerseyAway', 'trimAway', 'pantsHome', 'pantsAway', 'socks'];
 const LABEL_KEYS = Object.keys(DEFAULT.labels);
-const HEX = /^#[0-9a-f]{6}$/i;
+const HEX = /^#[0-9a-fA-F]{6}$/;
 const PNG = 'data:image/png;base64,';
 /** Text limits, for the screens that show them. */
 const LEN = { school: 22, mascot: 22, abbr: 5, conf: 20, confAbbr: 5, bowl: 32, rivalry: 32, award: 28, label: 10, name: 24, city: 16, world: 40 };
+
+/** What the check accepts, for the JSON schema players' editors read (jsonSchema.ts). */
+export const ACCEPTS = { UNITS, QB_STYLES, SCHEMES, TIERS, UNIFORM_KEYS, LABEL_KEYS, LEN, HEX: HEX.source, PNG };
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isStr = (x: unknown, max: number): x is string => typeof x === 'string' && x.trim().length > 0 && x.length <= max;
@@ -70,15 +73,21 @@ export function checkWorld(raw: unknown): WorldCheck {
   }
   if (w.awards !== undefined) {
     if (!isObj(w.awards)) errors.push('"awards" MUST BE AN OBJECT.');
-    else
-      for (const [id, a] of Object.entries(w.awards)) {
-        if (!(id in DEFAULT.awards)) errors.push(`UNKNOWN AWARD "${id}" (KNOWN: ${Object.keys(DEFAULT.awards).join(', ')}).`);
-        else if (!isObj(a)) errors.push(`AWARD "${id}" MUST BE AN OBJECT.`);
+    else {
+      // Read under the file's keys (an old file's award ids become them).
+      const byKey: NonNullable<WorldFile['awards']> = {};
+      for (const [key, a] of Object.entries(w.awards)) {
+        const id = awardIdOf(key);
+        if (!id) errors.push(`UNKNOWN AWARD "${key}" (KNOWN: ${Object.values(AWARD_KEYS).join(', ')}).`);
+        else if (!isObj(a)) errors.push(`AWARD "${key}" MUST BE AN OBJECT.`);
         else {
-          if (a.name !== undefined && !isStr(a.name, LEN.award)) errors.push(`AWARD "${id}": "name" MUST BE TEXT, AT MOST ${LEN.award} CHARACTERS.`);
-          if (a.short !== undefined && !isStr(a.short, LEN.award)) errors.push(`AWARD "${id}": "short" MUST BE TEXT.`);
+          if (a.name !== undefined && !isStr(a.name, LEN.award)) errors.push(`AWARD "${key}": "name" MUST BE TEXT, AT MOST ${LEN.award} CHARACTERS.`);
+          if (a.short !== undefined && !isStr(a.short, LEN.award)) errors.push(`AWARD "${key}": "short" MUST BE TEXT.`);
+          byKey[AWARD_KEYS[id]] = a;
         }
       }
+      w.awards = byKey;
+    }
   }
 
   // Conferences.
@@ -156,7 +165,6 @@ export function checkWorld(raw: unknown): WorldCheck {
       c.champGame = false;
     }
   }
-  if (w.conferences && confs === w.conferences) w.conferences = confs;
 
   // Bowls.
   if (w.bowls !== undefined) {

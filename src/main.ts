@@ -11,7 +11,10 @@ import { STARRED_KEY } from './game/starred';
 import { overLink } from './render/links';
 import { text } from './render/text';
 import { BOOT_KEYS, migrateLegacySave } from './season/save';
-import { ACTIVE_KEY, bootWorld, WORLDS_KEY } from './world/store';
+import { bootWorld, EXHIBITION_KEY, SEEN_KEY, WORLDS_KEY } from './world/store';
+import { setupWorldsFolder } from './world/files';
+import { SCHEMA_FILE, worldJsonSchema } from './world/jsonSchema';
+import WORLD_GUIDE from '../docs/WORLD_GUIDE.md?raw';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 canvas.width = VIEW_W * RENDER_SCALE;
@@ -34,10 +37,14 @@ async function boot(): Promise<void> {
   } catch {
     // Fall back to monospace if the font fails to load.
   }
-  await initStore([...BOOT_KEYS, STARRED_KEY, AUDIO_KEY, WORLDS_KEY, ACTIVE_KEY]);
+  await initStore([...BOOT_KEYS, STARRED_KEY, AUDIO_KEY, WORLDS_KEY, SEEN_KEY, EXHIBITION_KEY]);
   migrateLegacySave();
-  // The world in use (docs/WORLDFILE.md), before anything draws a team.
-  await bootWorld();
+  bootWorld();
+  // The desktop app's worlds folder gets the schema and the guide (docs/WORLD_GUIDE.md), kept current.
+  void setupWorldsFolder([
+    { name: SCHEMA_FILE, text: `${JSON.stringify(worldJsonSchema(), null, 1)}\n` },
+    { name: 'HOW TO MAKE A WORLD.txt', text: WORLD_GUIDE },
+  ]).catch((err) => console.error('could not set up the worlds folder', err));
   let saveFailed = -Infinity;
   onStoreError(() => {
     saveFailed = performance.now();
