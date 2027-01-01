@@ -2707,9 +2707,12 @@ export class Play {
     this.popup('SPUN OUT!', c.pos, '#ffd23f');
   }
 
-  /** Only a back carrying on a called run can cut. */
+  /**
+   * A back who got it on a handoff or pitch can cut, on a called run or an RPO's give. Not after a
+   * forward pass (a back after the catch), and not a receiver carrying it (the jet sweep).
+   */
   canCut(c: Player): boolean {
-    return c === this.carrier && c.role === 'RB' && this.phase === 'run' && this.playDef.kind === 'run';
+    return c === this.carrier && c.side === 'off' && c.role === 'RB' && this.phase === 'run' && !this.thrown;
   }
 
   /** A cut stops short against anyone in its path: he can't dash through bodies (a collision, so it sets his velocity). */

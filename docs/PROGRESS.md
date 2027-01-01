@@ -2,6 +2,12 @@
 
 _Last updated: 2027-01-01_
 
+## The cut on RPO gives (2027-01-01)
+- Bug: the back couldn't cut (SPACE with W/S) on an RPO give. `Play.canCut` required a play of kind `run`, and RPOs are kind `pa`.
+- Fix: an RB who got the ball by handoff or pitch can cut on any play. A back after a forward pass (`thrown`) still can't. Receivers never cut, including the jet sweep's carrier (by design). The CPU auto-runner reads the same check.
+- Balance: RPO gives gain about 0.5-1 yd a carry. Called runs are unchanged. The other rows that moved are RNG streams shifting.
+- `src/engineDrive.test.ts`: the kick test's hand-picked seeds (return TDs, muffs) were re-picked for the new RNG stream.
+
 ## Batch 8 visual review: every new play watched in the real game (2027-01-01)
 - **A play viewer** (`npm run playreel`, `src/game/playReel.ts`, `scripts/play-reel.mjs`; dev only):
   - It plays `REEL=play:call[:pull|give]` in headless Chrome through the real game, presnap motion included.

@@ -240,8 +240,8 @@ describe('the engine game: the user\'s simulated games (Phase 4)', () => {
   it('kicks are played: kickoffs and punts move the ball, in order between the drives, and a return touchdown is a score', () => {
     let tds = 0;
     let muffs = 0;
-    // Seeds 2 and 18 have kicks run back for touchdowns, 1, 10 and 16 a muff recovered by the kicking team.
-    for (const seed of [1, 2, 10, 16, 18]) {
+    // Seeds 11 and 25 have kicks run back for touchdowns, 8, 10 and 25 a muff recovered by the kicking team.
+    for (const seed of [8, 10, 11, 25, 38]) {
       const story = newStory('georgia', 'alabama');
       const r = engineGame(team('georgia'), team('alabama'), mulberry32(seed), { story });
       const kicks = story.kicks ?? [];
