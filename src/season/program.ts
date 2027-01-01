@@ -148,10 +148,10 @@ export interface Trophies {
   lastConf: number | null;
   playoffs: number[];
   bowls: { apps: number; w: number; l: number; t: number; last: number | null };
-  heisman: { name: string; year: number }[];
+  heisman: { name: string; year: number; id?: string }[];
   allTime: { w: number; l: number; t: number };
   /** First-round NFL picks in the dynasty's drafts. */
-  firstRound: { name: string; pos: string; year: number; pick: number }[];
+  firstRound: { name: string; pos: string; year: number; pick: number; id?: string }[];
 }
 
 /** The world's history plus the dynasty's finished seasons. */
@@ -183,8 +183,8 @@ export function trophies(state: SeasonState, id: string): Trophies {
       t.allTime.w += y.w;
       t.allTime.l += y.l;
     } else if (h.champion === id) t.nat.push(h.year);
-    if (h.heisman && h.heismanTeam === id) t.heisman.push({ name: h.heisman, year: h.year });
-    for (const p of h.draft ?? []) if (p.team === id && p.round === 1) t.firstRound.push({ name: p.name, pos: p.pos, year: h.year + 1, pick: p.pick });
+    if (h.heisman && h.heismanTeam === id) t.heisman.push({ name: h.heisman, year: h.year, id: h.hf?.[0]?.team === id ? h.hf[0].id : undefined });
+    for (const p of h.draft ?? []) if (p.team === id && p.round === 1) t.firstRound.push({ name: p.name, pos: p.pos, year: h.year + 1, pick: p.pick, id: p.id });
   }
   return t;
 }

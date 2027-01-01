@@ -12,6 +12,7 @@ import { gasFor, headCoachFor, staffFor } from '../season/world';
 import { drawHint } from './hud';
 import { inBox } from './teamScreen';
 import { text, fitCell, wrap, nameFit } from './text';
+import { coachLink, linkRun } from './links';
 import { coachPipe, pipeLabel } from '../season/recruiting';
 import { asksOf, bringsLine, bringsOf, counterTerms, leadState, loyOf, TERM_KINDS, TERM_LABEL, termFits, termOptions, TERMS, termTags } from '../season/terms';
 import { resumeLine } from './staffScreen';
@@ -377,7 +378,8 @@ function drawStaff(g: CanvasRenderingContext2D, s: SeasonState, v: CarouselView)
   const call = callsNow(s).find((x) => x.id === c.id);
   g.fillStyle = '#151c27';
   g.fillRect(4, CARD_Y, VIEW_W - 8, 340 - CARD_Y);
-  text(g, `${coachName(c).toUpperCase()}, ${titleOf(role)}  LOYALTY ${loyOf(s, c.id)}`, 10, CARD_Y + 4);
+  // His name opens his STAFF card.
+  linkRun(g, [{ t: coachName(c).toUpperCase(), link: coachLink(u, c.id) }, { t: `, ${titleOf(role)}  LOYALTY ${loyOf(s, c.id)}` }], 10, CARD_Y + 4, {});
   if (call) {
     const asks = asksOf(c.id, role);
     const ct = call.ans === 'counter' ? call.terms ?? [] : counterTerms(s, chair, c.id, role);

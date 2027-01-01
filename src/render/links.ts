@@ -2,6 +2,7 @@ import { athleteName } from '../data/depth';
 import { teamById } from '../data/teams';
 import type { NewsItem, SeasonState } from '../season/types';
 import { squadFor } from '../season/world';
+import { coachHome, playerNow } from '../season/whereNow';
 import { text, type TextOpts, fitCell, fitSize, textWidth } from './text';
 import { auditSqueeze } from './uiAudit';
 
@@ -27,12 +28,31 @@ const GOLD = '#ffd23f';
 let boxes: LinkBox[] = [];
 let mx = -1;
 let my = -1;
+let state: SeasonState | undefined;
+let resolved = new Map<string, Link | undefined>();
 
-/** A new frame: forget last frame's links, and where the mouse is now. */
-export function beginLinks(x: number, y: number): void {
+/** A new frame: forget last frame's links, and where the mouse is now; `s`, the season its names resolve in. */
+export function beginLinks(x: number, y: number, s?: SeasonState): void {
   boxes = [];
   mx = x;
   my = y;
+  if (s !== state) state = s;
+  resolved = new Map();
+}
+
+/**
+ * A link as it goes now (season/whereNow.ts): a player to the team he's on, or the user's for a former
+ * player of his (his plaque); a coach to the staff he's on. Undefined when there's no page to open: the
+ * name is drawn as plain text. Without a season (menus, tests) links stand as given.
+ */
+export function live(l: Link | undefined): Link | undefined {
+  if (!l || !state || (l.kind !== 'player' && l.kind !== 'coach')) return l;
+  const key = `${l.kind}|${l.team}|${l.id}`;
+  if (resolved.has(key)) return resolved.get(key);
+  const team = l.kind === 'player' ? playerNow(state, l.id, l.team) : coachHome(state, l.id);
+  const out: Link | undefined = team ? { ...l, team } : undefined;
+  resolved.set(key, out);
+  return out;
 }
 
 const inside = (b: LinkBox, x: number, y: number) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
@@ -47,14 +67,17 @@ export function linkAt(x: number, y: number): Link | undefined {
 export const overLink = (): boolean => !!linkAt(mx, my);
 
 /** Register a link's box without drawing; true when the mouse is over it. */
-export function addLink(x: number, y: number, w: number, h: number, link: Link): boolean {
+export function addLink(x: number, y: number, w: number, h: number, given: Link): boolean {
+  const link = live(given);
+  if (!link) return false;
   const b = { x, y: y - 1, w, h: h + 2, link };
   boxes.push(b);
   return inside(b, mx, my);
 }
 
 /** A line of text that's a link: gold and underlined under the mouse. */
-export function linkText(g: CanvasRenderingContext2D, s: string, x: number, y: number, o: TextOpts, link: Link | undefined): void {
+export function linkText(g: CanvasRenderingContext2D, s: string, x: number, y: number, o: TextOpts, given: Link | undefined): void {
+  const link = live(given);
   if (!link) {
     text(g, s, x, y, o);
     return;
@@ -71,7 +94,8 @@ export function linkText(g: CanvasRenderingContext2D, s: string, x: number, y: n
 }
 
 /** `linkText` in a cell `maxW` wide, fitted like `fitCell` (smaller, then narrowed); its hover box is what's drawn. */
-export function linkCell(g: CanvasRenderingContext2D, s: string, x: number, y: number, maxW: number, o: TextOpts, link: Link | undefined): void {
+export function linkCell(g: CanvasRenderingContext2D, s: string, x: number, y: number, maxW: number, o: TextOpts, given: Link | undefined): void {
+  const link = live(given);
   if (!link) {
     fitCell(g, s, x, y, maxW, o);
     return;
@@ -138,7 +162,10 @@ export function findSpans(state: SeasonState, s: string, teams: string[]): Span[
     cands.push({ name: t.school.toUpperCase(), link: teamLink(id) });
     if (t.abbr.length >= 2) cands.push({ name: t.abbr.toUpperCase(), link: teamLink(id) });
     for (const a of squadFor(state, id).athletes) cands.push({ name: athleteName(a).toUpperCase(), link: playerLink(id, a.id) });
+    // The user's former players: their plaques (after the current roster, so a namesake on it wins).
+    if (id === state.config.userTeamId) for (const p of Object.values(state.alumni ?? {})) if (p.exit) cands.push({ name: p.name.toUpperCase(), link: playerLink(id, p.id) });
   }
+  // Longest first; a stable sort keeps the roster ahead of a plaque of the same name.
   cands.sort((a, b) => b.name.length - a.name.length);
   const taken = new Uint8Array(up.length);
   const out: Span[] = [];
@@ -263,9 +290,24 @@ export function drawRich(g: CanvasRenderingContext2D, l: RichLine, x: number, y:
   for (const sp of l.spans) {
     const x0 = x + sp.start * cw;
     const w = sp.len * cw;
-    if (!addLink(x0, ty, w, size, sp.link)) continue;
+    const link = live(sp.link);
+    if (!link || !addLink(x0, ty, w, size, link)) continue;
     put(l.t.slice(sp.start, sp.start + sp.len), x0, { ...o, color: GOLD });
     g.fillStyle = GOLD;
     g.fillRect(Math.round(x0), Math.round(ty) + size + 1, w, 1);
   }
+}
+
+/** A line drawn in pieces left to right, some of them links (a name inside a sentence); returns its width. */
+export function linkRun(g: CanvasRenderingContext2D, parts: { t: string; link?: Link; color?: string }[], x: number, y: number, o: TextOpts): number {
+  const size = o.size ?? 8;
+  let at = x;
+  for (const p of parts) {
+    if (!p.t) continue;
+    const po = p.color ? { ...o, color: p.color } : o;
+    if (p.link) linkText(g, p.t, at, y, po, p.link);
+    else text(g, p.t, at, y, po);
+    at += p.t.length * size;
+  }
+  return at - x;
 }

@@ -2,6 +2,14 @@
 
 _Last updated: 2026-12-31_
 
+## Clickable names everywhere, to where the person is now (2026-12-31)
+- The registry's story lines link names (a teammate who started for an injured starter, the schools), former players included: an alum's name opens his ALUMNI plaque. The plaque's moment lines link the same way; his name links to his registry page while he's on a roster, and "NOW: ... COACH" to that staff card.
+- Every player and coach link resolves as it's drawn (`live` in `render/links.ts`, `season/whereNow.ts` `playerNow`, `coachHome` moved there from staffScreen): a transfer opens at his new school, a user's former player on his plaque, a moved coach at his new staff; nowhere to go draws plain text. This fixed dead links already on screen (the program page's leaders, award and draft credits on the STAFF page, the review's replaced coaches). `findSpans` matches the user's alumni by name.
+- Routing: from a program or game page players open in the registry; from the hub and elsewhere the user's own open on the roster card.
+- New links: program OVERVIEW (HC, OC, DC), HISTORY's Heisman winners and first-rounders (ids kept now), the portal card (player, school, the coach in WANTS), the leaving card, the declare watch card, the draft board (names, schools), prep (opponent roster, the coach on each scouting section), the recruit card's evaluating coach, the carousel card's coach. Those five screens now follow links (`Game.clickLink`).
+- Rules in docs/UI.md, "Clickable names". Tests in `src/alumni.test.ts` (where a name links now). UI tour clean.
+- Not yet clicked through by hand in a multi-season dynasty.
+
 ## Trackpad scrolling (2026-12-31)
 - The wheel is read by distance now (`WHEEL` in `engine/input.ts`): a notch is 80 CSS px of scroll, so a trackpad swipe (dozens of events plus its momentum) scrolls about as far as it moved instead of one notch per event. A mouse click is still about one notch.
 - `mouse.flip`: one step per wheel gesture (it ends after 160 ms quiet or a change of direction), for paged things: the playbook's pages, the prep ROSTER pages, the play call's formation chips, the audible pages, the throw type. Wheel page flips stop at the ends; the keys still wrap. This fixes the playbook flickering between pages on one swipe.

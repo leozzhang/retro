@@ -19,6 +19,7 @@ import { drawHint } from './hud';
 import { drawPlan, drawPlanHint } from './planScreen';
 import { inBox } from './teamScreen';
 import { text, fitCell, nameFit, textPair } from './text';
+import { coachLink, linkRun } from './links';
 
 /**
  * HS recruiting (season/recruiting.ts): the BOARD your staff works (stars, rank, your standing, the race,
@@ -262,7 +263,8 @@ function drawCard(g: CanvasRenderingContext2D, s: SeasonState, v: RecruitView, i
   fitCell(g, `${'*'.repeat(p.stars)}  NO. ${p.rank} NATIONALLY, NO. ${p.posRank} ${p.pos}  ${a.hometown.city.toUpperCase()}, ${a.hometown.state}`, 10, line(1), 480, { color: SOFT, shadow: false });
   const coach = staffFor(s, u)[groupOf(p.pos)];
   const ev = evaluation(s, id);
-  fitCell(g, `${coachName(coach).toUpperCase()} (${groupOf(p.pos)}):`, 10, line(2), 480, { color: DIM, shadow: false });
+  // The evaluating coach: his STAFF card.
+  linkRun(g, [{ t: coachName(coach).toUpperCase(), link: coachLink(u, coach.id) }, { t: ` (${groupOf(p.pos)}):` }], 10, line(2), { color: DIM, shadow: false });
 
   if (ev) {
     fitCell(g, `${ev.ready}, ${ev.ceiling}`, 10, line(3), 480, { color: GREEN, shadow: false });

@@ -12,11 +12,11 @@ import { seasonStats, type SeasonLine } from '../season/stats';
 import { seasonTag } from '../season/programStory';
 import { AXES, AXIS_INFO, CULTURE, cultureFacts, cultureOf, identityWords, leanWord } from '../season/culture';
 import type { SeasonState } from '../season/types';
-import { squadFor, staffFor } from '../season/world';
+import { headCoachFor, squadFor, staffFor } from '../season/world';
 import { alumniHint, drawAlumni, type AlumniView } from './alumniScreen';
 import { CAREER_HINT, drawCareer, type CareerView } from './careerScreen';
 import { drawHint } from './hud';
-import { drawRich, gameLink, linkText, newsRich, playerLink, teamLink, wrapSpans, type RichLine, linkCell } from './links';
+import { coachLink, drawRich, gameLink, linkText, newsRich, playerLink, teamLink, wrapSpans, type RichLine, linkCell } from './links';
 import { ovrColor } from './rosterScreen';
 import { drawStaffPage, STAFF_HINT, type StaffView } from './staffScreen';
 import { text, fitCell, textPair, nameFit, textWidth } from './text';
@@ -436,8 +436,7 @@ function drawLeaders(g: CanvasRenderingContext2D, s: SeasonState, id: string, y0
       if (stats.length) text(g, '-', x + 44, y, { color: DIM, shadow: false });
       return;
     }
-    const on = squad.athletes.some((a) => a.id === l.id);
-    linkCell(g, nameFit(g, l.name.toUpperCase(), 144), x + 44, y, 144, { color: '#ffffff', shadow: false }, on ? playerLink(id, l.id) : undefined);
+    linkCell(g, nameFit(g, l.name.toUpperCase(), 144), x + 44, y, 144, { color: '#ffffff', shadow: false }, playerLink(id, l.id));
     text(g, lines[i][2](l), R_X + R_W - 8, y, { align: 'right', color: '#cfd6df', shadow: false });
   });
   if (!stats.length) text(g, 'NO STATS YET', x + 44, y0 + 20, { color: DIM, shadow: false });
@@ -448,9 +447,12 @@ function drawLeaders(g: CanvasRenderingContext2D, s: SeasonState, id: string, y0
   const ten = coachTenure(s, id);
   const staff = staffFor(s, id);
   const nm = (c: { first: string; last: string }) => `${c.first[0]}. ${c.last}`.toUpperCase();
-  textPair(g, `HC  ${ten.name}`, `${ordinal(ten.year)} YEAR${ten.w + ten.l ? `, ${ten.w}-${ten.l}` : ''}`, x, R_X + R_W - 8, y1 + 20, { color: '#ffffff', shadow: false }, { color: SOFT, shadow: false });
-  fitCell(g, `OC  ${nm(staff.OC)}`, x, y1 + 31, 140, { color: '#cfd6df', shadow: false });
-  fitCell(g, `DC  ${nm(staff.DC)}`, x + 148, y1 + 31, R_X + R_W - 8 - (x + 148), { color: '#cfd6df', shadow: false });
+  // The coaches' names open their STAFF cards (the user's own head coach reads YOU).
+  const term = `${ordinal(ten.year)} YEAR${ten.w + ten.l ? `, ${ten.w}-${ten.l}` : ''}`;
+  text(g, term, R_X + R_W - 8, y1 + 20, { align: 'right', color: SOFT, shadow: false });
+  linkCell(g, `HC  ${ten.name}`, x, y1 + 20, R_X + R_W - 8 - x - term.length * 8 - 8, { color: '#ffffff', shadow: false }, ten.user ? undefined : coachLink(id, headCoachFor(s, id).id));
+  linkCell(g, `OC  ${nm(staff.OC)}`, x, y1 + 31, 140, { color: '#cfd6df', shadow: false }, coachLink(id, staff.OC.id));
+  linkCell(g, `DC  ${nm(staff.DC)}`, x + 148, y1 + 31, R_X + R_W - 8 - (x + 148), { color: '#cfd6df', shadow: false }, coachLink(id, staff.DC.id));
   const st = Object.values(starters(squad));
   const stars = [...new Map(st.map((a) => [a.id, a])).values()].sort((a, b) => overall(b.r, b.pos) - overall(a.r, a.pos));
   const qb = positionOrder(squad, 'QB')[0];
@@ -497,12 +499,13 @@ function drawHistoryTab(g: CanvasRenderingContext2D, s: SeasonState, v: ProgramV
 
   const rx = R_X + 8;
   const names = [
-    ...t.heisman.map((p) => ({ t: `${p.year} ${p.name.toUpperCase()}`, c: GOLD })),
-    ...t.firstRound.map((p) => ({ t: `${p.year} #${p.pick} ${p.name.toUpperCase()} ${p.pos}`, c: '#cfd6df' })),
+    ...t.heisman.map((p) => ({ t: `${p.year} ${p.name.toUpperCase()}`, c: GOLD, link: p.id ? playerLink(id, p.id) : undefined })),
+    ...t.firstRound.map((p) => ({ t: `${p.year} #${p.pick} ${p.name.toUpperCase()} ${p.pos}`, c: '#cfd6df', link: p.id ? playerLink(id, p.id) : undefined })),
   ];
   const fit = 7;
   card(g, R_X, TOP, R_W, h, `${TROPHY_SHORT_UP}S AND FIRST ROUNDERS`, names.length > fit ? `+${names.length - fit} MORE` : undefined);
-  names.slice(-fit).forEach((l, i) => fitCell(g, l.t, rx, TOP + 20 + i * 10, R_W - 16, { color: l.c, shadow: false }));
+  // A name opens his plaque (a former player of the user's) or his registry page while he's still on a roster.
+  names.slice(-fit).forEach((l, i) => linkCell(g, l.t, rx, TOP + 20 + i * 10, R_W - 16, { color: l.c, shadow: false }, l.link));
   if (!names.length) text(g, 'NONE YET', rx, TOP + 20, { color: DIM, shadow: false });
 
   // Every season on record, newest first.

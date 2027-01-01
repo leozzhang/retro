@@ -22,6 +22,13 @@ Slicing a list (the top five, the rows that fit a page) is fine: that's data, no
 
 A scrolling list shows `drawScrollbar` (`hud.ts`) beside it and scrolls with the wheel (`listScroll` in `game.ts`), rather than an "x-y OF n" line.
 
+## Clickable names
+Names are links (`src/render/links.ts`): a team opens its program page, a game its page, a player his page, a coach his STAFF card. A link resolves as it's drawn (`live`, over `season/whereNow.ts`): a player goes to the roster he's on now (after a transfer, his new school), a former player of the user's to his ALUMNI plaque, a coach to the staff he's on now; with nowhere to go the name is plain text, never a link that does nothing. `findSpans` (news, registry stories, plaque lines) also matches the user's former players by name.
+
+Where a player opens (`Game.followLink`): from a program page or a game page, the registry (Esc comes back); from the hub, news and the offseason screens, the user's own player opens on his roster card.
+
+What's a link: names in prose (news, stories, plaque lines), a card's header and the "who" on it (the coach who scouted, evaluated or wants him). A list row whose click selects the row isn't; its card's header is. Modal decision screens (meetings, moments, redshirt asks) and in-game subs have none. A screen with links follows them in its update (`Game.clickLink`) before its own clicks. `linkRun` draws a line with a link inside it.
+
 ## Notes clear themselves
 A screen's `note` (what just happened: OPENED THE WORLDS FOLDER, a portal action, a carousel call) clears after `NOTE_SECS` in `game.ts`: 3 s plus a second per 25 characters, at most 7 s. `Game.expireNotes` walks the views with a `note` each step; a note ending in "..." (work in progress) stays until it's replaced. Screens draw `v.note || hints`, so the key hints come back when it clears. A new view with a note goes in `expireNotes`.
 

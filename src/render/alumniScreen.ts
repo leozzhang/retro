@@ -10,8 +10,8 @@ import {
 } from '../season/alumni';
 import type { AlumPlaque, CareerRole, SeasonState } from '../season/types';
 import { ovrColor } from './rosterScreen';
-import { wrap } from './teamScreen';
 import { text, fitCell, nameFit, wrapFit } from './text';
+import { coachLink, drawRich, linkText, newsRich, playerLink, type RichLine } from './links';
 
 /**
  * THE LETTERMEN: the ALUMNI tab of the user's program page. Every player the user has coached, past
@@ -652,7 +652,9 @@ function drawPlaque(g: CanvasRenderingContext2D, s: SeasonState, v: AlumniView, 
   const last = parts.length > 1 ? parts.slice(1).join(' ') : parts[0];
   text(g, first, nx, y + 15, { color: SOFT, shadow: false });
   const big = last.length * 16 <= right - nx;
-  text(g, last, nx, y + 26, { size: big ? 16 : 8, color: tier === 'legend' || hall ? GOLD : '#ffffff' });
+  // Still on a roster (his, or the one he transferred to): his name opens his registry page.
+  const onRoster = !p.exit ? playerLink(s.config.userTeamId, p.id) : p.exit.kind === 'transfer' && p.exit.to ? playerLink(p.exit.to, p.id) : undefined;
+  linkText(g, last, nx, y + 26, { size: big ? 16 : 8, color: tier === 'legend' || hall ? GOLD : '#ffffff' }, onRoster);
   const ep = epithet(s, p);
   if (ep) text(g, `"${ep}"`, nx, y + 46, { color: GOLD, shadow: false });
   text(g, TIER_LABEL[tier], right, y + 15, { align: 'right', color: TIER_COLOR[tier], shadow: false });
@@ -672,7 +674,7 @@ function drawPlaque(g: CanvasRenderingContext2D, s: SeasonState, v: AlumniView, 
   const role = at ? roleOn(s, at, cid!) : '';
   const now = at ? `NOW: ${role === 'GA' || role === 'HC' || role === 'OC' || role === 'DC' || role === 'TRAINER' ? role : `${role} COACH`}, ${teamById(at).abbr}` : '';
   fitCell(g, `OUT: ${out.t}`, ix, ly, (now ? 41 - now.length : 42) * 8, { color: out.c, shadow: false });
-  if (now) text(g, now, right, ly, { align: 'right', color: GREEN, shadow: false });
+  if (now) linkText(g, now, right, ly, { align: 'right', color: GREEN, shadow: false }, coachLink(at!, cid!));
   ly += LINE + 5;
 
   // The arc: his overall season by season, the peak in gold.
@@ -746,10 +748,14 @@ function drawPlaque(g: CanvasRenderingContext2D, s: SeasonState, v: AlumniView, 
 
   // His moments: the story lines the plaque kept.
   const bottom = y + h - 26;
-  const lines: string[] = [];
-  for (const e of p.lines) wrap(`'${String(e.year).slice(2)} ${e.text.toUpperCase()}`, 44).forEach((l, i) => lines.push(i ? `    ${l}` : l));
+  // Names in them are links: teammates (former ones to their plaques), schools.
+  const lines: RichLine[] = [];
+  for (const e of p.lines) {
+    const t = `'${String(e.year).slice(2)} ${e.text.toUpperCase()}`;
+    newsRich(s, { text: t, teams: [s.config.userTeamId] }, 44).forEach((l, i) => lines.push(i ? { t: `  ${l.t}`, spans: l.spans.map((sp) => ({ ...sp, start: sp.start + 2 })) } : l));
+  }
   for (const l of lines.slice(0, Math.max(0, Math.floor((bottom - ly) / 10)))) {
-    text(g, l, ix, ly, { color: '#cfd6df', shadow: false });
+    drawRich(g, l, ix, ly, { color: '#cfd6df', shadow: false });
     ly += 10;
   }
 

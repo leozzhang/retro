@@ -14,6 +14,7 @@ import { drawHint } from './hud';
 import { ovrColor, shortName } from './rosterScreen';
 import { inBox } from './teamScreen';
 import { text, fitCell, nameFit } from './text';
+import { linkCell, playerLink, teamLink } from './links';
 
 /**
  * Departures (season/departures.ts), the offseason stage before the portal: the DECLARE WATCH (the
@@ -185,7 +186,11 @@ function drawWatch(g: CanvasRenderingContext2D, s: SeasonState, v: DeparturesVie
     g.fillStyle = '#151c27';
     g.fillRect(4, CARD_Y, VIEW_W - 8, 340 - CARD_Y);
     const tail = `  ${a.pos}  ${classLabel(a)}  PROJECTS ${projLabel(e.proj)}`;
-    fitCell(g, `${nameFit(g, athleteName(a).toUpperCase(), MEET_BTN.x - 16 - tail.length * 6)}${tail}`, 10, CARD_Y + 4, MEET_BTN.x - 16);
+    // His name opens his roster card.
+    const nameW = MEET_BTN.x - 16 - 10 - tail.length * 8;
+    const nm = nameFit(g, athleteName(a).toUpperCase(), nameW);
+    linkCell(g, nm, 10, CARD_Y + 4, nameW, {}, playerLink(s.config.userTeamId, id));
+    text(g, tail, 10 + Math.min(nameW, nm.length * 8), CARD_Y + 4);
     const want = retentionAsk(s, id, 'draft');
     drawCardLines(g, (n) => (want ? retentionLines(s, a, want.ask, want.alt, n) : []), 56, 10, CARD_Y + 18, 340);
     const live = !done(s) && !s.config.delegate.departures;
@@ -259,9 +264,10 @@ function drawDraft(g: CanvasRenderingContext2D, s: SeasonState, v: DeparturesVie
     text(g, String(p.pick), cols.pick, y, { color: c, shadow: false });
     text(g, String(p.round), cols.rd, y, { color: SOFT, shadow: false });
     text(g, p.city.toUpperCase(), cols.city, y, { color: SOFT, shadow: false });
-    fitCell(g, `${p.name.toUpperCase()}${p.early ? '*' : ''}`, cols.name, y, 144, { color: c, shadow: false });
+    // A name opens his plaque (yours) or his registry page while he's still on the roster; the school its page.
+    linkCell(g, `${p.name.toUpperCase()}${p.early ? '*' : ''}`, cols.name, y, 144, { color: c, shadow: false }, playerLink(p.team, p.id));
     text(g, p.pos, cols.pos, y, { color: SOFT, shadow: false });
-    fitCell(g, teamById(p.team).school.toUpperCase(), cols.school, y, 128, { color: c, shadow: false });
+    linkCell(g, teamById(p.team).school.toUpperCase(), cols.school, y, 128, { color: c, shadow: false }, teamLink(p.team));
     text(g, String(p.ovr), cols.ovr, y, { color: ovrColor(p.ovr), shadow: false });
   });
   drawHint(g, v.note || 'A/D: TAB  W/S: SCROLL  * EARLY ENTRANT  SPACE: TO THE PORTAL  ESC: HUB');

@@ -2969,7 +2969,20 @@ export class Game {
     this.toProgram(this.season!.config.userTeamId, PROGRAM_TABS.indexOf('REGISTRY'), id);
   }
 
-  /** A clicked name: a team's page, the user's player's roster card, or another team's player in its registry. */
+  /** A press on a link this frame: follow it. */
+  private clickLink(input: Input): boolean {
+    if (!input.mouse.pressed) return false;
+    const link = linkAt(input.mouse.x, input.mouse.y);
+    if (!link) return false;
+    this.followLink(link);
+    return true;
+  }
+
+  /**
+   * A clicked name (already resolved to where he is now, render/links.ts `live`): a team's page, a coach's
+   * STAFF card, a recruit's row, a former player's plaque, the user's player's roster card or registry page,
+   * or another team's player in its registry.
+   */
   private followLink(l: Link): void {
     const s = this.season!;
     if (l.kind === 'team') this.toProgram(l.id);
@@ -2987,8 +3000,9 @@ export class Game {
     else if (this.toRecruitOn(l.id)) return;
     // A former player of the user's opens on his plaque.
     else if (l.team === s.config.userTeamId && s.alumni?.[l.id]?.exit) this.toProgram(l.team, PROGRAM_TABS.indexOf('ALUMNI'), l.id);
-    // From a game page every player opens in the registry, so Esc comes back to the game.
-    else if (l.team === s.config.userTeamId && this.screen !== 'game') this.toTeam(l.id);
+    // From a game or program page (a box score, a story, a plaque) every player opens in the registry, so
+    // Esc comes back there; from anywhere else the user's own player opens on his roster card.
+    else if (l.team === s.config.userTeamId && this.screen !== 'game' && this.screen !== 'program') this.toTeam(l.id);
     else this.toProgram(l.team, PROGRAM_TABS.indexOf('REGISTRY'), l.id);
   }
 
@@ -3515,6 +3529,8 @@ export class Game {
       this.screen = 'season';
       return;
     }
+    // A name on the page opens his page (Esc comes back here).
+    if (this.clickLink(input)) return;
     const signingDay = s.phase === 'offseason' && s.offseason?.stage === 'signing';
     if (signingDay && (input.hit('Space', 'Enter') || (pressed && inBox(RECRUIT_ADVANCE, x, y)))) {
       const next = advanceOffseason(s);
@@ -3627,6 +3643,8 @@ export class Game {
       this.screen = 'season';
       return;
     }
+    // A name on the page opens his page (Esc comes back here).
+    if (this.clickLink(input)) return;
     const n = DEPARTURE_TABS.length;
     let tab = v.tab;
     if (input.hit('KeyA', 'ArrowLeft')) tab = (tab + n - 1) % n;
@@ -3698,6 +3716,8 @@ export class Game {
       this.screen = 'season';
       return;
     }
+    // A name on the page opens his page (Esc comes back here).
+    if (this.clickLink(input)) return;
     const n = CAROUSEL_TABS.length;
     let tab = v.tab;
     if (input.hit('KeyA', 'ArrowLeft')) tab = (tab + n - 1) % n;
@@ -3814,6 +3834,8 @@ export class Game {
       this.screen = 'season';
       return;
     }
+    // A name on the page opens his page (Esc comes back here).
+    if (this.clickLink(input)) return;
     const n = PORTAL_TABS.length;
     let tab = v.tab;
     if (input.hit('KeyA', 'ArrowLeft')) tab = (tab + n - 1) % n;
@@ -3982,6 +4004,8 @@ export class Game {
       this.screen = 'season';
       return;
     }
+    // A name on the page opens his page (Esc comes back here).
+    if (this.clickLink(input)) return;
     const r = v.report;
     if (!r) return;
     const n = PREP_TABS.length;
@@ -6454,7 +6478,7 @@ export class Game {
 
   private renderScreen(g: CanvasRenderingContext2D): void {
     g.imageSmoothingEnabled = false;
-    beginLinks(this.menuMouse.x, this.menuMouse.y);
+    beginLinks(this.menuMouse.x, this.menuMouse.y, this.season ?? undefined);
     if (
       this.screen === 'title' || this.screen === 'exhibition' || this.screen === 'slots' || this.screen === 'newTeam' || this.screen === 'newSettings' ||
       this.screen === 'settings' || this.screen === 'audio' || this.screen === 'worlds' || this.screen === 'newWorld'

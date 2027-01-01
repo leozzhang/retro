@@ -1,5 +1,5 @@
 import type { Athlete } from '../data/athletes';
-import type { Staff } from '../data/coaches';
+import type { CoachRole, Staff } from '../data/coaches';
 import { bangedUp, fitRatings, healthOf, healthy, starters, type Squad } from '../data/depth';
 import { PLAYBOOK } from '../data/plays';
 import { overall, SLOT_POS } from '../data/positions';
@@ -14,6 +14,7 @@ import { starRect } from './playbookScreen';
 import { ovrColor, shortName } from './rosterScreen';
 import { CHEVRON, chevron, inBox, wrap } from './teamScreen';
 import { fitCell, fitText, text, nameFit } from './text';
+import { coachLink, linkCell, linkText, playerLink } from './links';
 
 /**
  * The weekly prep page: the next opponent at a glance, their two-deep, the staff's scouting report
@@ -69,11 +70,11 @@ export function prepCardRect(i: number): Box {
 }
 
 /** The report as wrapped lines, for drawing and for the scroll limit. `r` is dim text on the right. */
-export function reportLines(r: ScoutReport): { t: string; c: string; r?: string }[] {
-  const out: { t: string; c: string; r?: string }[] = [];
+export function reportLines(r: ScoutReport): { t: string; c: string; r?: string; role?: CoachRole }[] {
+  const out: { t: string; c: string; r?: string; role?: CoachRole }[] = [];
   for (const s of r.sections) {
     if (out.length) out.push({ t: '', c: SOFT });
-    out.push({ t: `${s.coach}: ${s.title}`, c: ACCENT, ...(s.name ? { r: `${s.name} ${s.scout}` } : {}) });
+    out.push({ t: `${s.coach}: ${s.title}`, c: ACCENT, ...(s.name ? { r: `${s.name} ${s.scout}`, role: s.role } : {}) });
     for (const it of s.items) {
       wrap(it.text, REPORT_CHARS - 2).forEach((t, i) => out.push({ t: `${i ? '  ' : '- '}${t}`, c: it.warn ? ORANGE : '#ffffff' }));
     }
@@ -130,7 +131,7 @@ export function drawPrep(
       drawHint(g, `A/D: TAB  W/S: ${v.page ? 'STARTERS' : 'BACKUPS'}  ESC: BACK`);
       break;
     case 'SCOUTING':
-      drawScouting(g, r, v, starred);
+      drawScouting(g, s, r, v, starred, staff);
       drawHint(g, 'A/D: TAB  W/S: SCROLL  CLICK A STAR TO SAVE A PLAY  ESC: BACK');
       break;
   }
@@ -207,7 +208,7 @@ function drawRosterTab(g: CanvasRenderingContext2D, opp: Squad, page: number): v
       }
       const ovr = overall(fitRatings(a), SLOT_POS[slot]);
       text(g, String(a.num).padStart(2), x + 36, y, { color: SOFT });
-      fitCell(g, nameFit(g, shortName(a), 128), x + 64, y, 128, { color: a.real ? GOLD : '#ffffff' });
+      linkCell(g, nameFit(g, shortName(a), 128), x + 64, y, 128, { color: a.real ? GOLD : '#ffffff' }, playerLink(opp.team.id, a.id));
       text(g, String(ovr), x + 216, y, { align: 'right', color: ovrColor(ovr) });
       if (bangedUp(a)) text(g, `${Math.round(healthOf(a))}%`, x + 224, y, { color: ORANGE });
       else if (Math.abs(a.conf ?? 0) >= CHEVRON) chevron(g, x + 224, y + 2, (a.conf ?? 0) > 0);
@@ -222,11 +223,13 @@ function drawRosterTab(g: CanvasRenderingContext2D, opp: Squad, page: number): v
   }
 }
 
-function drawScouting(g: CanvasRenderingContext2D, r: ScoutReport, v: PrepView, starred: Set<string>): void {
+function drawScouting(g: CanvasRenderingContext2D, s: SeasonState, r: ScoutReport, v: PrepView, starred: Set<string>, staff: Staff): void {
   const lines = reportLines(r);
   lines.slice(v.scroll, v.scroll + REPORT_ROWS).forEach((l, i) => {
     text(g, l.t, REPORT_X, TOP + i * LINE, { color: l.c });
-    if (l.r) text(g, l.r, CARD_X - 16, TOP + i * LINE, { align: 'right', color: DIM, shadow: false });
+    // The coach who wrote the section: his STAFF card.
+    const id = l.role ? staff[l.role]?.id : undefined;
+    if (l.r) linkText(g, l.r, CARD_X - 16, TOP + i * LINE, { align: 'right', color: DIM, shadow: false }, id ? coachLink(s.config.userTeamId, id) : undefined);
   });
   if (lines.length > REPORT_ROWS) {
     // Scroll bar.

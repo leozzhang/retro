@@ -3,7 +3,7 @@ import { athleteName, generatedAthlete } from '../data/depth';
 import { GROUP_POS } from '../data/emphasis';
 import { ocStyle, STYLES } from '../data/offStyles';
 import { overall } from '../data/positions';
-import { teamById, TEAMS } from '../data/teams';
+import { teamById } from '../data/teams';
 import { VIEW_W } from '../engine/constants';
 import { bondOf, coachNow, coachWorth, repOf, treeOf, yearsTogether } from '../season/carousel';
 import { coachStops, coachBio, STOP_ROLE } from '../season/coachBio';
@@ -19,6 +19,7 @@ import { canChange, PROJECT, projectsOf, slotsOf, suggestProjects } from '../sea
 import { gasFor, headCoachFor, squadFor, staffFor } from '../season/world';
 import { COORD, coordBond, coordView, gainedUnder, SCHEME_PULL, SIDE_OF } from '../season/coordDraw';
 import type { Athlete } from '../data/athletes';
+import { coachHome } from '../season/whereNow';
 import { coachLink, linkCell, playerLink, type Link } from './links';
 import { dotted, drawTooltip, type Tip } from './tooltip';
 import { ovrColor, shortName } from './rosterScreen';
@@ -160,25 +161,7 @@ function creditName(c: RoomCredit): string {
 
 // ------------------------------------------------------------ who's where, hover tips
 
-const homeCache = new WeakMap<SeasonState, { key: string; at: Map<string, string> }>();
-
-/** The program a coach is on now (head coach, assistant or GA), or undefined: no STAFF page to open. */
-export function coachHome(s: SeasonState, id: string): string | undefined {
-  const key = `${s.year}:${s.phase}:${s.offseason?.stage}:${s.offseason?.round}:${s.carousel?.moved.length ?? 0}:${s.carousel?.open.length ?? 0}`;
-  let hit = homeCache.get(s);
-  if (hit?.key !== key) {
-    const at = new Map<string, string>();
-    for (const t of TEAMS) {
-      const open = new Set(s.carousel?.open ?? []);
-      if (!open.has(`${t.id}:HC`)) at.set(headCoachFor(s, t.id).id, t.id);
-      const staff = staffFor(s, t.id);
-      for (const r of COACH_ROLES) if (!open.has(`${t.id}:${r}`)) at.set(staff[r].id, t.id);
-      for (const ga of gasFor(s, t.id)) at.set(ga, t.id);
-    }
-    homeCache.set(s, (hit = { key, at }));
-  }
-  return hit.at.get(id);
-}
+export { coachHome } from '../season/whereNow';
 
 /** The user's own head coach reads as YOU anywhere on the page. */
 const isYou = (s: SeasonState, id: string) => headCoachFor(s, s.config.userTeamId).id === id;

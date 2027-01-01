@@ -22,6 +22,7 @@ import { drawHint } from './hud';
 import { ovrColor, shortName } from './rosterScreen';
 import { inBox } from './teamScreen';
 import { text, fitCell, nameFit } from './text';
+import { coachLink, linkRun, playerLink, teamLink } from './links';
 import { staffFor } from '../season/world';
 import { churnLine, coordLine, leftLine } from '../season/coordDraw';
 
@@ -281,10 +282,11 @@ function drawBoardCard(g: CanvasRenderingContext2D, s: SeasonState, board: Board
   const coach = staff[groupOf(a.pos)];
   g.fillStyle = '#151c27';
   g.fillRect(4, CARD_Y, VIEW_W - 8, 340 - CARD_Y);
-  text(g, `${athleteName(a).toUpperCase()}  ${e.pos} #${a.num}  ${classLabel(a)}  ${a.hometown.city.toUpperCase()}, ${a.hometown.state}`, 10, CARD_Y + 4, { color: a.real ? GOLD : '#ffffff' });
-  text(g, `FROM ${teamById(e.from).school.toUpperCase()}  OVR ${e.ovr}  POT ${sc.pot}  DEV ${sc.dev}`, 10, CARD_Y + 16, { color: SOFT });
+  // His name opens his registry page, his school its program page, your coach his STAFF card.
+  linkRun(g, [{ t: athleteName(a).toUpperCase(), link: playerLink(e.from, e.id) }, { t: `  ${e.pos} #${a.num}  ${classLabel(a)}  ${a.hometown.city.toUpperCase()}, ${a.hometown.state}` }], 10, CARD_Y + 4, { color: a.real ? GOLD : '#ffffff' });
+  linkRun(g, [{ t: 'FROM ' }, { t: teamById(e.from).school.toUpperCase(), link: teamLink(e.from) }, { t: `  OVR ${e.ovr}  POT ${sc.pot}  DEV ${sc.dev}` }], 10, CARD_Y + 16, { color: SOFT });
   const wants = topMotives(a).slice(0, sc.wants.includes(' ') ? 2 : 1).map((m) => MOTIVE_LABEL[m]).join(' / ');
-  text(g, `WANTS: ${wants}  (${coachName(coach)}, SCOUT ${coach.r.scout})`, 10, CARD_Y + 28, { color: ACCENT });
+  linkRun(g, [{ t: `WANTS: ${wants}  (` }, { t: coachName(coach), link: coachLink(u, coach.id) }, { t: `, SCOUT ${coach.r.scout})` }], 10, CARD_Y + 28, { color: ACCENT });
   // How his leanings fit your program's identity (season/culture.ts).
   const fit = fitText(transferLean(a), simCulture(s, u));
   text(g, `FIT: ${fit.text}`, VIEW_W - 10, CARD_Y + 28, { align: 'right', color: fit.tone > 0 ? '#7dff9a' : fit.tone < 0 ? '#ffae5a' : '#5d6b80' });
@@ -517,7 +519,7 @@ function drawLeaving(g: CanvasRenderingContext2D, s: SeasonState, board: Board, 
   if (e && a) {
     g.fillStyle = '#151c27';
     g.fillRect(4, CARD_Y, VIEW_W - 8, 340 - CARD_Y);
-    text(g, `${athleteName(a).toUpperCase()}  ${a.pos}  ${classLabel(a)}`, 10, CARD_Y + 4);
+    linkRun(g, [{ t: athleteName(a).toUpperCase(), link: playerLink(s.config.userTeamId, id) }, { t: `  ${a.pos}  ${classLabel(a)}` }], 10, CARD_Y + 4, {});
     text(g, `${REASON_LABEL[e.reason]}  ${leaning(e)}`, 10, CARD_Y + 16, { color: SOFT });
     // His coach's project (season/projects.ts): it holds him, and by how much.
     const odds = !round ? entryOdds(s, board, id) : undefined;

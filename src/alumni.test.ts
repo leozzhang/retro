@@ -4,7 +4,10 @@ import { simOffseason } from './season/offseason';
 import { packSeason, unpackSeason } from './season/save';
 import { defaultConfig, newSeason, simSeason } from './season/season';
 import type { SeasonState } from './season/types';
-import { baseRoster } from './season/world';
+import { baseRoster, headCoachFor, squadFor, staffFor } from './season/world';
+import { coachHome, playerNow } from './season/whereNow';
+import { findSpans } from './render/links';
+import { athleteName } from './data/depth';
 import { JERSEY, joinYear } from './data/rosterGen';
 import { TEAMS } from './data/teams';
 
@@ -148,5 +151,43 @@ describe('alumni', () => {
     const p = Object.values(s.alumni!).find((x) => x.exit)!;
     const again = buildPlaque(s, p.id, USER, { prev: p })!;
     expect(again).toEqual(p);
+  });
+});
+
+describe('where a name links now (season/whereNow.ts, render/links.ts)', () => {
+  it('a player: his roster, the user\'s plaque, his new school, or nowhere', () => {
+    const s = load();
+    const onAny = (id: string) => TEAMS.some((t) => squadFor(s, t.id).athletes.some((a) => a.id === id));
+    const cur = squadFor(s, USER).athletes[0];
+    expect(playerNow(s, cur.id, USER)).toBe(USER);
+    const gone = Object.values(s.alumni!).filter((p) => p.exit && !onAny(p.id));
+    expect(gone.length).toBeGreaterThan(0);
+    for (const p of gone) expect(playerNow(s, p.id, USER)).toBe(USER);
+    // A transfer: from his old school's link to the one he's on now.
+    // His latest move (a player may transfer twice).
+    const moved = Object.entries(s.careers!).flatMap(([id, c]) => c.story.filter((e) => e.kind === 'transfer' && e.from).slice(-1).filter((e) => e.from !== USER && e.team !== USER).map((e) => ({ id, from: e.from!, to: e.team })));
+    const there = moved.filter((m) => squadFor(s, m.to).athletes.some((a) => a.id === m.id));
+    expect(there.length).toBeGreaterThan(0);
+    for (const m of there) expect(playerNow(s, m.id, m.from)).toBe(m.to);
+    // A CPU team's player who's left every roster has no page.
+    const lost = Object.entries(s.careers!).find(([id, c]) => !c.seasons.some((r) => r.team === USER) && !s.alumni?.[id] && !onAny(id));
+    expect(lost).toBeTruthy();
+    expect(playerNow(s, lost![0], lost![1].seasons[lost![1].seasons.length - 1]?.team)).toBeUndefined();
+  });
+
+  it('a coach: the staff he is on now', () => {
+    const s = load();
+    const t = TEAMS.find((x) => x.id !== USER)!.id;
+    expect(coachHome(s, headCoachFor(s, t).id)).toBe(t);
+    expect(coachHome(s, staffFor(s, t).OC.id)).toBe(t);
+    expect(coachHome(s, 'nobody')).toBeUndefined();
+  });
+
+  it('a story line links a former player by name', () => {
+    const s = load();
+    const p = Object.values(s.alumni!).find((x) => x.exit && !squadFor(s, USER).athletes.some((a) => athleteName(a).toUpperCase() === x.name.toUpperCase()))!;
+    const line = `NEXT MAN UP: STARTS FOR THE INJURED ${p.name.toUpperCase()}`;
+    const spans = findSpans(s, line, [USER]);
+    expect(spans.some((sp) => sp.link.kind === 'player' && sp.link.id === p.id && line.slice(sp.start, sp.start + sp.len) === p.name.toUpperCase())).toBe(true);
   });
 });

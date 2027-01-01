@@ -8,8 +8,9 @@ import { careerGains, careerOf, careerRows, careerTotals, headline } from '../se
 import type { StatKey } from '../season/stats';
 import type { CareerRole, CareerSeason, SeasonState, StoryEvent } from '../season/types';
 import { ovrColor, shortName } from './rosterScreen';
-import { inBox, tabAt, wrap } from './teamScreen';
+import { inBox, tabAt } from './teamScreen';
 import { text, fitCell, nameFit } from './text';
+import { drawRich, newsRich, type RichLine } from './links';
 
 /**
  * The PLAYER REGISTRY: the REGISTRY tab of a program page (render/programScreen.ts), for any team.
@@ -211,15 +212,17 @@ function drawSeasons(
   g.fillStyle = '#2a3647';
   g.fillRect(x, sy - 3, CARD_R - CARD_X - 16, 1);
   text(g, 'STORY', x, sy, { color: DIM, shadow: false });
-  const lines: { s: string; c: string }[] = [];
+  // Names in it are links: teammates (former ones to their plaques), his schools.
+  const lines: { l: RichLine; c: string }[] = [];
   for (const e of [...story].reverse()) {
-    const head = `${when(e)} ${teamById(e.team).abbr} `;
-    wrap(`${head}${e.text.toUpperCase()}`, STORY_CHARS).forEach((l, i) => lines.push({ s: i ? `  ${l}` : l, c: STORY_COLOR[e.kind] ?? '#cfd6df' }));
+    const up = `${when(e)} ${teamById(e.team).abbr} ${e.text.toUpperCase()}`;
+    const teams = e.from ? [e.team, e.from] : [e.team];
+    newsRich(s, { text: up, teams }, STORY_CHARS).forEach((l) => lines.push({ l, c: STORY_COLOR[e.kind] ?? '#cfd6df' }));
   }
-  if (!lines.length) lines.push({ s: 'NOTHING YET: HIS STORY STARTS ON THE FIELD.', c: DIM });
+  if (!lines.length) lines.push({ l: { t: 'NOTHING YET: HIS STORY STARTS ON THE FIELD.', spans: [] }, c: DIM });
   const fit = Math.floor((CARD_BOTTOM - 6 - (sy + LINE + 2)) / LINE);
   v.scroll = Math.max(0, Math.min(v.scroll, lines.length - fit));
-  lines.slice(v.scroll, v.scroll + fit).forEach((l, i) => text(g, l.s, x, sy + LINE + 2 + i * LINE, { color: l.c, shadow: false }));
+  lines.slice(v.scroll, v.scroll + fit).forEach((l, i) => drawRich(g, l.l, x, sy + LINE + 2 + i * LINE, { color: l.c, shadow: false }));
   if (lines.length > fit) text(g, `${v.scroll + 1}-${Math.min(lines.length, v.scroll + fit)}/${lines.length}`, CARD_R - 10, sy, { align: 'right', color: DIM, shadow: false });
 }
 
