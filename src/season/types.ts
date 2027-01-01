@@ -1286,6 +1286,11 @@ export interface SeasonState {
    * the next season starts (season/realign.ts). Not carried into it.
    */
   realign?: Record<string, string>;
+  /**
+   * Conferences renamed in EDIT THE LEAGUE: each old name to the name it goes by now (season/realign.ts
+   * `confNow`), so a season on record in the old name is still the same conference. Carried across seasons.
+   */
+  confRenames?: Record<string, string>;
   /** The user's word as a coach (season/meetings.ts); carried across seasons and jobs. */
   word?: CoachWord;
   bracket?: Bracket;

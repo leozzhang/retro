@@ -316,12 +316,26 @@ export const STOPS: Stop[] = [
   { name: 'league', run: (t) => { const s = t.useSeason('mid'); t.g.toLeague(s.config.userTeamId); } },
   { name: 'league-conf', run: (t) => { const s = t.useSeason('mid'); t.g.toLeague(s.config.userTeamId); Object.assign(t.g.leagueView, { col: 4, drop: { hi: 0 } }); } },
   {
+    name: 'league-rename',
+    run: (t) => {
+      // A conference's header being renamed.
+      const s = t.useSeason('mid');
+      t.g.toLeague(s.config.userTeamId);
+      const v = t.g.leagueView;
+      v.sel = v.items.findIndex((x: { k: string }) => x.k === 'conf');
+      v.top = 0;
+      Object.assign(v, { col: 1, edit: { text: 'The Great Lakes Conf' } });
+    },
+  },
+  {
     name: 'league-color',
     run: (t) => {
       const s = t.useSeason('mid');
       t.g.toLeague(s.config.userTeamId);
-      const r = t.g.leagueView.rows[t.g.leagueView.sel];
-      Object.assign(t.g.leagueView, { col: 0, color: { primary: r.primary, secondary: r.secondary, which: 0, hex: r.primary.toUpperCase() } });
+      const v = t.g.leagueView;
+      const it = v.items[v.sel];
+      const r = v.rows[it.i];
+      Object.assign(v, { col: 0, color: { primary: r.primary, secondary: r.secondary, which: 1, hex: '#12A', fresh: false } });
     },
   },
   {
@@ -331,11 +345,12 @@ export const STOPS: Stop[] = [
       const s = t.useSeason('mid');
       t.g.toLeague(s.config.userTeamId);
       const v = t.g.leagueView;
-      const from = v.rows[v.sel].conference;
+      const from = v.rows[v.items[v.sel].i].conference;
       const to = v.rows.find((r: { conference: string }) => r.conference !== from).conference;
       v.rows.filter((r: { conference: string }) => r.conference === from).slice(0, 8).forEach((r: { conference: string }) => (r.conference = to));
-      v.rows[v.sel].school = 'WWWWWWWWWWWWWWWWWWWWWW';
-      v.check = leagueRules(v.rows);
+      v.rows[v.items[v.sel].i].school = 'WWWWWWWWWWWWWWWWWWWWWW';
+      v.confs[0].name = 'CONFWWWWWWWWWWWWWWWW';
+      v.check = leagueRules(v.rows, v.confs);
     },
   },
   ...[0, 1, 2].map((tab): Stop => ({

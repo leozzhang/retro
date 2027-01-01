@@ -1,4 +1,5 @@
 import { standingOf } from './standing';
+import { sameConf } from './confNames';
 import { isIndependent } from '../data/season/conferences';
 import { PROGRAM_STORY, pulseWhy } from './programStory';
 import { athleteName, starters } from '../data/depth';
@@ -521,7 +522,8 @@ function coreSignals(c: Ctx): void {
   if (tier <= 2 && !isIndependent(t.conference)) {
     const since = tro.lastConf ? state.year - tro.lastConf : undefined;
     // The world's history gives the year, not the league: name it only when the record shows it was this one.
-    const title = past.find((r) => r.year === tro.lastConf)?.conf === t.conference ? `${conf} TITLE` : 'CONFERENCE TITLE';
+    const held = past.find((r) => r.year === tro.lastConf)?.conf;
+    const title = held && sameConf(state, held, t.conference) ? `${conf} TITLE` : 'CONFERENCE TITLE';
     if (since !== undefined && since >= (tier === 1 ? 10 : 15)) say('drought', -0.35, 1, [`IT'S BEEN ${since} YEARS SINCE THE LAST ${title}.`, `NO ${title} SINCE ${tro.lastConf}. THAT GNAWS AT FANS.`]);
   }
   let losing = 0;

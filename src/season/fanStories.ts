@@ -9,6 +9,7 @@ import { count, PULSE, upsetOdds, type Ctx } from './fanPulse';
 import { latestPoll, rankIn } from './polls';
 import { bowlGame, coachStart, coachTenure, pastSeasons, rivalrySeries, splitRecord } from './program';
 import type { SeasonState } from './types';
+import { sameConf } from './confNames';
 import { headCoachFor } from './world';
 import { LABELS, TROPHY_SHORT_UP } from '../data/world';
 
@@ -368,7 +369,7 @@ function history(c: Ctx): void {
   // A new conference.
   const conf = t.conference;
   let years = 1;
-  for (let i = prior.length - 1; i >= 0 && prior[i].conf === conf; i--) years++;
+  for (let i = prior.length - 1; i >= 0 && sameConf(state, prior[i].conf, conf); i--) years++;
   if (years <= 3 && years <= prior.length && !isIndependent(conf)) {
     const C = conf.toUpperCase();
     const from = prior[prior.length - years]?.conf.toUpperCase();

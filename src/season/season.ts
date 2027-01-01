@@ -69,6 +69,7 @@ export function newSeason(config: SeasonConfig, seed: number, year: number = CAL
     ...(prev ? { coaches: progressCoaches(prev) } : {}),
     ...(prev?.coachCareers ? { coachCareers: prev.coachCareers } : {}),
     ...(prev?.pcoach ? { pcoach: prev.pcoach } : {}),
+    ...(prev?.confRenames ? { confRenames: prev.confRenames } : {}),
   };
   // Progression, morale, rosters and staffs carry over, without last season's week marks.
   for (const [id, ts] of Object.entries(prev?.teamState ?? {})) {

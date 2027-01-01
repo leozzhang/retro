@@ -66,7 +66,7 @@ import { beginLinks, linkAt as linkAt0, overLink, type Link } from '../render/li
 import { drawReview, newReviewView, updateReview, type ReviewView } from '../render/reviewScreen';
 import { drawGrowth, newGrowthView, updateGrowth, type GrowthView } from '../render/growthScreen';
 import { drawLeague, newLeagueView, resetLeagueView, updateLeague, type LeagueView } from '../render/leagueScreen';
-import { applyEdits, editCount, editedName, editsBetween, leagueRows as editRows, leagueRules, type TeamEdit } from '../world/edit';
+import { applyEdits, confRenames, editCount, editedName, editsBetween, leagueConfs, leagueRows as editRows, leagueRules, type TeamEdit } from '../world/edit';
 import { announceEdits, realignYear } from '../season/realign';
 import { drawProgram, programNameAt, programScrollMax, programTabAt as programTabAt0, programTabCount, PROGRAM_TABS, type ProgramView } from '../render/programScreen';
 import { alumniCaptures, newAlumniView, updateAlumni } from '../render/alumniScreen';
@@ -1728,7 +1728,7 @@ export class Game {
   private toLeague(team: string): void {
     const s = this.season!;
     this.leagueBack = this.screen;
-    this.leagueView = newLeagueView(editRows(s.realign), team, realignYear(s), activeWorld()?.name ?? 'DEFAULT WORLD');
+    this.leagueView = newLeagueView(editRows(s.realign), leagueConfs(), team, realignYear(s), activeWorld()?.name ?? 'DEFAULT WORLD');
     this.screen = 'league';
   }
 
@@ -1748,7 +1748,7 @@ export class Game {
   private saveLeague(): void {
     const s = this.season!;
     const v = this.leagueView!;
-    if (leagueRules(v.rows).errors.length) return;
+    if (leagueRules(v.rows, v.confs).errors.length) return;
     const edits: Record<string, TeamEdit> = {};
     for (const [id, e] of Object.entries(editsBetween(v.was, v.rows))) {
       const { conference: _c, ...rest } = e;
@@ -1756,16 +1756,17 @@ export class Game {
     }
     // The first edit makes the dynasty's own world; after that the name stays.
     const meta = this.worldLib ? undefined : { name: editedName(activeWorld(), teamById(s.config.userTeamId).school), description: 'EDITED IN A DYNASTY' };
-    const errs = applyEdits(edits, meta);
+    const errs = applyEdits(edits, meta, confRenames(v.confsWas, v.confs));
     if (errs.length) {
       v.note = errs[0];
       return;
     }
-    const n = announceEdits(s, v.was, v.rows);
+    const n = announceEdits(s, v.was, v.rows, v.confsWas, v.confs);
     this.save();
-    resetLeagueView(v, editRows(s.realign));
+    resetLeagueView(v, editRows(s.realign), leagueConfs());
     v.world = activeWorld()?.name ?? v.world;
     const parts = [
+      n.renames && `${n.renames} CONFERENCE${n.renames === 1 ? '' : 'S'} RENAMED`,
       n.rebrands && `${n.rebrands} REBRAND${n.rebrands === 1 ? '' : 'S'} NOW`,
       n.moves && `${n.moves} CONFERENCE MOVE${n.moves === 1 ? '' : 'S'} IN ${v.year}`,
     ].filter(Boolean);

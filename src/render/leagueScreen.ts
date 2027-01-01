@@ -1,18 +1,18 @@
-import { CONF_ABBR, CONFERENCES } from '../data/fbs/profile';
 import { uniform } from '../data/teams';
 import { VIEW_W } from '../engine/constants';
 import type { Input } from '../engine/input';
-import { ABBR_CHARS, editsBetween, LEAGUE, leagueRules, NAME_CHARS, type LeagueCheck, type LeagueRow } from '../world/edit';
+import { ABBR_CHARS, editsBetween, LEAGUE, leagueRules, NAME_CHARS, sameColor, type ConfRow, type LeagueCheck, type LeagueRow } from '../world/edit';
 import { drawHint, drawScrollbar } from './hud';
 import { inBox, type Box } from './menuScreen';
 import { getSprite, type Uniform } from './sprites';
 import { fitCell, text, textWidth, wrap } from './text';
 
 /**
- * EDIT THE LEAGUE (docs/WORLDFILE.md, "Editing in a dynasty"): every team of the dynasty's world in a
- * list, its school, mascot, abbreviation, colors and next season's conference editable, the league's
- * rules (world/edit.ts `leagueRules`) beside it. Opened from a program page's name or the dynasty's
- * SETTINGS; SAVE is game/game.ts `saveLeague`. Drawing and input are both here.
+ * EDIT THE LEAGUE (docs/WORLDFILE.md, "Editing in a dynasty"): every team of the dynasty's world listed
+ * under its conference (this season's), its school, mascot, abbreviation, colors and next season's
+ * conference editable, each conference's name and abbreviation on its header row, the league's rules
+ * (world/edit.ts `leagueRules`) beside it. Opened from a program page's name or the dynasty's SETTINGS;
+ * SAVE is game/game.ts `saveLeague`. Drawing and input are both here.
  */
 
 const DIM = '#5d6b80';
@@ -25,11 +25,13 @@ const GREEN = '#7be07b';
 const CARD = '#141b26';
 const CARD_HOT = '#24324a';
 const RULE = '#1f2a3a';
+const HEAD = '#1b2738';
 
-/** The columns: the two colors, the names, the conference. */
+/** The columns: the two colors, the names, the conference. A conference's header edits its name (1) and abbreviation (3). */
 export const COLS = ['COLOR', 'SCHOOL', 'MASCOT', 'ABBR', 'CONF'] as const;
 const COL_X = [10, 44, 190, 326, 368];
 const COL_W = [30, 142, 132, 38, 80];
+const HEAD_COLS = [1, 3];
 const LIST = { x: 6, y: 48, w: 450, rowH: 12 };
 export const LEAGUE_ROWS = 22;
 const PANEL = { x: 464, y: 36, w: 170 };
@@ -39,7 +41,7 @@ const ISSUE_LH = 9;
 /** The issues' characters a line at size 6. */
 const ISSUE_CHARS = Math.floor((PANEL.w - 14) / 6);
 
-/** A palette of team colors for the color picker. */
+/** A palette of team colors for the color picker; any other is typed as a hex code. */
 export const PALETTE = [
   '#8b0000', '#b22222', '#d50a0a', '#e35205', '#ff8c00', '#ffb612', '#ffd700', '#f0e68c',
   '#004d26', '#1e7b34', '#00843d', '#2e8b57', '#00797c', '#00a3e0', '#4169e1', '#0033a0',
@@ -47,11 +49,18 @@ export const PALETTE = [
   '#000000', '#333333', '#666666', '#a5acaf', '#c5b783', '#ffffff', '#7b4a12', '#d2b48c',
 ];
 
+/** A line of the list: a conference's header, or a team (its index in `rows`). */
+type Item = { k: 'conf'; key: string } | { k: 'team'; i: number };
+
 export interface LeagueView {
-  /** Every team as edited, in the list's order (by school as it opened). */
+  /** Every team as edited, and as saved. */
   rows: LeagueRow[];
-  /** The same teams as saved. */
   was: LeagueRow[];
+  /** The conferences as edited, and as saved. */
+  confs: ConfRow[];
+  confsWas: ConfRow[];
+  /** The list: each conference's header, then its teams by school. */
+  items: Item[];
   sel: number;
   col: number;
   top: number;
@@ -59,8 +68,11 @@ export interface LeagueView {
   edit?: { text: string };
   /** The conference list open: the highlighted conference. */
   drop?: { hi: number };
-  /** The color picker open: its two colors, which one the palette sets, the hex being typed. */
-  color?: { primary: string; secondary: string; which: 0 | 1; hex: string };
+  /**
+   * The color picker open: its two colors, which one the palette and the code set, the code being typed
+   * (`fresh`: still the color's own, so the first character typed starts a new code).
+   */
+  color?: { primary: string; secondary: string; which: 0 | 1; hex: string; fresh: boolean };
   /** DISCARD CHANGES? before going back. */
   confirm: boolean;
   issueTop: number;
@@ -73,22 +85,42 @@ export interface LeagueView {
   my: number;
 }
 
-export function newLeagueView(rows: LeagueRow[], team: string, year: number, world: string): LeagueView {
-  const sorted = [...rows].sort((a, b) => a.school.localeCompare(b.school));
-  const sel = Math.max(0, sorted.findIndex((r) => r.id === team));
-  const v: LeagueView = {
-    rows: sorted.map((r) => ({ ...r })), was: sorted.map((r) => ({ ...r })), sel, col: 1,
-    top: Math.max(0, Math.min(sorted.length - LEAGUE_ROWS, sel - Math.floor(LEAGUE_ROWS / 2))),
-    confirm: false, issueTop: 0, check: leagueRules(sorted), year, world, note: '', mx: 0, my: 0,
-  };
-  return v;
+function buildItems(rows: LeagueRow[], confs: ConfRow[]): Item[] {
+  const out: Item[] = [];
+  const placed = new Set<number>();
+  for (const c of confs) {
+    out.push({ k: 'conf', key: c.key });
+    rows.map((r, i) => ({ r, i })).filter(({ r }) => r.now === c.key).sort((a, b) => a.r.school.localeCompare(b.r.school)).forEach(({ i }) => {
+      out.push({ k: 'team', i });
+      placed.add(i);
+    });
+  }
+  rows.forEach((_, i) => placed.has(i) || out.push({ k: 'team', i }));
+  return out;
 }
 
-/** After a save: the rows as they now stand, the order and place kept. */
-export function resetLeagueView(v: LeagueView, rows: LeagueRow[]): void {
-  const by = new Map(rows.map((r) => [r.id, r]));
-  v.rows = v.rows.map((r) => ({ ...by.get(r.id)! }));
-  v.was = v.rows.map((r) => ({ ...r }));
+const copyRows = <T>(xs: T[]): T[] => xs.map((x) => ({ ...x }));
+
+export function newLeagueView(rows: LeagueRow[], confs: ConfRow[], team: string, year: number, world: string): LeagueView {
+  const items = buildItems(rows, confs);
+  const sel = Math.max(0, items.findIndex((it) => it.k === 'team' && rows[it.i].id === team));
+  return {
+    rows: copyRows(rows), was: copyRows(rows), confs: copyRows(confs), confsWas: copyRows(confs), items, sel, col: 1,
+    top: Math.max(0, Math.min(items.length - LEAGUE_ROWS, sel - Math.floor(LEAGUE_ROWS / 2))),
+    confirm: false, issueTop: 0, check: leagueRules(rows, confs), year, world, note: '', mx: 0, my: 0,
+  };
+}
+
+/** After a save: the league as it now stands, regrouped, the same team or conference still picked. */
+export function resetLeagueView(v: LeagueView, rows: LeagueRow[], confs: ConfRow[]): void {
+  const it = v.items[v.sel];
+  const team = it?.k === 'team' ? v.rows[it.i].id : undefined;
+  const confAt = it?.k === 'conf' ? v.confs.findIndex((c) => c.key === it.key) : -1;
+  Object.assign(v, { rows: copyRows(rows), was: copyRows(rows), confs: copyRows(confs), confsWas: copyRows(confs) });
+  v.items = buildItems(v.rows, v.confs);
+  const at = team ? v.items.findIndex((x) => x.k === 'team' && v.rows[x.i].id === team) : v.items.findIndex((x) => x.k === 'conf' && x.key === v.confs[confAt]?.key);
+  v.sel = Math.max(0, at);
+  keepInView(v);
   refresh(v);
 }
 
@@ -99,18 +131,42 @@ export function changeCount(v: LeagueView): number {
     n += ['school', 'mascot', 'abbr', 'conference'].filter((k) => k in e).length;
     if ('primary' in e || 'secondary' in e) n++;
   }
+  for (const c of v.confs) {
+    const o = v.confsWas.find((x) => x.key === c.key)!;
+    if (c.name !== o.name) n++;
+    if (c.abbr !== o.abbr) n++;
+  }
   return n;
 }
 
 function refresh(v: LeagueView): void {
-  v.check = leagueRules(v.rows);
+  v.check = leagueRules(v.rows, v.confs);
   v.issueTop = Math.min(v.issueTop, Math.max(0, issueLines(v).length - ISSUE_ROWS));
 }
+
+const confOf = (v: LeagueView, key: string): ConfRow => v.confs.find((c) => c.key === key) ?? { key, name: key, abbr: key.toUpperCase() };
+const confWas = (v: LeagueView, key: string): ConfRow => v.confsWas.find((c) => c.key === key) ?? confOf(v, key);
+/** A conference's short name, as edited. */
+const abbrOf = (v: LeagueView, key: string): string => confOf(v, key).abbr.toUpperCase() || key.toUpperCase();
+
+/** The picked line's team, if it's a team. */
+const selRow = (v: LeagueView): LeagueRow | undefined => {
+  const it = v.items[v.sel];
+  return it?.k === 'team' ? v.rows[it.i] : undefined;
+};
+const selConf = (v: LeagueView): ConfRow | undefined => {
+  const it = v.items[v.sel];
+  return it?.k === 'conf' ? confOf(v, it.key) : undefined;
+};
+/** The column a header row works in: its name unless the abbreviation is picked. */
+const effCol = (v: LeagueView): number => (selConf(v) ? (v.col === 3 ? 3 : 1) : v.col);
 
 // ------------------------------------------------------------ layout
 
 const rowRect = (k: number): Box => ({ x: LIST.x, y: LIST.y + k * LIST.rowH, w: LIST.w, h: LIST.rowH });
 const cellRect = (k: number, c: number): Box => ({ x: COL_X[c] - 2, y: LIST.y + k * LIST.rowH, w: COL_W[c] + 4, h: LIST.rowH });
+/** A header's cells: the name runs across the school and mascot columns. */
+const headCell = (k: number, c: number): Box => (c === 1 ? { x: COL_X[1] - 2, y: LIST.y + k * LIST.rowH, w: COL_X[3] - COL_X[1] - 4, h: LIST.rowH } : cellRect(k, c));
 
 const BTN_Y = 322;
 export const LEAGUE_BTNS: { id: 'save' | 'undo' | 'back'; label: string; box: Box }[] = [
@@ -121,7 +177,7 @@ export const LEAGUE_BTNS: { id: 'save' | 'undo' | 'back'; label: string; box: Bo
 
 /** The conference list, below the cell or above it when it would run off the screen. */
 function dropRect(v: LeagueView): Box {
-  const h = CONFERENCES.length * 11 + 6;
+  const h = v.confs.length * 11 + 6;
   const cell = cellRect(v.sel - v.top, 4);
   const w = 190;
   const below = cell.y + cell.h + h <= 340;
@@ -129,12 +185,13 @@ function dropRect(v: LeagueView): Box {
 }
 const dropRow = (d: Box, i: number): Box => ({ x: d.x + 3, y: d.y + 3 + i * 11, w: d.w - 6, h: 11 });
 
-const PICK = { x: VIEW_W / 2 - 150, y: 70, w: 300, h: 210 };
-const SW = { x: PICK.x + 14, y: PICK.y + 56, w: 30, h: 16, gap: 4 };
-const swatchRect = (i: number): Box => ({ x: SW.x + (i % 8) * (SW.w + SW.gap), y: SW.y + Math.floor(i / 8) * (SW.h + SW.gap), w: SW.w, h: SW.h });
+const PICK = { x: VIEW_W / 2 - 150, y: 46, w: 300, h: 262 };
 const slotRect = (k: 0 | 1): Box => ({ x: PICK.x + 14 + k * 140, y: PICK.y + 24, w: 132, h: 22 });
-const PICK_OK: Box = { x: PICK.x + PICK.w / 2 - 110, y: PICK.y + PICK.h - 28, w: 100, h: 18 };
-const PICK_CANCEL: Box = { x: PICK.x + PICK.w / 2 + 10, y: PICK.y + PICK.h - 28, w: 100, h: 18 };
+const CODE: Box = { x: PICK.x + 14, y: PICK.y + 54, w: 272, h: 16 };
+const SW = { x: PICK.x + 14, y: PICK.y + 82, w: 30, h: 16, gap: 4 };
+const swatchRect = (i: number): Box => ({ x: SW.x + (i % 8) * (SW.w + SW.gap), y: SW.y + Math.floor(i / 8) * (SW.h + SW.gap), w: SW.w, h: SW.h });
+const PICK_OK: Box = { x: PICK.x + PICK.w / 2 - 110, y: PICK.y + PICK.h - 26, w: 100, h: 18 };
+const PICK_CANCEL: Box = { x: PICK.x + PICK.w / 2 + 10, y: PICK.y + PICK.h - 26, w: 100, h: 18 };
 
 // ------------------------------------------------------------ input
 
@@ -145,32 +202,44 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 function keepInView(v: LeagueView): void {
   if (v.sel < v.top) v.top = v.sel;
   if (v.sel >= v.top + LEAGUE_ROWS) v.top = v.sel - LEAGUE_ROWS + 1;
+  v.top = Math.max(0, Math.min(v.top, Math.max(0, v.items.length - LEAGUE_ROWS)));
 }
 
-const cellText = (r: LeagueRow, c: number): string => (c === 1 ? r.school : c === 2 ? r.mascot : r.abbr);
-
-/** Opens the selected cell: typing, the conference list or the color picker. */
+/** Opens the picked cell: typing, the conference list or the color picker. */
 function open(v: LeagueView): void {
-  const r = v.rows[v.sel];
-  if (v.col === 0) v.color = { primary: r.primary, secondary: r.secondary, which: 0, hex: r.primary.toUpperCase() };
-  else if (v.col === 4) v.drop = { hi: Math.max(0, CONFERENCES.indexOf(r.conference)) };
-  else v.edit = { text: cellText(r, v.col) };
+  const c = selConf(v);
+  if (c) {
+    v.col = effCol(v);
+    v.edit = { text: v.col === 3 ? c.abbr : c.name };
+    return;
+  }
+  const r = selRow(v)!;
+  if (v.col === 0) v.color = { primary: r.primary, secondary: r.secondary, which: 0, hex: r.primary.toUpperCase(), fresh: true };
+  else if (v.col === 4) v.drop = { hi: Math.max(0, v.confs.findIndex((x) => x.key === r.conference)) };
+  else v.edit = { text: v.col === 1 ? r.school : v.col === 2 ? r.mascot : r.abbr };
 }
 
 function commitEdit(v: LeagueView): void {
-  const r = v.rows[v.sel];
   const t = v.edit!.text;
   v.edit = undefined;
-  if (v.col === 1) r.school = t.trim();
-  else if (v.col === 2) r.mascot = t.trim();
-  else if (v.col === 3) r.abbr = t.toUpperCase();
+  const c = selConf(v);
+  if (c) {
+    if (v.col === 3) c.abbr = t.toUpperCase();
+    else c.name = t.trim();
+  } else {
+    const r = selRow(v)!;
+    if (v.col === 1) r.school = t.trim();
+    else if (v.col === 2) r.mascot = t.trim();
+    else if (v.col === 3) r.abbr = t.toUpperCase();
+  }
   refresh(v);
 }
 
 /** The typing field: characters, Backspace, Enter or Tab to keep it, Esc to drop it. */
 function typeInto(v: LeagueView, input: Input): void {
   const e = v.edit!;
-  const max = v.col === 3 ? LEAGUE.abbr : v.col === 1 ? LEAGUE.school : LEAGUE.mascot;
+  const head = !!selConf(v);
+  const max = v.col === 3 ? LEAGUE.abbr : head ? LEAGUE.conf : v.col === 1 ? LEAGUE.school : LEAGUE.mascot;
   const ok = v.col === 3 ? ABBR_CHARS : NAME_CHARS;
   for (const ch of input.typed ?? []) if (ok.test(ch) && e.text.length < max) e.text += v.col === 3 ? ch.toUpperCase() : ch;
   if (input.hit('Backspace')) e.text = e.text.slice(0, -1);
@@ -181,64 +250,87 @@ function typeInto(v: LeagueView, input: Input): void {
   if (input.hit('Enter', 'NumpadEnter')) commitEdit(v);
   else if (input.hit('Tab')) {
     commitEdit(v);
-    v.col = v.col >= 3 ? 1 : v.col + 1;
+    v.col = head ? (v.col === 1 ? 3 : 1) : v.col >= 3 ? 1 : v.col + 1;
     open(v);
   }
 }
 
+/** Sets the color the picker is on. */
 function pickColor(v: LeagueView, hex: string): void {
   const c = v.color!;
   if (c.which === 0) c.primary = hex;
   else c.secondary = hex;
-  c.hex = hex.toUpperCase();
 }
 
+function showSlot(v: LeagueView, k: 0 | 1): void {
+  const c = v.color!;
+  c.which = k;
+  c.hex = (k === 0 ? c.primary : c.secondary).toUpperCase();
+  c.fresh = true;
+}
+
+/** OK keeps a color only if it's a different one: the same color in other letters is no change. */
 function closeColor(v: LeagueView, keep: boolean): void {
   const c = v.color!;
   v.color = undefined;
   if (!keep) return;
-  const r = v.rows[v.sel];
-  r.primary = c.primary.toLowerCase();
-  r.secondary = c.secondary.toLowerCase();
+  const r = selRow(v)!;
+  if (!sameColor(r.primary, c.primary)) r.primary = c.primary.toLowerCase();
+  if (!sameColor(r.secondary, c.secondary)) r.secondary = c.secondary.toLowerCase();
   refresh(v);
+}
+
+/** The code: typing starts a new one over the color's own, and six digits set the color. */
+function typeCode(v: LeagueView, input: Input): void {
+  const c = v.color!;
+  for (const ch of input.typed ?? []) {
+    if (ch === '#') {
+      c.hex = '#';
+      c.fresh = false;
+      continue;
+    }
+    if (!/^[0-9a-fA-F]$/.test(ch)) continue;
+    if (c.fresh || c.hex.length >= 7) c.hex = '#';
+    c.fresh = false;
+    c.hex += ch.toUpperCase();
+    if (HEX.test(c.hex)) pickColor(v, c.hex.toLowerCase());
+  }
+  if (input.hit('Backspace') && c.hex.length > 1) {
+    c.hex = c.fresh ? '#' : c.hex.slice(0, -1);
+    c.fresh = false;
+  }
 }
 
 function updateColor(v: LeagueView, input: Input): void {
   const c = v.color!;
   const m = input.mouse;
-  for (const ch of input.typed ?? []) {
-    if (/^[0-9a-fA-F]$/.test(ch) && c.hex.length < 7) c.hex += ch.toUpperCase();
-    if (HEX.test(c.hex)) pickColor(v, c.hex);
-  }
-  if (input.hit('Backspace') && c.hex.length > 1) c.hex = c.hex.slice(0, -1);
-  if (input.hit('Tab', 'ArrowLeft', 'ArrowRight')) {
-    c.which = c.which === 0 ? 1 : 0;
-    c.hex = (c.which === 0 ? c.primary : c.secondary).toUpperCase();
-  }
+  typeCode(v, input);
+  if (input.hit('Tab', 'ArrowLeft', 'ArrowRight')) showSlot(v, c.which === 0 ? 1 : 0);
   if (input.hit('Escape')) return closeColor(v, false);
   if (input.hit('Enter', 'NumpadEnter')) return closeColor(v, true);
   if (!m.pressed) return;
   if (inBox(PICK_OK, m.x, m.y)) return closeColor(v, true);
   if (inBox(PICK_CANCEL, m.x, m.y) || !inBox(PICK, m.x, m.y)) return closeColor(v, false);
-  for (const k of [0, 1] as const) {
-    if (inBox(slotRect(k), m.x, m.y)) {
-      c.which = k;
-      c.hex = (k === 0 ? c.primary : c.secondary).toUpperCase();
-    }
-  }
-  PALETTE.forEach((hex, i) => inBox(swatchRect(i), m.x, m.y) && pickColor(v, hex));
+  for (const k of [0, 1] as const) if (inBox(slotRect(k), m.x, m.y)) showSlot(v, k);
+  // A click in the code box clears it for typing.
+  if (inBox(CODE, m.x, m.y)) Object.assign(c, { hex: '#', fresh: false });
+  PALETTE.forEach((hex, i) => {
+    if (!inBox(swatchRect(i), m.x, m.y)) return;
+    pickColor(v, hex);
+    Object.assign(c, { hex: hex.toUpperCase(), fresh: true });
+  });
 }
 
 function updateDrop(v: LeagueView, input: Input): void {
   const d = v.drop!;
   const m = input.mouse;
-  const n = CONFERENCES.length;
+  const n = v.confs.length;
   if (input.hit('KeyW', 'ArrowUp')) d.hi = (d.hi + n - 1) % n;
   if (input.hit('KeyS', 'ArrowDown')) d.hi = (d.hi + 1) % n;
   const box = dropRect(v);
-  if (inBox(box, m.x, m.y)) CONFERENCES.forEach((_, i) => inBox(dropRow(box, i), m.x, m.y) && (d.hi = i));
+  if (inBox(box, m.x, m.y)) v.confs.forEach((_, i) => inBox(dropRow(box, i), m.x, m.y) && (d.hi = i));
   const choose = () => {
-    v.rows[v.sel].conference = CONFERENCES[d.hi];
+    selRow(v)!.conference = v.confs[d.hi].key;
     v.drop = undefined;
     refresh(v);
   };
@@ -282,7 +374,7 @@ export function updateLeague(v: LeagueView, input: Input): LeagueAction {
     return null;
   };
   if (input.hit('Escape', 'Backspace')) return back();
-  const n = v.rows.length;
+  const n = v.items.length;
   const move = (d: number) => {
     v.sel = Math.max(0, Math.min(n - 1, v.sel + d));
     keepInView(v);
@@ -291,8 +383,13 @@ export function updateLeague(v: LeagueView, input: Input): LeagueAction {
   if (input.hit('KeyS', 'ArrowDown')) move(1);
   if (input.hit('PageUp')) move(-LEAGUE_ROWS);
   if (input.hit('PageDown')) move(LEAGUE_ROWS);
-  if (input.hit('KeyA', 'ArrowLeft')) v.col = (v.col + COLS.length - 1) % COLS.length;
-  if (input.hit('KeyD', 'ArrowRight', 'Tab')) v.col = (v.col + 1) % COLS.length;
+  const cols = selConf(v) ? HEAD_COLS : [0, 1, 2, 3, 4];
+  const step = (d: number) => {
+    const at = cols.indexOf(effCol(v));
+    v.col = cols[(Math.max(0, at) + d + cols.length) % cols.length];
+  };
+  if (input.hit('KeyA', 'ArrowLeft')) step(-1);
+  if (input.hit('KeyD', 'ArrowRight', 'Tab')) step(1);
   if (input.hit('Enter', 'NumpadEnter')) open(v);
   if (input.hit('KeyU')) undoAll(v);
   if (input.hit('KeyL') && changeCount(v) && !v.check.errors.length) return 'save';
@@ -310,8 +407,9 @@ export function updateLeague(v: LeagueView, input: Input): LeagueAction {
   }
   for (let k = 0; k < LEAGUE_ROWS && v.top + k < n; k++) {
     if (!inBox(rowRect(k), m.x, m.y)) continue;
-    const c = COL_X.findIndex((_, i) => inBox(cellRect(k, i), m.x, m.y));
     v.sel = v.top + k;
+    const head = v.items[v.sel].k === 'conf';
+    const c = head ? HEAD_COLS.find((i) => inBox(headCell(k, i), m.x, m.y)) ?? -1 : COL_X.findIndex((_, i) => inBox(cellRect(k, i), m.x, m.y));
     if (c >= 0) {
       v.col = c;
       open(v);
@@ -322,7 +420,8 @@ export function updateLeague(v: LeagueView, input: Input): LeagueAction {
 }
 
 function undoAll(v: LeagueView): void {
-  v.rows = v.was.map((r) => ({ ...r }));
+  v.rows = copyRows(v.was);
+  v.confs = copyRows(v.confsWas);
   v.edit = v.drop = v.color = undefined;
   refresh(v);
 }
@@ -348,9 +447,6 @@ function swatch(g: CanvasRenderingContext2D, x: number, y: number, w: number, h:
   g.fillRect(x, y, w, h);
 }
 
-/** A conference's short name; an abbreviation the world may leave out is its first letters. */
-const confShort = (c: string) => CONF_ABBR[c] ?? c.toUpperCase();
-
 /** Errors first, then warnings, wrapped to the panel. */
 function issueLines(v: LeagueView): { s: string; c: string }[] {
   const out: { s: string; c: string }[] = [];
@@ -365,6 +461,12 @@ function issueLines(v: LeagueView): { s: string; c: string }[] {
   return out;
 }
 
+function outline(g: CanvasRenderingContext2D, b: Box): void {
+  g.strokeStyle = GOLD;
+  g.lineWidth = 1;
+  g.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+}
+
 export function drawLeague(g: CanvasRenderingContext2D, v: LeagueView): void {
   g.fillStyle = '#0d1117';
   g.fillRect(0, 0, VIEW_W, 360);
@@ -377,48 +479,20 @@ export function drawLeague(g: CanvasRenderingContext2D, v: LeagueView): void {
   fitCell(g, `NAMES AND COLORS CHANGE WHEN YOU SAVE. CONFERENCE MOVES START IN ${v.year}.`, 8, 18, VIEW_W - 16, { size: 7, color: '#cfd6df', shadow: false });
 
   // Column heads.
-  COLS.forEach((c, i) => text(g, c === 'CONF' ? `CONF ${v.year}` : c, COL_X[i], 37, { size: 6, color: i === v.col ? GOLD : ACCENT, shadow: false }));
+  const onHead = !!selConf(v);
+  COLS.forEach((c, i) => text(g, c === 'CONF' ? `CONF ${v.year}` : c, COL_X[i], 37, { size: 6, color: !onHead && i === v.col ? GOLD : ACCENT, shadow: false }));
   g.fillStyle = RULE;
   g.fillRect(LIST.x, 46, LIST.w, 1);
 
   const live = !leagueCaptures(v);
-  v.rows.slice(v.top, v.top + LEAGUE_ROWS).forEach((r, k) => {
-    const i = v.top + k;
-    const o = v.was[i];
+  v.items.slice(v.top, v.top + LEAGUE_ROWS).forEach((it, k) => {
+    const hot = v.top + k === v.sel;
     const b = rowRect(k);
-    const hot = i === v.sel;
     const hover = live && inBox(b, v.mx, v.my);
-    g.fillStyle = hot ? CARD_HOT : hover ? '#18202c' : k % 2 ? '#10161f' : '#0d1117';
-    g.fillRect(b.x, b.y, b.w, b.h);
-    if (hot) {
-      g.fillStyle = GOLD;
-      g.fillRect(b.x, b.y, 2, b.h);
-      const cr = cellRect(k, v.col);
-      g.strokeStyle = GOLD;
-      g.lineWidth = 1;
-      g.strokeRect(cr.x + 0.5, cr.y + 0.5, cr.w - 1, cr.h - 1);
-    }
-    const y = b.y + 2;
-    swatch(g, COL_X[0], y + 1, 8, 7, r.primary);
-    swatch(g, COL_X[0] + 11, y + 1, 8, 7, r.secondary);
-    if (r.primary !== o.primary || r.secondary !== o.secondary) {
-      g.fillStyle = GOLD;
-      g.fillRect(COL_X[0], y + 10, 19, 1);
-    }
-    const typing = hot && v.edit;
-    const cell = (c: 1 | 2 | 3, now: string, then: string) => {
-      const s = typing && v.col === c ? `${v.edit!.text}_` : now;
-      fitCell(g, s.toUpperCase(), COL_X[c], y, COL_W[c], { color: typing && v.col === c ? '#ffffff' : now !== then ? GOLD : hot ? '#ffffff' : '#d8dde4', shadow: false });
-    };
-    cell(1, r.school, o.school);
-    cell(2, r.mascot, o.mascot);
-    cell(3, r.abbr, o.abbr);
-    // Next season's conference; a move shows where from.
-    const from = v.was[i].conference;
-    const conf = r.conference === from ? confShort(r.conference) : `${confShort(from)} > ${confShort(r.conference)}`;
-    fitCell(g, conf, COL_X[4], y, COL_W[4], { color: r.conference !== from ? GOLD : v.check.bad.has(r.conference) ? RED : '#d8dde4', shadow: false });
+    if (it.k === 'conf') drawHeadRow(g, v, it.key, k, b, hot, hover);
+    else drawTeamRow(g, v, it.i, k, b, hot, hover);
   });
-  drawScrollbar(g, LIST.x + LIST.w + 2, LIST.y, LEAGUE_ROWS * LIST.rowH, v.top, LEAGUE_ROWS, v.rows.length);
+  drawScrollbar(g, LIST.x + LIST.w + 2, LIST.y, LEAGUE_ROWS * LIST.rowH, v.top, LEAGUE_ROWS, v.items.length);
 
   drawPanel(g, v);
 
@@ -447,11 +521,67 @@ export function drawLeague(g: CanvasRenderingContext2D, v: LeagueView): void {
   drawHint(g, hint(v));
 }
 
+/** A conference's header: its name and abbreviation (editable), its teams this season. */
+function drawHeadRow(g: CanvasRenderingContext2D, v: LeagueView, key: string, k: number, b: Box, hot: boolean, hover: boolean): void {
+  const c = confOf(v, key);
+  const o = confWas(v, key);
+  g.fillStyle = hot ? CARD_HOT : hover ? '#223047' : HEAD;
+  g.fillRect(b.x, b.y, b.w, b.h);
+  g.fillStyle = ACCENT;
+  g.fillRect(b.x, b.y, b.w, 1);
+  if (hot) {
+    g.fillStyle = GOLD;
+    g.fillRect(b.x, b.y, 2, b.h);
+    outline(g, headCell(k, effCol(v)));
+  }
+  const y = b.y + 2;
+  const typing = hot && v.edit;
+  const name = typing && v.col === 1 ? `${v.edit!.text}_` : c.name;
+  const abbr = typing && v.col === 3 ? `${v.edit!.text}_` : c.abbr;
+  const nameW = COL_X[3] - COL_X[1] - 8;
+  fitCell(g, name.toUpperCase(), COL_X[1], y, nameW, { color: typing && v.col === 1 ? '#ffffff' : c.name !== o.name ? GOLD : ACCENT, shadow: false });
+  fitCell(g, abbr.toUpperCase(), COL_X[3], y, COL_W[3], { color: typing && v.col === 3 ? '#ffffff' : c.abbr !== o.abbr ? GOLD : ACCENT, shadow: false });
+  const n = v.rows.filter((r) => r.now === key).length;
+  fitCell(g, `${n} NOW`, COL_X[4], y, COL_W[4], { size: 7, color: SOFT, shadow: false });
+}
+
+function drawTeamRow(g: CanvasRenderingContext2D, v: LeagueView, i: number, k: number, b: Box, hot: boolean, hover: boolean): void {
+  const r = v.rows[i];
+  const o = v.was[i];
+  g.fillStyle = hot ? CARD_HOT : hover ? '#18202c' : k % 2 ? '#10161f' : '#0d1117';
+  g.fillRect(b.x, b.y, b.w, b.h);
+  if (hot) {
+    g.fillStyle = GOLD;
+    g.fillRect(b.x, b.y, 2, b.h);
+    outline(g, cellRect(k, v.col));
+  }
+  const y = b.y + 2;
+  swatch(g, COL_X[0], y + 1, 8, 7, r.primary);
+  swatch(g, COL_X[0] + 11, y + 1, 8, 7, r.secondary);
+  if (!sameColor(r.primary, o.primary) || !sameColor(r.secondary, o.secondary)) {
+    g.fillStyle = GOLD;
+    g.fillRect(COL_X[0], y + 10, 19, 1);
+  }
+  const typing = hot && v.edit;
+  const cell = (c: 1 | 2 | 3, now: string, then: string) => {
+    const s = typing && v.col === c ? `${v.edit!.text}_` : now;
+    fitCell(g, s.toUpperCase(), COL_X[c], y, COL_W[c], { color: typing && v.col === c ? '#ffffff' : now !== then ? GOLD : hot ? '#ffffff' : '#d8dde4', shadow: false });
+  };
+  cell(1, r.school, o.school);
+  cell(2, r.mascot, o.mascot);
+  cell(3, r.abbr, o.abbr);
+  // Next season's conference; a move shows where from (gold unsaved, blue saved and waiting for the new season).
+  const conf = r.conference === r.now ? abbrOf(v, r.conference) : `${abbrOf(v, r.now)} > ${abbrOf(v, r.conference)}`;
+  const color = r.conference !== o.conference ? GOLD : r.conference !== r.now ? ACCENT : v.check.bad.has(r.conference) ? RED : '#d8dde4';
+  fitCell(g, conf, COL_X[4], y, COL_W[4], { color, shadow: false });
+}
+
 function hint(v: LeagueView): string {
   if (v.confirm) return 'ENTER: DISCARD   ESC: KEEP EDITING';
-  if (v.color) return 'CLICK A COLOR OR TYPE A HEX   TAB: OTHER COLOR   ENTER: OK   ESC: CANCEL';
+  if (v.color) return 'TYPE A HEX CODE OR CLICK A COLOR   TAB: OTHER COLOR   ENTER: OK   ESC: CANCEL';
   if (v.drop) return 'W/S: CONFERENCE   ENTER OR CLICK: PICK   ESC: CLOSE';
   if (v.edit) return 'TYPE   BACKSPACE: DELETE   ENTER: KEEP   TAB: NEXT   ESC: CANCEL';
+  if (selConf(v)) return 'A CONFERENCE: CLICK OR ENTER TO RENAME IT   A/D: NAME OR ABBR   L: SAVE   ESC: BACK';
   return 'W/S: TEAM   A/D: COLUMN   ENTER OR CLICK: EDIT   L: SAVE   U: UNDO   ESC: BACK';
 }
 
@@ -464,14 +594,14 @@ function drawPanel(g: CanvasRenderingContext2D, v: LeagueView): void {
   g.fillStyle = RULE;
   g.fillRect(x, y + 14, w, 1);
   // Two columns of conferences.
-  const half = Math.ceil(CONFERENCES.length / 2);
-  CONFERENCES.forEach((c, i) => {
+  const half = Math.ceil(v.confs.length / 2);
+  v.confs.forEach((c, i) => {
     const cx = x + 6 + (i >= half ? w / 2 : 0);
     const cy = y + 20 + (i % half) * 11;
-    const n = v.check.sizes.get(c) ?? 0;
-    const was = v.was.filter((r) => r.conference === c).length;
-    const color = v.check.bad.has(c) ? RED : v.check.warn.has(c) ? AMBER : n !== was ? GOLD : '#d8dde4';
-    fitCell(g, confShort(c), cx, cy, w / 2 - 34, { size: 7, color: SOFT, shadow: false });
+    const n = v.check.sizes.get(c.key) ?? 0;
+    const was = v.was.filter((r) => r.conference === c.key).length;
+    const color = v.check.bad.has(c.key) ? RED : v.check.warn.has(c.key) ? AMBER : n !== was ? GOLD : '#d8dde4';
+    fitCell(g, abbrOf(v, c.key), cx, cy, w / 2 - 34, { size: 7, color: SOFT, shadow: false });
     text(g, String(n), cx + w / 2 - 14, cy, { size: 7, align: 'right', color, shadow: false });
   });
   const iy = ISSUE_Y;
@@ -480,7 +610,7 @@ function drawPanel(g: CanvasRenderingContext2D, v: LeagueView): void {
   const lines = issueLines(v);
   if (!lines.length) {
     text(g, 'NO PROBLEMS.', x + 6, iy, { size: 7, color: GREEN, shadow: false });
-    wrap(`A CONFERENCE KEEPS ${LEAGUE.minTeams}-${LEAGUE.maxTeams} TEAMS; AT MOST ${LEAGUE.maxIndep} INDEPENDENTS.`, ISSUE_CHARS).forEach((l, i) => text(g, l, x + 6, iy + 14 + i * ISSUE_LH, { size: 6, color: DIM, shadow: false }));
+    wrap(`A CONFERENCE KEEPS ${LEAGUE.minTeams}-${LEAGUE.maxTeams} TEAMS; AT MOST ${LEAGUE.maxIndep} INDEPENDENTS. CLICK A CONFERENCE'S ROW TO RENAME IT.`, ISSUE_CHARS).forEach((l, i) => text(g, l, x + 6, iy + 14 + i * ISSUE_LH, { size: 6, color: DIM, shadow: false }));
     return;
   }
   lines.slice(v.issueTop, v.issueTop + ISSUE_ROWS).forEach((l, i) => text(g, l.s, x + 6, iy + i * ISSUE_LH, { size: 6, color: l.c, shadow: false }));
@@ -489,14 +619,14 @@ function drawPanel(g: CanvasRenderingContext2D, v: LeagueView): void {
 
 function drawDrop(g: CanvasRenderingContext2D, v: LeagueView): void {
   const d = dropRect(v);
-  const r = v.rows[v.sel];
+  const r = selRow(v)!;
   g.fillStyle = 'rgba(8,10,14,0.45)';
   g.fillRect(0, 0, VIEW_W, 346);
   g.fillStyle = '#0a0e14';
   g.fillRect(d.x - 1, d.y - 1, d.w + 2, d.h + 2);
   g.fillStyle = CARD;
   g.fillRect(d.x, d.y, d.w, d.h);
-  CONFERENCES.forEach((c, i) => {
+  v.confs.forEach((c, i) => {
     const b = dropRow(d, i);
     const hot = i === v.drop!.hi;
     if (hot) {
@@ -504,9 +634,9 @@ function drawDrop(g: CanvasRenderingContext2D, v: LeagueView): void {
       g.fillRect(b.x, b.y, b.w, b.h);
     }
     // Its size with this team in it.
-    const n = (v.check.sizes.get(c) ?? 0) + (r.conference === c ? 0 : 1);
-    const color = c === r.conference ? GOLD : hot ? '#ffffff' : '#d8dde4';
-    fitCell(g, c.toUpperCase(), b.x + 4, b.y + 2, b.w - 40, { size: 7, color, shadow: false });
+    const n = (v.check.sizes.get(c.key) ?? 0) + (r.conference === c.key ? 0 : 1);
+    const color = c.key === r.conference ? GOLD : hot ? '#ffffff' : '#d8dde4';
+    fitCell(g, (c.name.trim() || c.key).toUpperCase(), b.x + 4, b.y + 2, b.w - 40, { size: 7, color, shadow: false });
     text(g, String(n), b.x + b.w - 4, b.y + 2, { size: 7, align: 'right', color: SOFT, shadow: false });
   });
 }
@@ -524,7 +654,7 @@ function previewUniform(primary: string, secondary: string, home: boolean): Unif
 
 function drawPicker(g: CanvasRenderingContext2D, v: LeagueView): void {
   const c = v.color!;
-  const r = v.rows[v.sel];
+  const r = selRow(v)!;
   g.fillStyle = 'rgba(8,10,14,0.7)';
   g.fillRect(0, 0, VIEW_W, 346);
   g.fillStyle = CARD;
@@ -542,24 +672,32 @@ function drawPicker(g: CanvasRenderingContext2D, v: LeagueView): void {
       g.fillRect(b.x, b.y + b.h - 1, b.w, 1);
     }
     swatch(g, b.x + 5, b.y + 5, 12, 12, k === 0 ? c.primary : c.secondary);
-    const label = k === 0 ? 'PRIMARY' : 'SECONDARY';
-    const hex = on ? `${c.hex}${c.hex.length < 7 ? '_' : ''}` : (k === 0 ? c.primary : c.secondary).toUpperCase();
-    text(g, label, b.x + 22, b.y + 3, { size: 6, color: on ? GOLD : SOFT, shadow: false });
-    text(g, hex, b.x + 22, b.y + 12, { size: 7, color: '#ffffff', shadow: false });
+    text(g, k === 0 ? 'PRIMARY' : 'SECONDARY', b.x + 22, b.y + 3, { size: 6, color: on ? GOLD : SOFT, shadow: false });
+    text(g, (k === 0 ? c.primary : c.secondary).toUpperCase(), b.x + 22, b.y + 12, { size: 7, color: '#ffffff', shadow: false });
   }
+  // The code box: type any color.
+  const bad = !c.fresh && !HEX.test(c.hex);
+  g.fillStyle = '#0a0e14';
+  g.fillRect(CODE.x, CODE.y, CODE.w, CODE.h);
+  g.fillStyle = bad ? AMBER : GOLD;
+  g.fillRect(CODE.x, CODE.y + CODE.h - 1, CODE.w, 1);
+  text(g, 'HEX CODE', CODE.x + 6, CODE.y + 5, { size: 6, color: SOFT, shadow: false });
+  const blink = c.fresh ? '' : c.hex.length < 7 ? '_' : '';
+  text(g, `${c.hex}${blink}`, CODE.x + 64, CODE.y + 4, { size: 8, color: c.fresh ? '#cfd6df' : '#ffffff', shadow: false });
+  fitCell(g, bad ? 'SIX DIGITS, 0-9 AND A-F' : c.fresh ? 'TYPE TO ENTER YOUR OWN' : 'SET', CODE.x + CODE.w - 6, CODE.y + 5, 120, { size: 6, align: 'right', color: bad ? AMBER : DIM, shadow: false });
   const cur = c.which === 0 ? c.primary : c.secondary;
   PALETTE.forEach((hex, i) => {
     const b = swatchRect(i);
     swatch(g, b.x, b.y, b.w, b.h, hex);
-    if (hex.toLowerCase() === cur.toLowerCase() || inBox(b, v.mx, v.my)) {
-      g.strokeStyle = hex.toLowerCase() === cur.toLowerCase() ? GOLD : '#ffffff';
+    if (sameColor(hex, cur) || inBox(b, v.mx, v.my)) {
+      g.strokeStyle = sameColor(hex, cur) ? GOLD : '#ffffff';
       g.strokeRect(b.x - 1.5, b.y - 1.5, b.w + 3, b.h + 3);
     }
   });
   // The uniform, home and away, as the game will draw it.
   const py = SW.y + 4 * (SW.h + SW.gap) + 2;
-  g.drawImage(getSprite(previewUniform(c.primary, c.secondary, true), '#c68a5e', 'stand', 1), PICK.x + PICK.w / 2 - 44, py - 6, 40, 44);
-  g.drawImage(getSprite(previewUniform(c.primary, c.secondary, false), '#c68a5e', 'stand', -1), PICK.x + PICK.w / 2 + 4, py - 6, 40, 44);
+  g.drawImage(getSprite(previewUniform(c.primary, c.secondary, true), '#c68a5e', 'stand', 1), PICK.x + PICK.w / 2 - 44, py, 40, 44);
+  g.drawImage(getSprite(previewUniform(c.primary, c.secondary, false), '#c68a5e', 'stand', -1), PICK.x + PICK.w / 2 + 4, py, 40, 44);
   button(g, PICK_OK, 'OK', inBox(PICK_OK, v.mx, v.my), true, GREEN);
   button(g, PICK_CANCEL, 'CANCEL', inBox(PICK_CANCEL, v.mx, v.my));
 }

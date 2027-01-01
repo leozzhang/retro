@@ -1,6 +1,6 @@
 import { isIndependent } from '../data/season/conferences';
 import { teamById, TEAMS } from '../data/teams';
-import { applyEdits, type LeagueRow, type TeamEdit } from '../world/edit';
+import { applyEdits, sameColor, type ConfRow, type LeagueRow, type TeamEdit } from '../world/edit';
 import type { NewsItem, SeasonState } from './types';
 
 /**
@@ -31,30 +31,51 @@ export const realignYear = (s: SeasonState): number => s.year + 1;
 
 /**
  * The editor's save, as news and pending moves. `was` is every team as the editor opened it (next
- * season's conference with the moves already announced), `now` as saved. Names and colors have been
- * put in place already; the moves go in `realign`. Returns how many rebrands and moves there were.
+ * season's conference with the moves already announced, by the conferences' keys), `now` as saved;
+ * `confsWas` and `confs` the conferences. Names, colors and conference names have been put in place
+ * already; the moves go in `realign`, by the conferences' new names. Returns what there was.
  */
-export function announceEdits(s: SeasonState, was: LeagueRow[], now: LeagueRow[]): { rebrands: number; moves: number } {
+export function announceEdits(
+  s: SeasonState, was: LeagueRow[], now: LeagueRow[], confsWas?: ConfRow[], confs?: ConfRow[],
+): { rebrands: number; moves: number; renames: number } {
   const by = new Map(was.map((r) => [r.id, r]));
   const rebrands: { id: string; text: string; name: string }[] = [];
   const moves: { id: string; text: string; name: string }[] = [];
+  const renames: { id: string; text: string; name: string; teams: string[] }[] = [];
   const year = realignYear(s);
+  // Renamed conferences first: the record of names, the moves already announced, the news.
+  const nameOf = new Map((confs ?? []).map((c) => [c.key, c.name.trim()]));
+  const to = (key: string) => nameOf.get(key) ?? key;
+  for (const c of confs ?? []) {
+    const o = confsWas?.find((x) => x.key === c.key);
+    const nm = c.name.trim();
+    if (!o || nm === o.name) continue;
+    s.confRenames ??= {};
+    for (const [k, v] of Object.entries(s.confRenames)) if (v === o.name) s.confRenames[k] = nm;
+    s.confRenames[o.name] = nm;
+    delete s.confRenames[nm];
+    const members = TEAMS.filter((t) => t.conference === nm).map((t) => t.id);
+    const text = isIndependent(nm) ? `The independents now go by ${nm}` : `The ${o.name} is now the ${nm}`;
+    renames.push({ id: c.key, name: `the ${o.name} (now the ${nm})`, teams: members, text });
+  }
+  if (s.realign) for (const [id, c] of Object.entries(s.realign)) s.realign[id] = to(c);
   for (const r of now) {
     const o = by.get(r.id)!;
     const renamed = r.school !== o.school || r.mascot !== o.mascot;
-    const recolored = r.primary !== o.primary || r.secondary !== o.secondary;
+    const recolored = !sameColor(r.primary, o.primary) || !sameColor(r.secondary, o.secondary);
     if (renamed) {
       rebrands.push({ id: r.id, name: r.school, text: `The ${o.school} ${o.mascot} rebrand as the ${r.school} ${r.mascot}${recolored ? ', with new colors' : ''}` });
     } else if (recolored) rebrands.push({ id: r.id, name: r.school, text: `${r.school} unveils new colors` });
     if (r.conference === o.conference) continue;
     const live = teamById(r.id).conference;
-    if (r.conference === live) moves.push({ id: r.id, name: r.school, text: `${r.school} stays in ${confPhrase(live)} after all` });
-    else if (isIndependent(r.conference)) moves.push({ id: r.id, name: r.school, text: `${r.school} will leave ${confPhrase(live)} and go independent in ${year}` });
-    else moves.push({ id: r.id, name: r.school, text: `${r.school} will leave ${confPhrase(live)} and join ${confPhrase(r.conference)} in ${year}` });
+    const dest = to(r.conference);
+    if (dest === live) moves.push({ id: r.id, name: r.school, text: `${r.school} stays in ${confPhrase(live)} after all` });
+    else if (isIndependent(dest)) moves.push({ id: r.id, name: r.school, text: `${r.school} will leave ${confPhrase(live)} and go independent in ${year}` });
+    else moves.push({ id: r.id, name: r.school, text: `${r.school} will leave ${confPhrase(live)} and join ${confPhrase(dest)} in ${year}` });
     // The move, or its reversal.
     s.realign ??= {};
-    if (r.conference === live) delete s.realign[r.id];
-    else s.realign[r.id] = r.conference;
+    if (dest === live) delete s.realign[r.id];
+    else s.realign[r.id] = dest;
   }
   if (s.realign && !Object.keys(s.realign).length) delete s.realign;
   const week = s.week;
@@ -63,9 +84,11 @@ export function announceEdits(s: SeasonState, was: LeagueRow[], now: LeagueRow[]
     if (items.length <= REALIGN.fold) for (const i of items) s.news.push({ week, kind: 'league', teams: [i.id], text: i.text });
     else s.news.push({ week, kind: 'league', teams: items.map((i) => i.id), text: folded(items.length, list(items.map((i) => i.name))) });
   };
+  if (renames.length <= REALIGN.fold) for (const r of renames) s.news.push({ week, kind: 'league', teams: r.teams, text: r.text });
+  else s.news.push({ week, kind: 'league', teams: renames.flatMap((r) => r.teams), text: `CONFERENCE NAMES: ${renames.length} conferences take new names: ${list(renames.map((r) => r.name))}` });
   push(rebrands, (n, names) => `LEAGUE REBRAND: ${n} programs take new names or colors: ${names}`);
   push(moves, (n, names) => `CONFERENCE REALIGNMENT: ${n} programs change conferences in ${year}: ${names}`);
-  return { rebrands: rebrands.length, moves: moves.length };
+  return { rebrands: rebrands.length, moves: moves.length, renames: renames.length };
 }
 
 /**

@@ -1,5 +1,5 @@
 import { TEAM_HISTORY } from '../data/fbs/history';
-import { CONFERENCES } from '../data/fbs/profile';
+import { CONF_ABBR, CONFERENCES } from '../data/fbs/profile';
 import { CONF_RULES, isIndependent } from '../data/season/conferences';
 import { luminance, TEAMS } from '../data/teams';
 import { DEFAULT } from './defaults';
@@ -30,6 +30,8 @@ export interface TeamEdit {
 export const LEAGUE = {
   school: 22,
   mascot: 22,
+  /** A conference's name (the world file's limit). */
+  conf: 20,
   abbr: 5,
   abbrMin: 2,
   /** A conference's teams: below `minTeams` or above `maxTeams` won't save; outside `warnBelow`..`warnAbove` warns. */
@@ -59,7 +61,10 @@ export interface LeagueRow {
   abbr: string;
   primary: string;
   secondary: string;
+  /** Next season's conference (the moves announced included), by its key: its name as the editor opened. */
   conference: string;
+  /** This season's. */
+  now: string;
 }
 
 /** Every team as it stands, with the moves already announced (`pending`) as its conference. */
@@ -67,9 +72,32 @@ export function leagueRows(pending: Record<string, string> = {}): LeagueRow[] {
   return TEAMS.map((t) => ({
     id: t.id, school: t.school, mascot: t.mascot, abbr: t.abbr,
     primary: t.profile.colors.primary, secondary: t.profile.colors.secondary,
-    conference: pending[t.id] ?? t.conference,
+    conference: pending[t.id] ?? t.conference, now: t.conference,
   }));
 }
+
+/** A conference as the editor holds it: `key` is its name as the editor opened, `name` and `abbr` as edited. */
+export interface ConfRow {
+  key: string;
+  name: string;
+  abbr: string;
+}
+
+export const leagueConfs = (): ConfRow[] => CONFERENCES.map((c) => ({ key: c, name: c, abbr: CONF_ABBR[c] ?? c.slice(0, 3).toUpperCase() }));
+
+/** A conference's new name and abbreviation by key, for the ones that changed. */
+export function confRenames(was: ConfRow[], now: ConfRow[]): Record<string, { name: string; abbr: string }> {
+  const by = new Map(was.map((c) => [c.key, c]));
+  const out: Record<string, { name: string; abbr: string }> = {};
+  for (const c of now) {
+    const o = by.get(c.key);
+    if (o && (c.name !== o.name || c.abbr !== o.abbr)) out[c.key] = { name: c.name.trim(), abbr: c.abbr.toUpperCase() };
+  }
+  return out;
+}
+
+/** Two colors the same, whatever the case of their letters. */
+export const sameColor = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 /** How far apart two colors are, 0-1 (a rough RGB distance). */
 function colorGap(a: string, b: string): number {
@@ -88,10 +116,29 @@ export interface LeagueCheck {
   warn: Set<string>;
 }
 
-/** What keeps the edits from saving and what's worth knowing, on next season's conferences. */
-export function leagueRules(rows: LeagueRow[]): LeagueCheck {
+/**
+ * What keeps the edits from saving and what's worth knowing, on next season's conferences. `confs` are
+ * the conferences as edited (their names in the messages, and their own rules); left out, as they stand.
+ */
+export function leagueRules(rows: LeagueRow[], confs: ConfRow[] = leagueConfs()): LeagueCheck {
   const errors: string[] = [];
   const warnings: string[] = [];
+  const nameOf = new Map(confs.map((c) => [c.key, c.name.trim() || c.key]));
+  // The conferences' own names and abbreviations.
+  const confNames = new Map<string, string>();
+  const confAbbrs = new Map<string, string>();
+  for (const c of confs) {
+    const nm = c.name.trim();
+    const who = (nm || c.key).toUpperCase();
+    if (!nm) errors.push(`A CONFERENCE (WAS ${c.key.toUpperCase()}) HAS NO NAME.`);
+    else if (nm.length > LEAGUE.conf) errors.push(`${who}: A CONFERENCE NAME IS AT MOST ${LEAGUE.conf} CHARACTERS.`);
+    else if (confNames.has(nm.toUpperCase())) errors.push(`TWO CONFERENCES ARE NAMED ${who}.`);
+    confNames.set(nm.toUpperCase(), c.key);
+    const ab = c.abbr.toUpperCase();
+    if (!/^[A-Z0-9]+$/.test(ab) || ab.length < LEAGUE.abbrMin || ab.length > LEAGUE.abbr) errors.push(`${who}: THE ABBREVIATION MUST BE ${LEAGUE.abbrMin}-${LEAGUE.abbr} LETTERS OR DIGITS.`);
+    else if (confAbbrs.has(ab)) errors.push(`${who} AND ${confAbbrs.get(ab)} BOTH USE ${ab}.`);
+    confAbbrs.set(ab, who);
+  }
   const bad = new Set<string>();
   const warn = new Set<string>();
   const abbrs = new Map<string, string>();
@@ -126,7 +173,7 @@ export function leagueRules(rows: LeagueRow[]): LeagueCheck {
   const nextConf = new Map(rows.map((r) => [r.id, r.conference]));
   const tier1 = TEAMS.filter((t) => t.profile.tier === 1).length;
   for (const [c, n] of sizes) {
-    const C = c.toUpperCase();
+    const C = (nameOf.get(c) ?? c).toUpperCase();
     // The league as it stands isn't judged (a world file may hold a small conference): only what the edits change.
     if (TEAMS.every((t) => (nowConf.get(t.id) === c) === (nextConf.get(t.id) === c))) continue;
     if (isIndependent(c)) {
@@ -188,7 +235,8 @@ export function editsBetween(was: LeagueRow[], now: LeagueRow[]): Record<string,
     const o = by.get(r.id);
     if (!o) continue;
     const e: TeamEdit = {};
-    for (const k of ['school', 'mascot', 'abbr', 'primary', 'secondary', 'conference'] as const) if (r[k] !== o[k]) e[k] = r[k];
+    for (const k of ['school', 'mascot', 'abbr', 'conference'] as const) if (r[k] !== o[k]) e[k] = r[k];
+    for (const k of ['primary', 'secondary'] as const) if (!sameColor(r[k], o[k])) e[k] = r[k];
     if (Object.keys(e).length) out[r.id] = e;
   }
   return out;
@@ -205,7 +253,7 @@ export interface WorldMeta {
  * in `edits` moves the team now (season/realign.ts only passes them as the new season starts), and
  * the conferences it touches get their games a season for their new size.
  */
-export function editedWorld(edits: Record<string, TeamEdit>, meta?: WorldMeta): WorldCheck {
+export function editedWorld(edits: Record<string, TeamEdit>, meta?: WorldMeta, renames: Record<string, { name: string; abbr: string }> = {}): WorldCheck {
   const w = exportWorld(meta);
   const teams = w.teams!;
   for (const [id, t] of Object.entries(teams)) t.history ??= JSON.parse(JSON.stringify(TEAM_HISTORY[id])) as typeof t.history;
@@ -233,6 +281,16 @@ export function editedWorld(edits: Record<string, TeamEdit>, meta?: WorldMeta): 
     c.confGames = confGamesFor(c.name, size);
     c.champGame = (DEFAULT.confRules[c.name]?.champGame ?? true) && size >= 4;
   }
+  // Renamed conferences: the list, the teams in them, the bowls' tie-ins.
+  const to = (name: string | null) => (name !== null && renames[name] ? renames[name].name : name);
+  for (const c of w.conferences!) {
+    const r = renames[c.name];
+    if (!r) continue;
+    c.name = r.name;
+    c.abbr = r.abbr;
+  }
+  for (const t of Object.values(teams)) t.conference = to(t.conference!)!;
+  for (const b of w.bowls ?? []) if (b.tieIns) b.tieIns = [to(b.tieIns[0]), to(b.tieIns[1])];
   return checkWorld(w);
 }
 
@@ -242,8 +300,8 @@ let edits = 0;
 export const editCount = (): number => edits;
 
 /** Puts an edited world in place. Returns the check's errors (none: it's in place). */
-export function applyEdits(changes: Record<string, TeamEdit>, meta?: WorldMeta): string[] {
-  const c = editedWorld(changes, meta);
+export function applyEdits(changes: Record<string, TeamEdit>, meta?: WorldMeta, renames: Record<string, { name: string; abbr: string }> = {}): string[] {
+  const c = editedWorld(changes, meta, renames);
   if (!c.world) return c.errors;
   useWorld(c.world);
   edits++;

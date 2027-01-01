@@ -7,7 +7,10 @@ import { defaultConfig, newSeason, nextSeason } from '../season/season';
 import { announceEdits } from '../season/realign';
 import type { SeasonState } from '../season/types';
 import { activeWorld, applyWorld } from './apply';
-import { applyEdits, editedWorld, LEAGUE, leagueRows, leagueRules } from './edit';
+import { applyEdits, confRenames, editedWorld, editsBetween, LEAGUE, leagueConfs, leagueRows, leagueRules } from './edit';
+import { BOWLS } from '../data/season/postseason';
+import { CONF_ABBR } from '../data/fbs/profile';
+import { sameConf } from '../season/confNames';
 
 const fresh = (): SeasonState => newSeason({ ...defaultConfig('alabama') }, 7);
 const rows = () => leagueRows();
@@ -87,6 +90,38 @@ describe('EDIT THE LEAGUE', () => {
     announceEdits(s, moved, was);
     expect(s.realign).toBeUndefined();
     expect(s.news[s.news.length - 1].text).toMatch(/stays in/);
+  });
+
+  it('the same color in other letters is no change', () => {
+    const was = rows();
+    const now = was.map((r) => ({ ...r, primary: r.primary.toLowerCase(), secondary: r.secondary.toUpperCase() }));
+    expect(editsBetween(was, now)).toEqual({});
+  });
+
+  it('a conference rename: its teams, rules, abbreviation and bowls follow; moves and the record of names too', () => {
+    const { c, ids } = conf();
+    const confsWas = leagueConfs();
+    const confs = confsWas.map((x) => (x.key === c ? { ...x, name: 'Deep South', abbr: 'DS' } : x));
+    const dup = confsWas.map((x, i) => (i === 1 ? { ...x, name: confsWas[0].name } : x));
+    expect(leagueRules(rows(), dup).errors.some((e) => e.includes('TWO CONFERENCES'))).toBe(true);
+    expect(leagueRules(rows(), confs).errors).toEqual([]);
+    const games = CONF_RULES[c].confGames;
+    const tied = BOWLS.filter((b) => b.tieIns.includes(c)).length;
+    expect(applyEdits({}, undefined, confRenames(confsWas, confs))).toEqual([]);
+    expect(ids.every((id) => teamById(id).conference === 'Deep South')).toBe(true);
+    expect(CONF_RULES['Deep South'].confGames).toBe(games);
+    expect(CONF_ABBR['Deep South']).toBe('DS');
+    expect(BOWLS.filter((b) => b.tieIns.includes('Deep South')).length).toBe(tied);
+
+    const s = fresh();
+    const mover = conf(1).ids[0];
+    s.realign = { [mover]: c };
+    const was = leagueRows(s.realign);
+    announceEdits(s, was, was, confsWas, confs);
+    expect(s.realign).toEqual({ [mover]: 'Deep South' });
+    expect(s.confRenames).toEqual({ [c]: 'Deep South' });
+    expect(sameConf(s, c, 'Deep South')).toBe(true);
+    expect(s.news.some((n) => n.kind === 'league' && n.text.includes('is now the Deep South') && n.teams.length === ids.length)).toBe(true);
   });
 
   it('the moves happen as the next season starts: the new conference, twelve games each, the news', () => {

@@ -10,12 +10,15 @@ Done:
 - News in the league's story (kind `league`): rebrands, new colors, announced and completed moves, reversals. More than two changes in one save fold into one item.
 - The dynasty gets its own world in the WORLDS library on its first save, updated by every later save and by the realignment as the season turns. Program histories are kept as they were.
 - `Input.typed`: the characters typed in a step, for text fields.
+- Round 2: the list is grouped by conference (this season's), with a header row for each. Clicking the header renames the conference and its abbreviation: on save its teams, rules and bowl tie-ins follow, and so does any move already announced into it. `SeasonState.confRenames` records the names, so the fans' conference lines still see it as one conference. Opening the color picker and pressing OK no longer counts as a change (colors compare without case). The picker has a HEX CODE box: typing replaces the code shown, and six digits set the color.
+
+Round 2 checked: typecheck; 9 tests in `src/world/edit.test.ts`; the same load timeouts in `npm test`; `npm run season` identical apart from timing; uitour 0 flags on the five editor stops (new: `league-rename`) in all worlds; an end-to-end stop (removed): OK with no change leaves 0 changes, a typed code sets the color, a rename saves with its news.
 
 Checked: typecheck; `src/world/edit.test.ts` (7 tests: the rules, a rename leaving ratings and history alone, recolors dropping the tuned uniform, a move cutting conference games with the past kept, news folding, moves applied in `nextSeason` with 12 games each, no moves meaning no world); `npm test` (the same load timeouts in coaching/moments; both files pass alone); `npm run season` byte-identical apart from timing lines; `npm run uitour` on the four new stops (`league`, `league-conf`, `league-color`, `league-issues`) plus program and settings: 0 flags in all four worlds and sizes, screenshots looked over; an end-to-end tour stop (since removed): click the name, type a rename, move a team, save, the news and the library entry, SETTINGS' L and back.
 
 Next / open:
 - Not played by hand in the desktop app yet: a recolor on the field, a full rollover with a move, EXPORT of the dynasty's world from WORLDS.
-- New or renamed conferences, and adding or removing teams, aren't in the editor.
+- Adding or removing conferences, and adding or removing teams, aren't in the editor.
 - Old news keeps the names it was written with (canon), so a renamed team's old headlines don't link to its page.
 
 ## UI cleanup and the UI tour (2026-12-29)
