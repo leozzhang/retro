@@ -26,7 +26,7 @@ import type { Game } from './game';
 class TourInput {
   keys = new Set<string>();
   pressed = new Set<string>();
-  mouse = { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0 };
+  mouse = { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0, flip: 0 };
   typed: string[] = [];
 }
 Object.setPrototypeOf(TourInput.prototype, Input.prototype);
@@ -75,6 +75,7 @@ export class Tour {
 
   wheel(n: number): void {
     this.fake.mouse.wheel = n;
+    this.fake.mouse.flip = Math.sign(n);
     this.game.update(STEP, this.input);
     this.input.endStep();
   }

@@ -1,6 +1,9 @@
 import { isIndependent } from '../data/season/conferences';
 import { teamById, TEAMS } from '../data/teams';
 import { applyEdits, sameColor, type ConfRow, type LeagueRow, type TeamEdit } from '../world/edit';
+import { joinedFrom } from './confNames';
+import { champions } from './postseason';
+import { records } from './standings';
 import type { NewsItem, SeasonState } from './types';
 
 /**
@@ -110,4 +113,27 @@ export function applyRealign(prev: SeasonState, next: SeasonState): void {
     ? items.map((i) => ({ week: 0, kind: 'league', teams: [i.id], text: i.text }))
     : [{ week: 0, kind: 'league', teams: items.map((i) => i.id), text: `REALIGNMENT DAY: ${items.length} programs open ${next.year} in new conferences: ${list(items.map((i) => i.name))}` }];
   next.news.push(...news);
+}
+
+/**
+ * The newcomers' first seasons, once the conference races are decided (season.ts `selection`): a
+ * newcomer that won its new conference makes its own headline, the rest a report card, one item
+ * each or folded into one. Nothing when nobody moved.
+ */
+export function newcomerNews(s: SeasonState, week: number): NewsItem[] {
+  const ids = TEAMS.filter((t) => joinedFrom(s, t.id)).map((t) => t.id);
+  if (!ids.length) return [];
+  const recs = records(s);
+  const champs = champions(s);
+  const out: NewsItem[] = [];
+  const rest: { id: string; text: string; name: string; net: number }[] = [];
+  for (const id of ids) {
+    const t = teamById(id);
+    const r = recs.get(id)!;
+    if (champs.get(t.conference) === id) out.push({ week, kind: 'league', teams: [id], text: `${t.school} wins the ${t.conference} in its first season as a member` });
+    else rest.push({ id, net: r.cw - r.cl, name: `${t.school} ${r.cw}-${r.cl}`, text: `${t.school} goes ${r.cw}-${r.cl} in its first ${t.conference} season${r.cw > r.cl ? ', a winning debut' : r.cw === 0 && r.cl ? ', winless in league play' : ''}` });
+  }
+  if (rest.length <= REALIGN.fold) out.push(...rest.map((i): NewsItem => ({ week, kind: 'league', teams: [i.id], text: i.text })));
+  else out.push({ week, kind: 'league', teams: rest.map((i) => i.id), text: `REALIGNMENT REPORT CARD: the newcomers in conference play, best first: ${list(rest.sort((a, b) => b.net - a.net || a.name.localeCompare(b.name)).map((i) => i.name))}` });
+  return out;
 }

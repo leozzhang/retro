@@ -123,11 +123,15 @@ The real 2021–25 seasons don't have these, so rivalry streaks and big-game rec
 - **History** (the real history plus the dynasty):
   - a national title drought of 25+ years, or none ever at a T1
   - a first playoff trip, or still waiting at a T1–T2
-  - a new conference (years 1–3), toned by the conference record
   - a bowl streak of 5+, bowl eligible for the first time in 4+ years, or no bowl in 5+ years
   - the most wins (8+) or losses (7+) in 4+ years
   - Heisman lore in the preseason
   - all-time win milestones (every 100)
+- **Realignment** (its own group; only programs that moved, or whose rivals and conference mates did):
+  - a move announced: a step up or down (the conferences' mean standing 6+ apart), the team to beat there (top 2 by standing), the bottom third worried, going independent
+  - a rival joining our conference or leaving it, announced or in the first weeks; newcomers joining ours
+  - a new conference (years 1–3): year one's place on paper in the preseason, the first league win, winless in league play, a title, a winning or rough first season, otherwise toned by the conference record
+  - this season's games against the old conference's teams
 - **Recruiting:**
   - five-star commits
   - the home state's top recruit (top 60 nationally): kept home, or lost to a rival or an in-state school of our tier or better

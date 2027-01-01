@@ -13,7 +13,7 @@ import type { Play } from './playState';
 
 /** Nobody touching anything. */
 export const AUTO_INPUT = {
-  mouse: { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0 },
+  mouse: { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0, flip: 0 },
   axis: () => ({ x: 0, y: 0 }),
   isDown: () => false,
   hit: () => false,

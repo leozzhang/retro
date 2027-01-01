@@ -3316,8 +3316,10 @@ export class Game {
     if (v.tab !== tabWas) v.page = 0;
     const pages = bookPages(v.tab, this.starred, book);
     v.page = Math.min(v.page, pages - 1);
-    if (input.hit('KeyS', 'ArrowDown') || input.mouse.wheel > 0) v.page = (v.page + 1) % pages;
-    if (input.hit('KeyW', 'ArrowUp') || input.mouse.wheel < 0) v.page = (v.page + pages - 1) % pages;
+    if (input.hit('KeyS', 'ArrowDown')) v.page = (v.page + 1) % pages;
+    if (input.hit('KeyW', 'ArrowUp')) v.page = (v.page + pages - 1) % pages;
+    // The wheel flips once a swipe and stops at the ends (the keys wrap).
+    if (input.mouse.flip) v.page = Math.max(0, Math.min(pages - 1, v.page + input.mouse.flip));
     if (!input.mouse.pressed) return;
     const tab = bookTabAt(x, y);
     if (tab >= 0) {
@@ -3988,9 +3990,11 @@ export class Game {
     if (input.hit('KeyD', 'ArrowRight')) v.tab = (v.tab + 1) % n;
     if (input.mouse.pressed && prepTabAt(x, y) >= 0) v.tab = prepTabAt(x, y);
     if (v.tab !== tabWas) Object.assign(v, { scroll: 0, page: 0, sel: 0 });
-    const step = (input.hit('KeyS', 'ArrowDown') ? 1 : 0) - (input.hit('KeyW', 'ArrowUp') ? 1 : 0) + Math.sign(input.mouse.wheel);
+    const keyStep = (input.hit('KeyS', 'ArrowDown') ? 1 : 0) - (input.hit('KeyW', 'ArrowUp') ? 1 : 0);
+    const step = keyStep + Math.sign(input.mouse.wheel);
     if (PREP_TABS[v.tab] === 'ROSTER') {
-      if (step) v.page = 1 - v.page;
+      if (keyStep) v.page = 1 - v.page;
+      else if (input.mouse.flip) v.page = input.mouse.flip > 0 ? 1 : 0;
     } else if (PREP_TABS[v.tab] === 'SCOUTING') {
       v.scroll = Math.max(0, Math.min(maxScroll(r), v.scroll + step * 3));
       if (input.mouse.pressed) {
@@ -4374,7 +4378,7 @@ export class Game {
     const chips = this.chipRects();
     if (chips.length) {
       // A/D or the wheel: formation chip. W/S: page within it.
-      const step = (input.hit('KeyD') ? 1 : 0) - (input.hit('KeyA') ? 1 : 0) + Math.sign(input.mouse.wheel);
+      const step = (input.hit('KeyD') ? 1 : 0) - (input.hit('KeyA') ? 1 : 0) + input.mouse.flip;
       if (step) {
         this.chip[this.tab] = (this.chipIndex() + step + chips.length) % chips.length;
         this.page = 0;
@@ -4589,8 +4593,9 @@ export class Game {
     if (input.hit('KeyE', 'Tab')) { this.audTab = (this.audTab + 1) % n; this.audPage = 0; }
     const v = this.audView();
     const pages = Math.max(1, Math.ceil(v.plays.length / AUDIBLE_PAGE));
-    const step = (input.hit('KeyS') ? 1 : 0) - (input.hit('KeyW') ? 1 : 0) + Math.sign(input.mouse.wheel);
+    const step = (input.hit('KeyS') ? 1 : 0) - (input.hit('KeyW') ? 1 : 0);
     if (step) this.audPage = (Math.min(this.audPage, pages - 1) + step + pages) % pages;
+    if (input.mouse.flip) this.audPage = Math.max(0, Math.min(pages - 1, this.audPage + input.mouse.flip));
     const cards = audiblePage({ ...v, page: this.audPage });
     const { x, y } = input.mouse;
     this.audHover = -1;

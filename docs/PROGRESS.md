@@ -2,6 +2,11 @@
 
 _Last updated: 2026-12-31_
 
+## Trackpad scrolling (2026-12-31)
+- The wheel is read by distance now (`WHEEL` in `engine/input.ts`): a notch is 80 CSS px of scroll, so a trackpad swipe (dozens of events plus its momentum) scrolls about as far as it moved instead of one notch per event. A mouse click is still about one notch.
+- `mouse.flip`: one step per wheel gesture (it ends after 160 ms quiet or a change of direction), for paged things: the playbook's pages, the prep ROSTER pages, the play call's formation chips, the audible pages, the throw type. Wheel page flips stop at the ends; the keys still wrap. This fixes the playbook flickering between pages on one swipe.
+- Not yet felt by hand on a real trackpad past the playbook; if lists feel slow or fast, `WHEEL.notchPx` is the dial.
+
 ## EDIT THE LEAGUE: renames, colors and conference realignment in a dynasty (2026-12-31)
 Done:
 - Two ways in: click the team's name at the top left of any program page, or EDIT LEAGUE (L) on the dynasty's SETTINGS page. The editor lists all 138 teams, opened on the team the player came from, and edits school, mascot, abbreviation, colors (a palette, a hex field and a uniform preview) and next season's conference (a dropdown with each conference's count). Edited cells show in gold; a conference panel shows next season's counts and the problems. Leaving with unsaved edits asks first. See docs/WORLDFILE.md, "Editing in a dynasty".
@@ -11,6 +16,10 @@ Done:
 - The dynasty gets its own world in the WORLDS library on its first save, updated by every later save and by the realignment as the season turns. Program histories are kept as they were.
 - `Input.typed`: the characters typed in a step, for text fields.
 - Round 2: the list is grouped by conference (this season's), with a header row for each. Clicking the header renames the conference and its abbreviation: on save its teams, rules and bowl tie-ins follow, and so does any move already announced into it. `SeasonState.confRenames` records the names, so the fans' conference lines still see it as one conference. Opening the color picker and pressing OK no longer counts as a change (colors compare without case). The picker has a HEX CODE box: typing replaces the code shown, and six digits set the color.
+
+- Round 3, realignment in the story: fan talk in its own group on the program page (`realign` in `season/fanStories.ts`, group `realign`). A move announced: a step up or down (the conferences' mean standing 6+ apart), the team to beat (top 2 by standing there) or worried at the bottom third, going independent. A rival joining our conference (the rivalry becomes a league game) or leaving it. Newcomers joining our conference (tougher, or sized up). In the new conference: the preseason's place on paper in year one, the first league win, 0-N and still looking, a title in years 1–3, a winning or rough first season, and this season's games against the old conference's teams. News: once the conference races are decided, `newcomerNews` (`season/realign.ts`, called in `selection`) gives a newcomer that won its new conference its own headline ("X wins the Y in its first season as a member"), and the rest a first-season line or, past two, one REALIGNMENT REPORT CARD, best first. A newcomer is a team whose last dynasty season was in another conference (`joinedFrom`, `season/confNames.ts`); the world's made-up past never makes one.
+
+Round 3 checked: typecheck; 11 tests in `src/world/edit.test.ts` (new: the talk, the newcomer and the news after a move; no moves means no talk or news); `src/program.test.ts` and the season tests pass; `npm run season`, run on the last commit with and without these files (other uncommitted work was in the tree), identical apart from timing.
 
 Round 2 checked: typecheck; 9 tests in `src/world/edit.test.ts`; the same load timeouts in `npm test`; `npm run season` identical apart from timing; uitour 0 flags on the five editor stops (new: `league-rename`) in all worlds; an end-to-end stop (removed): OK with no change leaves 0 changes, a typed code sets the color, a rename saves with its news.
 

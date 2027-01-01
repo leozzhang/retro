@@ -4,13 +4,14 @@ import { TEAMS, teamById } from '../data/teams';
 import { TEAM_HISTORY } from '../data/fbs/history';
 import { CONF_RULES, isIndependent } from '../data/season/conferences';
 import { defaultConfig, newSeason, nextSeason } from '../season/season';
-import { announceEdits } from '../season/realign';
+import { announceEdits, newcomerNews } from '../season/realign';
+import { fanPulse } from '../season/fanPulse';
 import type { SeasonState } from '../season/types';
 import { activeWorld, applyWorld } from './apply';
 import { applyEdits, confRenames, editedWorld, editsBetween, LEAGUE, leagueConfs, leagueRows, leagueRules } from './edit';
 import { BOWLS } from '../data/season/postseason';
 import { CONF_ABBR } from '../data/fbs/profile';
-import { sameConf } from '../season/confNames';
+import { joinedFrom, sameConf } from '../season/confNames';
 
 const fresh = (): SeasonState => newSeason({ ...defaultConfig('alabama') }, 7);
 const rows = () => leagueRows();
@@ -140,5 +141,36 @@ describe('EDIT THE LEAGUE', () => {
     const s = fresh();
     nextSeason(s);
     expect(activeWorld()).toBeNull();
+  });
+
+  it('fans talk about a move announced, the new conference in year one, and the newcomers make the news', () => {
+    const s = fresh();
+    const { c: from, ids } = conf();
+    const to = conf(1).c;
+    const mover = ids[0];
+    s.realign = { [mover]: to };
+    expect(fanPulse(s, mover).all.some((p) => p.key === 'moving' && p.group === 'realign')).toBe(true);
+    // A program already in the new conference hears about its newcomer, unless they're rivals (said once, as the rivalry).
+    const mate = conf(1).ids[0];
+    expect(fanPulse(s, mate).all.some((p) => (p.key === 'confShake' || p.key === `rivalMove:${mover}`) && p.teams?.includes(mover))).toBe(true);
+    const next = nextSeason(s);
+    expect(joinedFrom(next, mover)).toBeUndefined();
+    // Last season on record in the old conference: the dynasty's own seasons are what make a newcomer.
+    next.history.push({ year: next.year - 1, teams: { [mover]: { conf: from } } } as unknown as SeasonState['history'][number]);
+    expect(joinedFrom(next, mover)).toBe(from);
+    expect(joinedFrom(next, mate)).toBeUndefined();
+    const pulse = fanPulse(next, mover).all;
+    expect(pulse.some((p) => p.key === 'newConf' && /ONE|OF \d+/.test(p.text))).toBe(true);
+    const news = newcomerNews(next, 15);
+    expect(news).toHaveLength(1);
+    expect(news[0].teams).toEqual([mover]);
+    expect(news[0].text).toMatch(/first/);
+    expect(news[0].text).toContain(to);
+  });
+
+  it('no moves: nobody is a newcomer and the fans say nothing of realignment', () => {
+    const s = fresh();
+    expect(newcomerNews(s, 15)).toHaveLength(0);
+    for (const t of TEAMS.slice(0, 20)) expect(fanPulse(s, t.id).all.some((p) => p.group === 'realign' && p.key !== 'newConf')).toBe(false);
   });
 });

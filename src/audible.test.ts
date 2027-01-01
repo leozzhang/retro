@@ -25,7 +25,7 @@ const offR = rosterFor(UGA);
 const defR = rosterFor(BAMA);
 const book = (id: string) => PLAYBOOK.find((p) => p.id === id)!;
 const idle = {
-  mouse: { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0 },
+  mouse: { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0, flip: 0 },
   axis: () => ({ x: 0, y: 0 }), isDown: () => false, hit: () => false, endStep: () => {},
 } as unknown as Input;
 const cam = new Camera();

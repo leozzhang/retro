@@ -5,11 +5,13 @@ import { TEAM_STATE } from '../data/fbs/geo';
 import { prospect } from '../data/recruits';
 import { RIVALRIES } from '../data/season/rivalries';
 import { TEAMS, teamById } from '../data/teams';
-import { count, PULSE, upsetOdds, type Ctx } from './fanPulse';
+import { count, PULSE, teamResults, upsetOdds, type Ctx } from './fanPulse';
+import { champions } from './postseason';
+import { standingOf } from './standing';
 import { latestPoll, rankIn } from './polls';
-import { bowlGame, coachStart, coachTenure, pastSeasons, rivalrySeries, splitRecord } from './program';
+import { bowlGame, coachStart, coachTenure, ordinal, pastSeasons, rivalrySeries, splitRecord } from './program';
 import type { SeasonState } from './types';
-import { sameConf } from './confNames';
+import { joinedFrom, sameConf } from './confNames';
 import { headCoachFor } from './world';
 import { LABELS, TROPHY_SHORT_UP } from '../data/world';
 
@@ -58,6 +60,15 @@ export const STORIES = {
   inStateRank: 60,
   /** Portal arrivals worth talking about. */
   portalOvr: 85,
+  /**
+   * Realignment: a new conference's programs' mean standing this far above (or below) the old one's is
+   * a step up (or down); the top `realignTop` by standing there are the team to beat, the bottom
+   * `realignLow` share are worried; newcomers are talked about for `realignYears` seasons.
+   */
+  realignStep: 6,
+  realignTop: 2,
+  realignLow: 1 / 3,
+  realignYears: 3,
 };
 
 const S = STORIES;
@@ -74,6 +85,7 @@ export function storySignals(c: Ctx): void {
   draft(c);
   texture(c);
   history(c);
+  realign(c);
   recruiting(c);
 }
 
@@ -355,7 +367,7 @@ function texture(c: Ctx): void {
 // ------------------------------------------------------------ the program's history
 
 function history(c: Ctx): void {
-  const { state, id, t, tier, tro, rec, gp, pre, over, say } = c;
+  const { state, id, tier, tro, rec, gp, pre, over, say } = c;
   const prior = c.past.filter((r) => r.year < state.year);
   const field = state.bracket?.seeds.includes(id);
   // National titles and the playoff.
@@ -366,17 +378,6 @@ function history(c: Ctx): void {
   }
   if (field && !tro.playoffs.some((y) => y < state.year)) say('firstPlayoff', 0.9, 3, [`THE FIRST PLAYOFF BERTH IN SCHOOL HISTORY!`, `HISTORY: THE PROGRAM'S FIRST PLAYOFF TRIP.`]);
   else if (tier <= 2 && !tro.playoffs.length && !field) say('playoffWait', -0.3, 1.1, [`STILL WAITING ON A FIRST PLAYOFF TRIP.`, `EVERY RIVAL HAS BEEN TO THE PLAYOFF, IT FEELS LIKE. NOT US.`]);
-  // A new conference.
-  const conf = t.conference;
-  let years = 1;
-  for (let i = prior.length - 1; i >= 0 && sameConf(state, prior[i].conf, conf); i--) years++;
-  if (years <= 3 && years <= prior.length && !isIndependent(conf)) {
-    const C = conf.toUpperCase();
-    const from = prior[prior.length - years]?.conf.toUpperCase();
-    if (gp >= 3 && rec.cw + rec.cl >= 2 && rec.cw > rec.cl) say('newConf', 0.4, 1.3, [`YEAR ${count(years)} IN THE ${C}, AND PROVING WE BELONG.`, `${rec.cw}-${rec.cl} IN THE ${C}. THE MOVE FROM THE ${from} WAS RIGHT.`]);
-    else if (gp >= 3 && rec.cl >= rec.cw + 2) say('newConf', -0.4, 1.3, [`YEAR ${count(years)} IN THE ${C}. THE STEP UP HAS BEEN HARD.`, `${rec.cw}-${rec.cl} IN ${C} PLAY. SOME MISS THE ${from}.`]);
-    else if (pre) say('newConf', 0.15, 1, [`YEAR ${count(years)} IN THE ${C}. NEW ROAD TRIPS, NEW RIVALS.`]);
-  }
   // Bowls.
   let streak = 0;
   for (let i = prior.length - 1; i >= 0 && bowlGame(prior[i].post); i--) streak++;
@@ -403,6 +404,110 @@ function history(c: Ctx): void {
     // Crossed this season.
     if (!over && sofar - rec.w < mark) say('milestone', 0.3, 1.1, [`WIN NO. ${mark.toLocaleString('en-US')} IN SCHOOL HISTORY IS IN THE BOOKS.`]);
     else if (nextMark - sofar <= (over || pre ? 12 : 3)) say('milestone', 0.2, 0.9, [`${nextMark - sofar} WINS FROM NO. ${nextMark.toLocaleString('en-US')} ALL TIME.`, `CLOSING IN ON WIN NO. ${nextMark.toLocaleString('en-US')}.`]);
+  }
+}
+
+// ------------------------------------------------------------ realignment
+
+/** A conference's programs next season, the moves announced included, without `id`. */
+const nextMembers = (state: SeasonState, conf: string, id: string) => TEAMS.filter((x) => x.id !== id && (state.realign?.[x.id] ?? x.conference) === conf).map((x) => x.id);
+/** Its programs now, without `id`. */
+const members = (conf: string, id: string) => TEAMS.filter((x) => x.id !== id && x.conference === conf).map((x) => x.id);
+const meanStanding = (state: SeasonState, ids: string[]) => (ids.length ? ids.reduce((a, i) => a + standingOf(state, i), 0) / ids.length : 0);
+/** Where `id` stacks up by standing among `ids` (1 the best), out of them and it. */
+function placeIn(state: SeasonState, id: string, ids: string[]): { place: number; n: number; low: boolean } {
+  const mine = standingOf(state, id);
+  const place = 1 + ids.filter((i) => standingOf(state, i) > mine).length;
+  const n = ids.length + 1;
+  return { place, n, low: place > n * (1 - S.realignLow) };
+}
+
+/**
+ * Conference moves as the fans see them: a move announced (a step up or down, the team to beat or the
+ * new kid, a rival joining or leaving), the seasons since (the first conference win, a title in the new
+ * league, how it's going), and the old neighbors. Only programs that moved, or whose rivals and
+ * conference mates did, have anything to say.
+ */
+function realign(c: Ctx): void {
+  const { state, id, t, rec, gp, pre, over, say } = c;
+  const year = state.year + 1;
+  const conf = t.conference;
+  const C = conf.toUpperCase();
+  const mineNext = state.realign?.[id] ?? conf;
+  // A move announced, for next season.
+  if (mineNext !== conf) {
+    const D = mineNext.toUpperCase();
+    if (isIndependent(mineNext)) say('moving', 0, 1.6, [`INDEPENDENT IN ${year}. FANS WONDER WHO WILL FILL THE SCHEDULE.`, `GOING INDEPENDENT IN ${year}: FREEDOM, OR A LONELY ROAD?`]);
+    else {
+      const mates = nextMembers(state, mineNext, id);
+      const { place, n, low } = placeIn(state, id, mates);
+      const step = isIndependent(conf) ? 0 : meanStanding(state, mates) - meanStanding(state, members(conf, id));
+      const from = isIndependent(conf) ? 'INDEPENDENCE' : `THE ${C}`;
+      if (place <= S.realignTop && step <= -S.realignStep) say('moving', 0.2, 1.6, [`THE ${D} IS A STEP DOWN FROM ${from}, BUT FANS EXPECT TO WIN IT.`, `FEWER BIG GAMES IN THE ${D} IN ${year}, BUT A CLEARER PATH TO A TITLE.`]);
+      else if (place <= S.realignTop) say('moving', 0.5, 1.7, [`IN THE ${D} WE'LL BE THE TEAM TO BEAT. FANS EXPECT TITLES IN ${year}.`, `FANS SEE THE ${D} AS A PATH TO THE PLAYOFF: ON PAPER WE'RE ${ordinal(place)} OF ${n}.`]);
+      else if (low && step >= S.realignStep) say('moving', 0.1, 1.6, [`THE ${D} IS A STEP UP. FANS ARE EXCITED, AND A LITTLE SCARED.`, `ON PAPER WE'D BE ${ordinal(place)} OF ${n} IN THE ${D}. FANS WORRY WE'LL BE OVERMATCHED.`]);
+      else if (low) say('moving', -0.25, 1.5, [`FANS WORRY ABOUT LIFE AT THE BOTTOM OF THE ${D}.`, `ON PAPER WE'D BE ${ordinal(place)} OF ${n} IN THE ${D}. A HARD ROAD IN ${year}.`]);
+      else if (step >= S.realignStep) say('moving', 0.45, 1.6, [`A BIGGER STAGE IN THE ${D}. FANS CAN'T WAIT FOR ${year}.`, `THE ${D} IS A STEP UP, AND FANS THINK WE'RE READY FOR IT.`]);
+      else if (step <= -S.realignStep) say('moving', -0.3, 1.5, [`LEAVING ${from} FOR THE ${D}. SOME FANS CALL IT A STEP DOWN.`, `THE ${D} ISN'T ${from}. NOT EVERY FAN LIKES THE MOVE.`]);
+      else say('moving', 0.25, 1.4, [`THE ${D} IN ${year}: FANS THINK WE FIT RIGHT IN.`, `FANS ARE ALREADY PLANNING ROAD TRIPS IN THE ${D}.`]);
+    }
+  }
+  // Rivals joining or leaving, announced or this year.
+  for (const r of RIVALRIES.filter((x) => x.a === id || x.b === id)) {
+    const opp = r.a === id ? r.b : r.a;
+    const o = school(opp);
+    const oc = teamById(opp).conference;
+    const oNext = state.realign?.[opp] ?? oc;
+    if (oNext !== oc || mineNext !== conf) {
+      if (oNext === mineNext && oc !== conf && !isIndependent(mineNext)) say(`rivalMove:${opp}`, 0.35, 1.3, [`${o} AND US IN THE SAME CONFERENCE IN ${year}: THE ${r.name.toUpperCase()} BECOMES A LEAGUE GAME.`, `CONFERENCE RIVALS WITH ${o} STARTING IN ${year}. FANS LOVE IT.`], [opp]);
+      else if (oc === conf && oNext !== mineNext && !isIndependent(conf)) say(`rivalMove:${opp}`, -0.2, 1.1, [`THE ${r.name.toUpperCase()} STAYS ON THE SCHEDULE, BUT IT WON'T BE A CONFERENCE GAME IN ${year}.`, `SPLITTING UP WITH ${o} IN ${year}. THE RIVALRY DESERVED BETTER.`], [opp]);
+    } else if (gp < 4 && !over && !isIndependent(conf)) {
+      if (oc === conf && joinedFrom(state, opp)) say(`rivalMove:${opp}`, 0.3, 1.2, [`${o} IS IN THE ${C} NOW. THE RIVALRY MEANS EVEN MORE.`], [opp]);
+      else if (oc === conf && joinedFrom(state, id)) say(`rivalMove:${opp}`, 0.3, 1.2, [`JOINING ${o} IN THE ${C}. THE RIVALRY COUNTS IN THE STANDINGS NOW.`], [opp]);
+    }
+  }
+  // Newcomers to our conference, announced (the rivals said it already).
+  if (!isIndependent(conf) && mineNext === conf) {
+    const rivals = new Set(RIVALRIES.flatMap((x) => (x.a === id ? [x.b] : x.b === id ? [x.a] : [])));
+    const incoming = TEAMS.filter((x) => x.conference !== conf && state.realign?.[x.id] === conf && !rivals.has(x.id)).sort((a, b) => standingOf(state, b.id) - standingOf(state, a.id));
+    const top = incoming[0];
+    if (top) {
+      const many = incoming.length > 1;
+      const more = many ? ` AND ${count(incoming.length - 1)} MORE` : '';
+      if (standingOf(state, top.id) > standingOf(state, id)) say('confShake', -0.15, 1, [`${school(top.id)}${more} ${many ? 'JOIN' : 'JOINS'} THE ${C} IN ${year}. ${many ? 'MORE TEAMS' : 'ONE MORE TEAM'} IN THE WAY.`, `THE ${C} GETS TOUGHER IN ${year}: ${school(top.id)}${more} ${many ? 'ARE' : 'IS'} COMING.`], [top.id]);
+      else say('confShake', 0.1, 0.9, [`THE ${C} ADDS ${school(top.id)}${more} IN ${year}. FANS SIZE UP THE NEWCOMERS.`], [top.id]);
+    }
+  }
+  // Since the move: how many seasons in this conference.
+  if (isIndependent(conf)) return;
+  const prior = c.past.filter((r) => r.year < state.year);
+  let years = 1;
+  for (let i = prior.length - 1; i >= 0 && sameConf(state, prior[i].conf, conf); i--) years++;
+  if (years > S.realignYears || years > prior.length) return;
+  const from = prior[prior.length - years]?.conf;
+  const F = from?.toUpperCase();
+  const Y = count(years);
+  const done = over || state.phase === 'postseason';
+  if (done && champions(state).get(conf) === id) say('newConf', 0.8, 2.2, years === 1 ? [`${C} CHAMPIONS IN YEAR ONE. WHAT AN ENTRANCE.`, `FIRST SEASON IN THE ${C}, FIRST ${C} TITLE.`] : [`${C} CHAMPIONS IN YEAR ${Y}. THE MOVE PAID OFF.`, `YEAR ${Y} IN THE ${C}, AND THE TROPHY IS OURS.`]);
+  else if (pre && years === 1) {
+    const { place, n, low } = placeIn(state, id, members(conf, id));
+    if (place <= S.realignTop) say('newConf', 0.4, 1.3, [`YEAR ONE IN THE ${C}, AND FANS EXPECT TO CONTEND RIGHT AWAY.`, `ON PAPER, ${ordinal(place)} OF ${n} IN THE ${C}. FANS WANT A TITLE IN YEAR ONE.`]);
+    else if (low) say('newConf', -0.15, 1.2, [`YEAR ONE IN THE ${C}. FANS JUST HOPE WE HOLD OUR OWN.`, `ON PAPER, ${ordinal(place)} OF ${n} IN THE ${C}. A TOUGH WELCOME.`]);
+    else say('newConf', 0.15, 1, [`YEAR ONE IN THE ${C}. NEW ROAD TRIPS, NEW RIVALS.`, `ON PAPER, ${ordinal(place)} OF ${n} IN THE ${C}. NOW PLAY IT OUT.`]);
+  } else if (years === 1 && !over && rec.cw === 1 && rec.cl <= 1) say('newConf', 0.35, 1.2, [`THE FIRST ${C} WIN IS IN THE BOOKS.`, `WIN NO. 1 AS A ${C} MEMBER. MANY MORE TO COME.`]);
+  else if (years === 1 && !over && rec.cl >= 2 && rec.cw === 0) say('newConf', -0.45, 1.4, [`0-${rec.cl} IN THE ${C}. STILL LOOKING FOR THE FIRST LEAGUE WIN.`, `WELCOME TO THE ${C}: 0-${rec.cl} SO FAR.`]);
+  else if (over && years === 1 && rec.cw > rec.cl) say('newConf', 0.5, 1.5, [`A WINNING FIRST SEASON IN THE ${C}: ${rec.cw}-${rec.cl}. WE BELONG.`, `${rec.cw}-${rec.cl} IN YEAR ONE IN THE ${C}. FANS CAN'T WAIT FOR YEAR TWO.`]);
+  else if (over && years === 1 && rec.cl >= rec.cw + 2) say('newConf', -0.4, 1.4, [`${rec.cw}-${rec.cl} IN YEAR ONE IN THE ${C}. THE STEP UP WAS REAL.`, `A ROUGH FIRST SEASON IN THE ${C}. SOME FANS MISS THE ${F}.`]);
+  else if (gp >= 3 && rec.cw + rec.cl >= 2 && rec.cw > rec.cl) say('newConf', 0.4, 1.3, [`YEAR ${Y} IN THE ${C}, AND PROVING WE BELONG.`, `${rec.cw}-${rec.cl} IN THE ${C}. THE MOVE FROM THE ${F} WAS RIGHT.`]);
+  else if (gp >= 3 && rec.cl >= rec.cw + 2) say('newConf', -0.4, 1.3, [`YEAR ${Y} IN THE ${C}. THE STEP UP HAS BEEN HARD.`, `${rec.cw}-${rec.cl} IN ${C} PLAY. SOME MISS THE ${F}.`]);
+  else if (pre) say('newConf', 0.15, 1, [`YEAR ${Y} IN THE ${C}. NEW ROAD TRIPS, NEW RIVALS.`]);
+  // The old neighbors: this season's games against the conference we left.
+  if (!from || isIndependent(from)) return;
+  const old = teamResults(state, id).filter((r) => r.g.kind !== 'conf' && sameConf(state, teamById(r.opp).conference, from)).pop();
+  if (old) {
+    const o = school(old.opp);
+    if (old.won) say('oldConf', 0.35, 1.1, [`BEAT ${o}: BRAGGING RIGHTS OVER THE OLD ${F} NEIGHBORS.`, `THE OLD ${F} CROWD WATCHED US BEAT ${o}.`], [old.opp]);
+    else say('oldConf', -0.3, 1.1, [`LOST TO ${o}. THE OLD ${F} CROWD IS ENJOYING IT.`, `${o} BEAT US. THE ${F} GETS THE LAST LAUGH.`], [old.opp]);
   }
 }
 

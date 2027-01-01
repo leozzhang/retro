@@ -338,7 +338,7 @@ const lerpAwr = (pair: number[], awr: number) => lerp(pair[0], pair[1], clamp((a
 /** An input with nobody touching anything, except a steer and the sprint. */
 function steerInput(ax: Vec | null): Input {
   return {
-    mouse: { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0 },
+    mouse: { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0, flip: 0 },
     axis: () => ax ?? { x: 0, y: 0 },
     isDown: (...codes: string[]) => !!ax && codes.includes('ShiftLeft'),
     hit: () => false,

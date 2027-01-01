@@ -1322,8 +1322,8 @@ export class Play {
     const canThrow = !this.scramble && !qb.down;
     const m = input.mouse;
     // Throw type: the wheel steps it (up = more loft), 1 cycles it (trackpads).
-    if (canThrow && (this.aim || m.wheel) && m.wheel) {
-      const i = THROW_KINDS.indexOf(this.throwKind) - Math.sign(m.wheel);
+    if (canThrow && m.flip) {
+      const i = THROW_KINDS.indexOf(this.throwKind) - m.flip;
       this.throwKind = THROW_KINDS[clamp(i, 0, THROW_KINDS.length - 1)];
     }
     if (canThrow && input.hit('Digit1')) this.throwKind = THROW_KINDS[(THROW_KINDS.indexOf(this.throwKind) + 1) % THROW_KINDS.length];

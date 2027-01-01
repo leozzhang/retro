@@ -18,7 +18,7 @@ export class BotInput {
   ax: Vec = { x: 0, y: 0 };
   held = new Set<string>();
   hits = new Set<string>();
-  readonly mouse = { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0 };
+  readonly mouse = { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0, flip: 0 };
   axis(): Vec {
     return this.ax;
   }

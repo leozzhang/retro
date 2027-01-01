@@ -15,7 +15,7 @@ import { athleteName, generatedAthlete, type Squad } from '../data/depth';
 import { checkOffice } from './achievements';
 import { archiveSeason, storyWeek } from './career';
 import { archiveChronicle, seasonRows } from './program';
-import { applyRealign } from './realign';
+import { applyRealign, newcomerNews } from './realign';
 import { closeWhy, openWhy, spotlights } from './programStory';
 import { archiveCoaches, coachEdge, programXp, progressCoaches, unpricedEdge } from './coaching';
 import { carryConfidence, confidenceStep, type BreakoutEvent, type SparkReason } from './confidence';
@@ -429,6 +429,8 @@ function selection(state: SeasonState, week: number): void {
   state.news.push({ week, kind: 'postseason', teams: field, text: `PLAYOFF FIELD: ${field.map((id, i) => `${i + 1}. ${teamById(id).abbr}`).join(' ')}` });
   state.news.push({ week, kind: 'postseason', teams: [], text: `${bowls.length} bowl games set` });
   if (heisman) state.news.push({ week, kind: 'heisman', teams: [heisman.team], text: `${heisman.name} (${teamById(heisman.team).school}) wins the ${TROPHY}` });
+  // Teams in their first season in a new conference (season/realign.ts).
+  state.news.push(...newcomerNews(state, week));
 }
 
 /** The season's rows with each team's story facts (season/programStory.ts). */

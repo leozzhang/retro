@@ -122,7 +122,7 @@ describe('route running', () => {
   const offR = rosterFor(UGA);
   const defR = rosterFor(BAMA);
   const idle = {
-    mouse: { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0 },
+    mouse: { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0, flip: 0 },
     axis: () => ({ x: 0, y: 0 }), isDown: () => false, hit: () => false, endStep: () => {},
   } as unknown as Input;
   const cam = new Camera();
@@ -513,7 +513,7 @@ describe('kick timing meter', () => {
   const roster = rosterFor(team);
   const other = rosterFor(BAMA);
   const idle = {
-    mouse: { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0 },
+    mouse: { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0, flip: 0 },
     axis: () => ({ x: 0, y: 0 }),
     isDown: () => false,
     hit: () => false,
@@ -745,7 +745,7 @@ describe('playbook', () => {
       press: {}, los: 35, ballY: MID, flip, rng: mulberry32(1),
     });
   const idle = {
-    mouse: { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0 },
+    mouse: { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0, flip: 0 },
     axis: () => ({ x: 0, y: 0 }), isDown: () => false, hit: () => false, endStep: () => {},
   } as unknown as Input;
   const cam = new Camera();
@@ -1020,7 +1020,7 @@ describe('run blocking', () => {
   const defR = rosterFor(BAMA);
   const book = (id: string) => PLAYBOOK.find((p) => p.id === id)!;
   const idle = {
-    mouse: { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0 },
+    mouse: { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0, flip: 0 },
     axis: () => ({ x: 0, y: 0 }), isDown: () => false, hit: () => false, endStep: () => {},
   } as unknown as Input;
   const cam = new Camera();

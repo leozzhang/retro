@@ -31,7 +31,7 @@ import { LABELS, TROPHY_SHORT_UP } from '../data/world';
 export type Tone = 'hope' | 'worry' | 'calm';
 
 /** What a point is about. The page shows at most one per group while other groups have something to say. */
-export type Group = 'results' | 'race' | 'coach' | 'players' | 'rivals' | 'peers' | 'history' | 'offseason' | 'texture' | 'why';
+export type Group = 'results' | 'race' | 'coach' | 'players' | 'rivals' | 'peers' | 'history' | 'realign' | 'offseason' | 'texture' | 'why';
 
 export interface TalkingPoint {
   /** -1 (worry) .. 1 (hope). */
@@ -119,7 +119,8 @@ const GROUP: Record<string, Group> = {
   peer: 'peers', oldCoach: 'peers', poached: 'peers',
   why: 'why',
   trend: 'history', glory: 'history', drought: 'history', natDrought: 'history', playoffWait: 'history', firstPlayoff: 'history',
-  newConf: 'history', bowlStreak: 'history', bowlDrought: 'history', best: 'history', heismanLore: 'history', milestone: 'history',
+  newConf: 'realign', moving: 'realign', rivalMove: 'realign', confShake: 'realign', oldConf: 'realign',
+  bowlStreak: 'history', bowlDrought: 'history', best: 'history', heismanLore: 'history', milestone: 'history',
   class: 'offseason', fiveStar: 'offseason', inState: 'offseason', draft: 'offseason', firstPick: 'offseason', draftHaul: 'offseason',
   draftStreak: 'offseason', firstRounder: 'offseason', early: 'offseason', noPicks: 'offseason', portal: 'offseason', portalIn: 'offseason',
   last: 'texture', close: 'texture', streak: 'texture', scoring: 'texture', home: 'texture', badLoss: 'texture', bigWin: 'texture',
