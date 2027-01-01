@@ -68,6 +68,10 @@ const AIR_RAID = [
   // its own: four wide
   'spread-mesh', 'spread-y-cross', 'spread-smash', 'spread-mills', 'spread-texas', 'spread-outs',
   'spread-bubble', 'trips4-y-corner', 'trips4-stick', 'trips4-sail',
+  // batch 8: Levels, Hank, Scissors, the verticals that cross, double moves and the Now and Out RPOs
+  'levels', 'spread-levels', 'trips4-hank', 'scissors', 'bunch-scissors', 'switch-verts', 'spread-switch',
+  'spread-double-posts', 'spread-sluggo', 'trips4-stick-nod', 'spread-bubble-go', 'spread-rpo-now', 'trips-rpo-out',
+  'trey-duo', 'trips4-y-option', 'trips-y-option', 'choice', 'spread-choice', 'jet-rpo',
 ];
 
 /**
@@ -83,6 +87,9 @@ const SPREAD_OPTION = [
   // its own
   'split-zone-read', 'split-iz', 'split-counter', 'split-bubble', 'split-post-wheel', 'pistol-zone-read',
   'trey-zone-read', 'wing-zone-read',
+  // batch 8: the dropbacks it lacked, the split-back RPOs and a Yankee off the pistol mesh
+  'levels', 'trey-levels', 'scissors', 'trips-bubble-go', 'pistol-yankee', 'rpo-now', 'counter-bubble',
+  'split-arrow', 'split-now', 'rpo-bender', 'jet-sweep', 'trips-jet-iz', 'jet-rpo',
 ];
 
 /**
@@ -98,6 +105,9 @@ const POWER = [
   // its own
   'weak-i-duo', 'weak-i-pa-cross', 'i-smash', 'wing-duo',
   'wing-pa-cross',
+  // batch 8: Yankee off the I, RPOs from two backs, a quarters beater, double moves and quick outs
+  'i-yankee', 'heavy-yankee', 'ace-yankee', 'strong-i-scissors', 'i-sluggo', 'i-outs', 'i-iso-slant', 'weak-i-glance',
+  'i-hank', 'sb-jet-sweep', 'wildcat-power', 'wildcat-counter', 'i-flea-flicker', 'jet-pa-post', 'sb-scissors', 'ace-double-posts',
 ];
 
 export const STYLES: Record<OffStyle, StyleDef> = {
@@ -115,6 +125,10 @@ export const STYLES: Record<OffStyle, StyleDef> = {
       'trey-iz', 'trey-duo', 'trey-counter', 'wing-split-zone', 'qb-counter', 'counter-glance', 'rpo-arrow',
       'rpo-fade', 'trey-glance', 'wing-pop', 'trey-smash', 'trey-dagger', 'bunch-snag', 'bunch-whip', 'fade-out',
       'out-up', 'trips-bubble', 'trey-pa-dig', 'pistol-duo',
+      // batch 8
+      'levels', 'trey-levels', 'scissors', 'trips-bubble-go',
+      'pistol-yankee', 'rpo-now', 'trips-rpo-out', 'duo-arrow', 'counter-bubble', 'choice', 'rpo-bender',
+      'jet-sweep', 'trips-jet-iz', 'jet-pa-post', 'jet-rpo', 'flea-flicker',
     ],
     personnel: { 10: [0.02, 0.15], 11: [0.65, 0.95], 12: [0.02, 0.2] },
     calls: { rpo: 3, insideZone: 2, gap: 1.5, quick: 1.5, dropback: 1.2, screen: 1, shot: 0.6, pa: 0.6, read: 0.6, qbRun: 0.4, perimeter: 0.4, draw: 0.4, outsideZone: 0.4, boot: 0.3 },
@@ -134,6 +148,9 @@ export const STYLES: Record<OffStyle, StyleDef> = {
       'ace-wide-zone', 'pistol-ace-oz', 'pistol-duo', 'ace-counter', 'strong-i-power', 'strong-i-toss', 'heavy-iso',
       'heavy-power', 'ace-pa-dig', 'strong-i-cross', 'y-leak', 'wing-boot', 'zone-keeper', 'heavy-max',
       'ace-out-up', 'slip-screen', 'sb-quick', 'ace-hitches',
+      // batch 8
+      'ace-levels', 'i-hank', 'sb-scissors', 'strong-i-scissors', 'ace-double-posts', 'strong-i-stick-nod', 'i-sluggo',
+      'i-yankee', 'ace-yankee', 'i-iso-slant', 'i-outs', 'sb-jet-sweep', 'jet-pa-post', 'wildcat-power', 'sb-flea-flicker',
     ],
     personnel: { 11: [0.4, 0.65], 12: [0.18, 0.4], 21: [0.1, 0.3], 22: [0, 0.1] },
     calls: { outsideZone: 2, gap: 2, insideZone: 1.2, pa: 2, boot: 1.2, dropback: 1.5, quick: 1, shot: 0.8, perimeter: 0.6, screen: 0.6, rpo: 0.3 },

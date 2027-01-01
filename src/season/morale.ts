@@ -342,7 +342,7 @@ const TEAM_TEXT: Record<TeamMoodPart, [string, string]> = {
   bowlEligible: ['BOWL BOUND', 'BOWL BOUND'],
   postseasonWin: ['BOWL WIN', 'BOWL WIN'],
   playoff: ['IN THE PLAYOFF', 'IN THE PLAYOFF'],
-  call: ['LIKED YOUR DECISION', 'UPSET BY YOUR DECISION'],
+  call: ['LIKED YOUR CALL', 'UPSET BY YOUR CALL'],
 };
 
 /** A driver must be at least this big to be the reason; otherwise he's settled. */
@@ -372,7 +372,7 @@ export function moraleReason(ctx: MoraleContext, a: Athlete, m: number): { drive
     case 'coach':
     {
       const mk = ctx.ts?.progress?.[a.id]?.mk;
-      if (mk === 'call') return { driver: pick, text: up ? 'LIKED YOUR DECISION' : 'UPSET BY YOUR DECISION' };
+      if (mk === 'call') return { driver: pick, text: up ? 'LIKED YOUR CALL' : 'UPSET BY YOUR CALL' };
       const fits = mk && (mk === 'job' || mk === 'promised') === up;
       return { driver: pick, text: COACH_TEXT[fits ? mk : up ? 'job' : 'bench'] };
     }

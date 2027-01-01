@@ -14,10 +14,10 @@ How plays are built (formations, concepts, reads, blocking) is in [PLAYBOOK.md](
 | Air Raid | 13 |
 | Power | 1 |
 
-Every style has its own book. Batch 1 (batch 6 in `plays.ts`) built the Spread RPO (66 plays) and Pro (57) books; batch 2 (`BATCH_7`) built the Air Raid (56), Spread Option (59) and Power (55) books.
+Every style has its own book. Batch 1 (batch 6 in `plays.ts`) built the Spread RPO (66 plays) and Pro (57) books; batch 2 (`BATCH_7`) built the Air Raid (56), Spread Option (59) and Power (55) books. Batch 3 (`BATCH_8`) deepened all five, to 71–82 plays each.
 
 ## The library and the books
-**The library (`PLAYBOOK`, `src/data/plays.ts`)** holds every play, 121 in all. `LEGACY` is the original 62; batch 6 adds 36 for the Spread RPO and Pro books, and batch 7 adds 23 for the Air Raid, Spread Option and Power books.
+**The library (`PLAYBOOK`, `src/data/plays.ts`)** holds every play, 170 in all. `LEGACY` is the original 62; batch 6 adds 36 for the Spread RPO and Pro books, batch 7 adds 23 for the Air Raid, Spread Option and Power books, and batch 8 adds 49 across all five.
 
 **Style books (`STYLES` in `src/data/offStyles.ts`):** each style lists its play ids, so a whole book reads in one place.
 - `styleBook(style)` returns a style's book.
@@ -87,7 +87,7 @@ The test also holds every book to the rules below. **A play can't ship with tags
 
 ## The book rules (tested)
 Every style book must have:
-- 55–75 plays
+- 55–90 plays
 - a sneak
 - 2+ short-yardage plays
 - 3+ screens
@@ -119,13 +119,43 @@ FBS-wide charting of formations and concepts isn't public. So a style is defined
 **What's approximate:**
 - Personnel shares are shares of the book, not of snaps. The `calls` weights set how often a family gets called in replays.
 - Route shapes for fade, whip, arrow, out-and-up, slip and leak come from coaching texts. The NFL tracking sample in `analysis/` has none of them.
-- There's no crack block or option route yet. A crack toss and Y-option wait on those mechanics, and so do the midline read and the triple option.
+- There's no crack block yet, so no crack toss. The midline read and the triple option also wait on their mechanics.
 - The speed option runs only from the pistol. From the gun the back starts level with the QB on the far side, crosses his face and takes the ball at the mesh, with no pitch relationship (7–8% success in the film). A gun speed option needs the back aligned to the option side.
 
 ## What each batch 2 book is
 - **Air Raid:** a small dropback book from 2x2 and 3x1. It's the spread book's 25 passes plus its own four-wide sets: Gun Spread (10, 2x2) and Gun Trips 4-Wide (10, 3x1). It has few runs (IZ, Zone Read, Split Zone, Counter, the draw, QB runs), a light RPO menu, and no TE or under-center sets except the sneak. Its own plays are Spread Mesh, Y-Cross, Smash, Mills, Texas, Quick Outs and Bubble, plus Trips Y-Corner (the one new concept), Y-Stick and Sail.
 - **Spread Option:** the read game. Zone read from the gun, the pistol, the trey and the wing; Power Read, the speed option, QB Counter, QB Power and the QB draw; and the RPOs. Its dropback menu is thinner than the Spread RPO's (no Mills, Y-Cross, Texas, Snag, Go Out), and it has no 12 personnel. Its own plays come from Gun Split (20: the RB weak, the H strong): Split Zone Read and Split Zone Lead (the H leads), Split Counter (the H kicks out, the guard leads), Split Bubble and Split Post Wheel (the H wheels). Also Pistol, Trey and Wing Zone Read (the wing's slice skips the key and blocks the next man out, the bluff).
 - **Power:** downhill from the I. The pro book's gap runs, play action from the I and max protection, without its wide zone, boots and naked game. Plus Counter GT, Trey Duo and Trey Counter from the gun. Its own plays come from Weak I (21) and I-Form Wing (22): Weak I Duo, Weak I PA Cross, I-Form Smash, Wing Duo and Wing PA Cross.
+
+## What batch 8 added
+More passing, RPO and play action in every book, plus the run game's missing pieces: jet motion, the wildcat and the flea flicker. The mechanics are in [PLAYBOOK.md](PLAYBOOK.md), "Batch 8 mechanics".
+- **New concepts:**
+  - dropback: Levels, Hank, Scissors, Y-Option and Choice (option routes)
+  - shots: Double Posts, Switch Verts, Sluggo-Seam, Stick Nod, Bubble Go, the flea flicker
+  - play action: Yankee
+  - RPOs: Now (hitch), Out, the Bender and the Jet RPO
+  - the jet sweep
+- **By book:**
+  - **Air Raid:** Levels, Hank and Scissors; Y-Option and Choice, its signature; Switch Verts, Double Posts, Sluggo, Stick Nod and Bubble Go; three RPOs (Now, Out, Jet).
+  - **Spread RPO:** the Now, Out, Duo Arrow, Counter Bubble and Bender RPOs; the jet game (Jet Sweep, Jet Fake Zone, Jet PA Post, Jet RPO); Pistol Yankee; Choice; the gun flea flicker.
+  - **Spread Option:** Levels, Scissors and Bubble Go for its thin dropback menu; Split (20) RPOs; the jet sweep and Jet Fake Zone; the Bender.
+  - **Pro Style:** Yankee from the I and Ace; Levels, Scissors, Hank, Double Posts, Stick Nod and Sluggo under center; a 21-personnel RPO (I-Form Iso Slant); the singleback jet sweep; Wildcat Power; the singleback flea flicker.
+  - **Power:** Yankee from the I, Ace and Heavy; the Weak I Glance RPO; Scissors and Sluggo off its run looks; Strong I Hank; Wildcat Power and Counter; the I-Form flea flicker; the jet sweep under center.
+- **How it was balanced:** film BOOKS means stay at 50–54%.
+  - Trips Hank (80%: Z's curl against every zone) was cut, since Trips 4-Wide Hank covers the concept.
+  - Y-Option's #2 runs a flat, as in the real concept, where the first build's seam made it three verticals.
+  - Stick Nod's #1 runs a comeback to hold the corner, and its tags follow the film: it beats Cover 2 and is stopped by Cover 3.
+- **Sources:**
+  - Y-Cross and the flea flicker: Throw Deep Publishing
+  - Yankee: USA Football
+  - Y-Stick and the nod: Emory Wilhite
+  - 20 and 21 personnel RPOs and the Bender: Coach Kou
+  - the glance tunnel: the Stanford Daily
+- **Left for later:**
+  - A Run-and-Shoot style (10 personnel, option routes everywhere) is now cheap to build.
+  - The double pass and the hook and lateral need a thrower other than the QB.
+  - The wildcat's split QB draws no defender.
+  - The diagram draws the jet route from the receiver's split, not the spot he's snapped at.
 
 ## Balancing: where a play should work, and where it shouldn't
 A play is balanced when it works against the looks it's built to beat and fails against the ones that stop it. Its average says little. A play that's good against everything is a cheat, and the learning defense will have nothing to read. A play that's mediocre against everything is filler. The tools, in the order to use them:

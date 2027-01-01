@@ -1,4 +1,4 @@
-import { ROUTES, type PlayDef, type Pull } from '../data/plays';
+import { routeBranches, ROUTES, type PlayDef, type Pull } from '../data/plays';
 import { FIELD_W } from '../engine/constants';
 import { clamp } from '../engine/math';
 import { alignY, resolvePlay, type ResolvedPlay } from '../game/resolvePlay';
@@ -71,7 +71,7 @@ export function drawMiniPlay(g: CanvasRenderingContext2D, p: PlayDef, b: Box, fl
     if (rn === 'block' && a.mode === 'split') continue; // a split-out blocker is pinned to the edge instead
     ys.push(y0);
     const side = Math.sign(by - y0) || rp.strongSign;
-    if (rn) for (const [dn, ins] of ROUTES[rn].pts) {
+    if (rn) for (const [dn, ins] of routeBranches(ROUTES[rn]).flat()) {
       ys.push(y0 + ins * side);
       xs.push(Math.min(a.dx + dn, 40));
     }
@@ -109,27 +109,30 @@ export function drawMiniPlay(g: CanvasRenderingContext2D, p: PlayDef, b: Box, fl
     const side = Math.sign(by - y0) || rp.strongSign;
     g.strokeStyle = col;
     g.lineWidth = def.run ? 2 : 1;
-    g.beginPath();
-    g.moveTo(sx(x0), sy(y0));
-    let px = x0;
-    let py = y0;
-    let lx = x0;
-    let ly = y0;
-    for (const [dn, ins] of def.pts) {
-      lx = px;
-      ly = py;
-      px = Math.min(x0 + dn, 40);
-      py = clamp(y0 + ins * side, 1, FIELD_W - 1);
-      g.lineTo(sx(px), sy(py));
-    }
-    g.stroke();
-    g.lineWidth = 1;
-    if (def.cont) {
-      const vx = px - lx;
-      const vy = py - ly;
-      const l = Math.hypot(vx, vy) || 1;
-      const s = def.run ? 4 : 3;
-      g.fillRect(Math.round(sx(px + (vx / l) * 0.8)) - 1, Math.round(sy(py + (vy / l) * 0.8)) - 1, s, s);
+    // An option route draws each branch off its stem, each ending in an arrow.
+    for (const pts of routeBranches(def)) {
+      g.beginPath();
+      g.moveTo(sx(x0), sy(y0));
+      let px = x0;
+      let py = y0;
+      let lx = x0;
+      let ly = y0;
+      for (const [dn, ins] of pts) {
+        lx = px;
+        ly = py;
+        px = Math.min(x0 + dn, 40);
+        py = clamp(y0 + ins * side, 1, FIELD_W - 1);
+        g.lineTo(sx(px), sy(py));
+      }
+      g.stroke();
+      g.lineWidth = 1;
+      if (def.cont || def.choice) {
+        const vx = px - lx;
+        const vy = py - ly;
+        const l = Math.hypot(vx, vy) || 1;
+        const s = def.run ? 4 : 3;
+        g.fillRect(Math.round(sx(px + (vx / l) * 0.8)) - 1, Math.round(sy(py + (vy / l) * 0.8)) - 1, s, s);
+      }
     }
   }
 

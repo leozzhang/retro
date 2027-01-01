@@ -173,17 +173,21 @@ describe('signing day and arrival', () => {
     startOffseason(s);
     const rs = s.recruiting!;
     const u = s.config.userTeamId;
-    // A group with an uncommitted prospect we built interest with; pretend Texas's coach there was ours
-    // when the carousel opened: he has moved from us to Texas.
+    // A group with an uncommitted prospect we built interest with; pretend another school's coach there was ours
+    // when the carousel opened: he has moved from us to that school.
     const open = (id: string, m: Record<string, number>) => !rs.commits[id] && !rs.signed[id] && (m[u] ?? 0) > 0;
     const first = Object.entries(rs.interest).find(([id, m]) => open(id, m))!;
     const g = groupOf(prospect(first[0])!.pos);
     // No chairs open: an open chair still lists the coach who left it, and doesn't count as his.
-    s.carousel = { ...(s.carousel ?? { offers: {}, declined: {}, talks: {}, talksLeft: 0, moved: [], log: [] }), open: [], was: { [`${u}:${g}`]: staffFor(s, 'texas')[g].id } };
+    // Texas, or the first school whose coach there sits in no other chair (a chair he left still lists him
+    // until the carousel fills it, and this clears the open chairs).
+    const chairs = (id: string) => TEAMS.filter((t) => staffFor(s, t.id)[g].id === id).length;
+    const to = ['texas', ...TEAMS.map((t) => t.id)].find((t) => t !== u && chairs(staffFor(s, t)[g].id) === 1)!;
+    s.carousel = { ...(s.carousel ?? { offers: {}, declined: {}, talks: {}, talksLeft: 0, moved: [], log: [] }), open: [], was: { [`${u}:${g}`]: staffFor(s, to)[g].id } };
     const worked = Object.entries(rs.interest).filter(([id, m]) => open(id, m) && groupOf(prospect(id)!.pos) === g).map(([id]) => id);
     expect(worked.length).toBeGreaterThan(0);
     const carried = carriedInterest(s);
-    for (const id of worked) expect(carried[id]?.texas).toBeCloseTo(RECRUITING.carry.group * rs.interest[id][u], 1);
+    for (const id of worked) expect(carried[id]?.[to]).toBeCloseTo(RECRUITING.carry.group * rs.interest[id][u], 1);
     const was = { ...RECRUITING.carry };
     RECRUITING.carry.group = 0;
     RECRUITING.carry.head = 0;

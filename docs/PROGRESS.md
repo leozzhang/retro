@@ -1,6 +1,85 @@
 # Progress
 
-_Last updated: 2026-12-31_
+_Last updated: 2027-01-01_
+
+## Batch 8 visual review: every new play watched in the real game (2027-01-01)
+- **A play viewer** (`npm run playreel`, `src/game/playReel.ts`, `scripts/play-reel.mjs`; dev only):
+  - It plays `REEL=play:call[:pull|give]` in headless Chrome through the real game, presnap motion included.
+  - Each play gives a contact sheet of frames and a paths plot (dashed before the snap, a dot every half second) in `reel/` (gitignored).
+  - Every batch 8 play was watched against Cover 3, and the option routes against man too.
+- **Fixed (mechanics):**
+  - **Route lines** go away once a man goes in motion (`drawPlay`).
+  - **The jet sweep's lead back** ran toward the jet man's side first. His lead was mapped onto the jet's track at depths it doesn't reach. He now goes straight for the edge (`JET.lead`).
+  - **Jet motion** drops to its depth first and then runs flat (`JET.look`). Aimed straight at the spot, he arrived still drifting back and dipped at the mesh. The snap still comes at 0.72–0.77 s.
+  - **The jet fake** (and `jetFlat` on a give) is carried out: `RouteDef.fake`. He used to turn and block at the tackle the moment the back had it.
+  - **The flea flicker** held the pitch only 0.55 s, and nobody visibly bit. Now the back presses 1.5 yd and pitches at 0.8 s, and biting backers and robbers play the run until they see the pitch (`FLEA.see`). Deep defenders are exempt: held too, they made the Gun Flea a 62% call.
+    - Film: 49 / 33 / 37% (Gun, Singleback, I), against 41 / 32 / 51% before.
+  - **Option routes:** a leverage branch flattens 10 yd and stops. It used to drag across the whole field.
+  - **Every run: the QB** carries out a boot fake away from the run after the handoff (`CARRY_OUT`). He used to run downfield as a blocker. RUNFIT mean 5.13 ypc either way.
+  - **Pulled RPOs:** the back carries his fake to the line and stays in to block. He used to run 15 yd downfield.
+- **Fixed (plays):**
+  - Spread Levels' backside is Double Hitch: the two short ins crossed at the same depth.
+  - I-Form Hank is Strong I Hank: the FB's flat went weak from the I.
+  - Pistol Yankee's slot runs a flat (new concept `post-flat`) instead of blocking a backer downfield.
+- **Checks:**
+  - **Film (full, filmPayoff regenerated: commit it):** books 54 / 50 / 50 / 51 / 50, and the flags are the batch's.
+  - **Audit:** the jet sweeps' lead holds the force 29–40%, like the Lead Toss's FB (36%).
+  - **Balance:** RUN ALL 5.0 / 4.5 ypc (4.9 / 4.5), ADAPT within noise.
+  - **Drives:** 1.51 points a drive (1.54).
+  - **Season:** FLAGS none.
+  - The engineDrive kick test is reseeded to [1, 2, 10, 16, 18].
+- **Old route shapes seen but left alone** (changing them moves every old film row):
+  - `flat`, `checkFlat` and `swing` keep climbing diagonally past the numbers.
+  - The slant carries on at 45°.
+  - Double Out runs both outs at the same depth.
+  - Linemen climb to the second level on RPO pulls.
+- **Next:** clean up each play's diagram (the jet drawn from his split, option branches, the flea's pitch back).
+
+## Batch 8: deeper playbooks, option routes, jet motion, the wildcat, the flea flicker (2026-12-31)
+- **49 new plays** (the library is now 170), spread over all five books, which grow to 71–82 plays each. The book rule is now 55–90. The list by book is in PLAYBOOKS.md, "What batch 8 added".
+- **New concepts:**
+  - passing: Levels, Hank, Scissors, Double Posts, Switch Verts, Sluggo-Seam, Stick Nod, Bubble Go
+  - play action: Yankee
+  - RPOs: Now, Out, Duo Arrow, Counter Bubble, Split (20) Arrow and Now, the I-Form Iso Slant, the Weak I Glance, and the Bender
+- **New mechanics** (PLAYBOOK.md, "Batch 8 mechanics"):
+  - **Option routes** (`RouteDef.choice`, `OPTION` in `sim/ai.ts`): Y-Option and Choice read man leverage or sit down in zone; the Bender reads the middle of the field.
+  - **Jet motion** (`PlayDef.motion`, `JET` in `game/playState.ts`): in the live game and PLAY DEFENSE the snap key sends the jet man, and the ball is snapped as he arrives. Headless, he's put at his spot at the snap.
+  - **A carrier other than the back** (`PlayDef.carrier`): Jet Sweep, Jet Fake Zone, Jet PA Post, Jet RPO.
+  - **The wildcat** (`directSnap`, the Wildcat formation): Power and Counter.
+  - **The flea flicker** (`read: 'flea'`, `FLEA`): from the gun, singleback and the I.
+- **Film room** (FILM_BASE diff):
+  - Every old play's row is byte-identical.
+  - Book means are 54 / 50 / 49 / 51 / 50 (Air Raid / Spread RPO / Spread Option / Pro / Power), against 53 / 50 / 49 / 52 / 51 before.
+  - BOOK FAMILY flags are down from 5 to 2 (the old quick-game ones).
+  - `src/data/filmPayoff.ts` is regenerated: commit it.
+- **Balanced by hand:**
+  - Trips Hank cut (80%).
+  - Y-Option's #2 runs a flat, not a seam (it was playing as three verticals).
+  - Stick Nod's #1 runs a comeback, and the concept is retagged to what the film shows: it beats Cover 2 and is stopped by Cover 3.
+  - Bunch Scissors and Switch Verts moved out of Spread RPO; Jet PA Post, Singleback Scissors and Ace Double Posts moved into Power.
+- **Jet sweep runfit:** 4.3 ypc with 25% stuffs from the gun, 5.0 with 29% under center (Toss 5.9, Pin-Pull 3.9).
+- **Engine and season:**
+  - `npm run balance`: outside the BOOK, ADAPT and RUN ALL rows, no line changed (the new plays add their own rows). ADAPT is within noise.
+  - `npm run drives` (240 games): snap success is flat (48.6% → 48.8%). Points a drive fell from 1.63 to 1.54, from fewer deep throws: 20+ air is 18% of attempts, nearer the FBS 13%. By style, Pro fell from 2.09 to 1.78 and is no longer far ahead; Spread RPO went from 1.30 to 1.18.
+  - `npm run season`: FLAGS none. USER GAMES on real schedules: 24.4 points (23.7 before).
+  - UI tour on the game screens and the playbook: 0 flags.
+- **Fixes on the way:**
+  - The morale reasons LIKED / UPSET BY YOUR DECISION were over the 18-character limit; they're now YOUR CALL.
+  - Tests whose seeds moved got new seeds or a sturdier fixture (engineDrive's kicks, recruiting's carried interest).
+  - The userdef catch-point test skips RPO throws, where run blockers can knock its teleported defender off the ball.
+- **Known:**
+  - New per-play flags at the library's usual levels: Levels, Trey Levels and Switch Verts (45–49%, like Drive and Curl Flat); the Now and Arrow RPO pull rows (50–55%, like RPO Arrow).
+  - The Pro and Power RPOs are weak when pulled (23–24%).
+  - Spread RPO is the weakest engine offense (1.18 points a drive): worth a look at its RPO-heavy calls.
+  - The wildcat's split QB draws no defender.
+  - Replays keep the headless jet, because live motion would change the rng.
+  - The diagram draws the jet route from the receiver's split.
+  - The full `npm test` times out coaching and moments on this machine at the baseline too; they pass alone.
+- **Next:**
+  - A Run-and-Shoot style (10 personnel, option routes everywhere).
+  - The double pass and the hook and lateral (a second thrower).
+  - A defender on the wildcat's QB.
+  - Check in the browser: Y-Option against man and zone, the jet's timing, the flea flicker.
 
 ## Clickable names everywhere, to where the person is now (2026-12-31)
 - The registry's story lines link names (a teammate who started for an injured starter, the schools), former players included: an alum's name opens his ALUMNI plaque. The plaque's moment lines link the same way; his name links to his registry page while he's on a roster, and "NOW: ... COACH" to that staff card.

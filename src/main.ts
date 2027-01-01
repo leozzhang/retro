@@ -54,6 +54,7 @@ async function boot(): Promise<void> {
   const game = new Game();
   if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game; // console debugging
   if (import.meta.env.DEV) void import('./game/uiTour').then((m) => m.installTour(game));
+  if (import.meta.env.DEV) void import('./game/playReel').then((m) => m.installReel(game));
   // Live-tune the aim feel and CONF.shakenLag; music.next() skips a track, music.history() shows the shuffle.
   if (import.meta.env.DEV) Object.assign(window, { AIM_FEEL, USER_AIM, PLATFORM, QB_CURVE, QB_TEST, ARC_SIGHT, CONF, music });
   let acc = 0;

@@ -31,6 +31,13 @@ export type RouteName =
   | 'comeback' | 'flat' | 'drag' | 'wheel' | 'swing' | 'bubble' | 'block'
   | 'cross' | 'glance' | 'smoke' | 'tunnel'
   | 'fade' | 'whip' | 'arrow' | 'outUp' | 'slip' | 'leak'
+  | 'shortIn' | 'sluggo' | 'stickNod' | 'bubbleGo' | 'switch'
+  // Option routes: a stem, then a branch picked at its top (`RouteDef.choice`)
+  | 'option' | 'bender'
+  // Jet motion (`PlayDef.motion`): drawn from the spot he's at when the ball is snapped, running full speed across
+  | 'jet' | 'jetFake' | 'jetFlat'
+  // The flea flicker's back: take the handoff, two steps at the line, then pitch it back to the QB
+  | 'fleaRun'
   // Back routes
   | 'checkFlat' | 'screen' | 'angle'
   // RB run paths and play-action fakes
@@ -54,6 +61,8 @@ export interface RouteDef {
   thenBlock?: boolean;
   /** RB run path: drawn bold on play cards, and its last point marks the hole. */
   run?: boolean;
+  /** Carried out on a run (the jet's fake, his flat on a give): he finishes it after the handoff instead of turning to block. */
+  fake?: boolean;
   /** Seconds after the snap before the route starts (screens, the draw, check-releases). */
   delay?: number;
   /** Pass-block during the delay (screens, check-releases, the draw's fake set). */
@@ -72,6 +81,20 @@ export interface RouteDef {
   look?: number;
   /** Straight-line routes: he looks over his shoulder only this many yards downfield (go, seam). */
   lookDepth?: number;
+  /**
+   * An option route: `pts` is the stem, and near its top he takes one of these branches (`sim/ai.ts`,
+   * `OPTION`), each in the same frame as `pts`. 'leverage' reads the man over him (man: away from his
+   * leverage; zone: sit in the hole, or slide away from the nearest defender); 'safety' reads the middle of
+   * the field (open: `in`; a safety in the middle: `out`).
+   */
+  choice?: { mode: 'leverage' | 'safety'; in: [number, number][]; out: [number, number][]; sit?: [number, number][] };
+}
+
+/** Every path a route can take, as point lists from the alignment: one, or an option route's branches after its stem. */
+export function routeBranches(def: RouteDef): [number, number][][] {
+  if (!def.choice) return [def.pts];
+  const c = def.choice;
+  return [c.in, c.out, ...(c.sit ? [c.sit] : [])].map((b) => [...def.pts, ...b]);
 }
 
 /**
@@ -170,6 +193,38 @@ export const ROUTES: Record<RouteName, RouteDef> = {
   slip: { pts: [[0.5, -2.5], [1, -6]], cont: false, delay: 0.8, delayBlock: true, look: 0 },
   // Leak: block on the fake, then release late across the field behind the flow (the boot's Y-leak).
   leak: { pts: [[3, 1], [8, 6], [14, 14], [16, 30]], cont: true, delay: 0.9, delayBlock: true },
+
+  // Batch 8 (docs/PLAYBOOKS.md). Shapes follow the coaching texts, like batch 6's.
+  // Short in: the under route of Levels, a 5-yd in that flattens across the hooks.
+  shortIn: { pts: [[5, 0], [6, 4], [6.5, 14]], cont: true },
+  // Sluggo: sell the slant for three steps, then turn it up the numbers past a corner who jumps it.
+  sluggo: { pts: [[2, 0], [4, 2.2], [7, 1.2], [45, -2.5]], cont: true, look: 3, lookDepth: 10 },
+  // Stick-nod: sit down at 6 like the stick, then turn it up the seam behind the flat-footed backer.
+  stickNod: { pts: [[5.5, 0], [6.5, 1], [10, 0.5], [45, -0.5]], cont: true, look: 3, lookDepth: 10 },
+  // Bubble go: a step back into the bubble, then straight up the field past the defender who came up for it.
+  bubbleGo: { pts: [[-1, -2], [0, -3], [6, -2.5], [45, -2]], cont: true, look: 3, lookDepth: 10 },
+  // Switch: the outside man releases inside and becomes the seam; the slot wheels outside him.
+  switch: { pts: [[2, 2.5], [7, 6.5], [45, 7.5]], cont: true, lookDepth: 12 },
+  // Option (Y-Option, Choice): a 6-yd stem at the man over him, then in or out, flattening away from him for 10 yd
+  // and no further (a leverage branch ends there; `takeOption`), or sit down in the hole.
+  option: {
+    pts: [[5, 0]], cont: false,
+    choice: { mode: 'leverage', in: [[6.5, 2.5], [7, 10]], out: [[6.5, -2.5], [7, -10]], sit: [[6, 0], [5.5, 0.4]] },
+  },
+  // Bender: the slot's seam bends to the open middle against two safeties, or away from a single one.
+  bender: {
+    pts: [[3, 0.5], [9, 1]], cont: false,
+    choice: { mode: 'safety', in: [[15, 5], [35, 10]], out: [[16, -0.5], [45, -1.5]] },
+  },
+  // Jet motion's paths, from his spot at the snap (`JET` in game/playState.ts) with "inside" toward the ball:
+  // the sweep takes the handoff or the pop at full speed and gets to the far edge (`aimPerimeter`).
+  jet: { pts: [[0.2, 4], [0.6, 9], [3, 13.5], [8, 15]], cont: true, run: true },
+  // The fake: carry out the sweep without the ball, pulling the flow with him.
+  jetFake: { pts: [[0.2, 4], [0.4, 10], [0.8, 16], [2.5, 19]], cont: false, run: true, fake: true },
+  // The jet as a receiver: on across into the far flat, the pass option off the fake or the run.
+  jetFlat: { pts: [[0.2, 4], [1, 10], [3, 16], [4, 22]], cont: true, look: 2, fake: true },
+  // Flea flicker: he takes the handoff and presses the line for a beat (`FLEA` in game/playState.ts), then pitches back.
+  fleaRun: { pts: [[0.8, 1.2], [1.8, 1.8]], cont: false, run: true },
 };
 
 // Line splits near the NFL medians (G 1.55, T 3.1, inline TE 4.9; analysis/out/splits.md).
@@ -490,10 +545,29 @@ export const HEAVY_WING: Formation = {
   },
 };
 
+/**
+ * Batch 8, 21: the wildcat. The back takes a direct snap in the shotgun spot (`PlayDef.directSnap`), the
+ * fullback offset beside him, and the QB split out on the weak side as a decoy.
+ */
+export const WILDCAT: Formation = {
+  name: 'Wildcat',
+  strong: 'right',
+  sub: { SL: 'FB' },
+  align: {
+    ...OL_ALIGN,
+    QB: { dx: -0.6, y: -10, mode: 'split' },
+    RB: { dx: -5, y: 0, mode: 'rel' },
+    SL: { dx: -4.5, y: 2, mode: 'rel' },
+    X: { dx: -0.6, y: -WIDE, mode: 'split' },
+    TE: { dx: -0.8, y: 4.8, mode: 'rel' },
+    Z: { dx: -1.5, y: WIDE, mode: 'split' },
+  },
+};
+
 export const FORMATIONS: Formation[] = [
   GUN_DOUBLES, GUN_TRIPS, PISTOL, SINGLEBACK, I_FORM, ACE, EMPTY,
   GUN_TREY, GUN_BUNCH, GUN_WING, PISTOL_ACE, ACE_WING, STRONG_I, HEAVY_I,
-  GUN_SPREAD, GUN_TRIPS_4W, GUN_SPLIT, WEAK_I, HEAVY_WING,
+  GUN_SPREAD, GUN_TRIPS_4W, GUN_SPLIT, WEAK_I, HEAVY_WING, WILDCAT,
 ];
 
 /** Playbook tab. 'st' (special teams) holds kick calls from `data/specialTeams.ts` rather than plays. */
@@ -513,7 +587,8 @@ export type ReadType =
   | 'pitch' // toss: pitch it right away
   | 'zoneRead' // give, or keep off the read key (the backside end, or the playside end on power read)
   | 'option' // speed option: attack the playside end, pitch it or keep it
-  | 'rpo'; // give, or pull and throw the tagged route
+  | 'rpo' // give, or pull and throw the tagged route
+  | 'flea'; // flea flicker: hand it off, the back pitches it back, then throw
 
 /** Auto-mirror at the snap: keep as drawn, or put the strong side to the wide (field) or short (boundary) side. */
 export type FlipRule = 'fixed' | 'field' | 'boundary';
@@ -581,6 +656,15 @@ export interface PlayDef {
   dropY?: number;
   /** What a coach would call it: family, concept, and what it beats (`data/playTags.ts`; docs/PLAYBOOKS.md). */
   tags: PlayTags;
+  /**
+   * Jet motion (batch 8): this receiver runs full speed across the formation before the snap, and the ball is
+   * snapped as he gets to his spot (`JET`, game/playState.ts). His route is drawn from there.
+   */
+  motion?: { who: OffSlot };
+  /** The run's ball carrier, when it isn't the RB slot (the jet sweep's receiver). */
+  carrier?: OffSlot;
+  /** Wildcat: the ball is snapped straight to the back (the carrier); the QB is split out, a decoy. */
+  directSnap?: boolean;
   tip: string;
 }
 
@@ -1454,9 +1538,367 @@ const BATCH_7: PlayDef[] = [
   },
 ];
 
+/**
+ * Batch 8 (docs/PLAYBOOKS.md): deeper passing, RPO and play action across the five books. New concepts
+ * (Levels, Hank, Scissors, Double Posts, Switch Verts, Sluggo, Stick Nod, Yankee, Bubble Go, the Now and Out
+ * RPOs) in formations the books already use, and existing concepts in books that lacked them.
+ */
+const BATCH_8: PlayDef[] = [
+  // ---------------------------------------------------------------- dropback
+  {
+    id: 'levels', name: 'Levels', kind: 'pass', formation: GUN_DOUBLES,
+    strong: 'go', weak: 'levels', backs: { RB: 'checkFlat' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 2,
+    tags: tags('dropback', 'levels', 'cover3', 'cover2'),
+    tip: 'Dig at 12 over an in at 5. Read the hook backer: he sinks, throw under.',
+  },
+  {
+    id: 'spread-levels', name: 'Spread Levels', kind: 'pass', formation: GUN_SPREAD,
+    strong: 'levels', weak: 'double-hitch', backs: { RB: 'checkFlat' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 2,
+    tags: tags('dropback', 'levels', 'cover3', 'cover2'),
+    tip: 'Levels to the slot side, hitches backside with the back under them.',
+  },
+  {
+    id: 'trey-levels', name: 'Trey Levels', kind: 'pass', formation: GUN_TREY,
+    strong: 'levels', weak: 'go', backs: { RB: 'checkFlat' },
+    block: 'pass', read: 'none', flip: 'field', drop: 2,
+    tags: tags('dropback', 'levels', 'cover3', 'cover2'),
+    tip: 'Z digs at 12, the slot runs the in under him. The TE stays in.',
+  },
+  {
+    id: 'ace-levels', name: 'Ace Levels', kind: 'pass', formation: ACE,
+    strong: 'levels', weak: 'go', backs: { RB: 'checkFlat' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 2.5,
+    tags: tags('dropback', 'levels', 'cover3', 'cover2'),
+    tip: 'From under center: Z digs, the TE runs the in under him.',
+  },
+  {
+    id: 'trips4-hank', name: 'Trips 4-Wide Hank', kind: 'pass', formation: GUN_TRIPS_4W,
+    strong: 'hank', weak: 'curl', backs: { RB: 'swing' },
+    block: 'pass', read: 'none', flip: 'field', drop: 2,
+    tags: tags('dropback', 'hank', 'cover3', 'quarters'),
+    tip: 'Four curls and the flat from four wide. Throw it as he turns.',
+  },
+  {
+    id: 'i-hank', name: 'Strong I Hank', kind: 'pass', formation: STRONG_I,
+    strong: 'hank', weak: 'curl', backs: { SL: 'flat', RB: 'block' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 2.5,
+    tags: tags('dropback', 'hank', 'cover3', 'quarters'),
+    tip: 'Z and the TE curl, X curls backside, the FB runs the flat.',
+  },
+  {
+    id: 'scissors', name: 'Scissors', kind: 'pass', formation: GUN_DOUBLES,
+    strong: 'hitch', weak: 'scissors', backs: { RB: 'checkFlat' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 2.5,
+    tags: tags('dropback', 'scissors', 'quarters', 'cover2'),
+    tip: 'X posts over the slot corner. The safety takes the post? Throw the corner.',
+  },
+  {
+    id: 'bunch-scissors', name: 'Bunch Scissors', kind: 'pass', formation: GUN_BUNCH,
+    strong: 'scissors', weak: 'slant', backs: { RB: 'block' },
+    block: 'pass', read: 'none', flip: 'field', drop: 2.5,
+    tags: tags('dropback', 'scissors', 'quarters', 'cover2'),
+    tip: 'From the bunch: Z post, the slot corner under it, the TE in the flat.',
+  },
+  {
+    id: 'sb-scissors', name: 'Singleback Scissors', kind: 'pass', formation: SINGLEBACK,
+    strong: 'hitch', weak: 'scissors', backs: { RB: 'checkFlat' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 2.5,
+    tags: tags('dropback', 'scissors', 'quarters', 'cover2'),
+    tip: 'Under center: X posts, the slot runs the corner under him.',
+  },
+  {
+    id: 'strong-i-scissors', name: 'Strong I Scissors', kind: 'pass', formation: STRONG_I,
+    strong: 'scissors', weak: 'curl', backs: { SL: 'flat', RB: 'block' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 2.5,
+    tags: tags('dropback', 'scissors', 'quarters', 'cover2'),
+    tip: 'Z posts, the TE runs the corner under him, the FB in the flat.',
+  },
+  {
+    id: 'i-outs', name: 'I-Form Quick Outs', kind: 'pass', formation: I_FORM,
+    strong: 'double-out', weak: 'hitch', backs: { SL: 'flat', RB: 'block' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 1,
+    tags: tags('quick', 'outs', 'cover3'),
+    tip: 'Three-step from the I: Z and the TE run quick outs, X hitches.',
+  },
+
+  // ---------------------------------------------------------------- shots
+  {
+    id: 'switch-verts', name: 'Switch Verts', kind: 'pass', formation: GUN_DOUBLES,
+    strong: 'curl', weak: 'switch-verts', backs: { RB: 'checkFlat' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 3,
+    tags: tags('shot', 'switch-verts', 'cover3', 'man'),
+    tip: 'X takes the seam, the slot wheels outside him. Man on the slot? Wheel.',
+  },
+  {
+    id: 'spread-switch', name: 'Spread Switch', kind: 'pass', formation: GUN_SPREAD,
+    strong: 'switch-verts', weak: 'switch-verts', backs: { RB: 'block' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 3,
+    tags: tags('shot', 'switch-verts', 'cover3', 'man'),
+    tip: 'Switch both sides: four verticals that cross. Hit the wheel on a backer.',
+  },
+  {
+    id: 'spread-double-posts', name: 'Spread Double Posts', kind: 'pass', formation: GUN_SPREAD,
+    strong: 'double-posts', weak: 'curl-flat', backs: { RB: 'block' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 3,
+    tags: tags('shot', 'double-posts', 'quarters', 'cover3'),
+    tip: 'Post over a skinny post. Two-high sits? Split them. One high? Pick a side.',
+  },
+  {
+    id: 'ace-double-posts', name: 'Ace Double Posts', kind: 'pa', formation: ACE,
+    strong: 'double-posts', weak: 'go', backs: { RB: 'paFake' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 3,
+    tags: tags('shot', 'double-posts', 'quarters', 'cover3'),
+    tip: 'Sell the run: Z posts, the TE skinny posts under him. Seven block.',
+  },
+  {
+    id: 'spread-sluggo', name: 'Spread Sluggo', kind: 'pass', formation: GUN_SPREAD,
+    strong: 'sluggo-seam', weak: 'double-hitch', backs: { RB: 'block' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 3,
+    tags: tags('shot', 'sluggo', 'cover3', 'press'),
+    tip: 'Sell the slant, then go. The corner jumps it? He is behind you.',
+  },
+  {
+    id: 'i-sluggo', name: 'I-Form Sluggo', kind: 'pa', formation: I_FORM,
+    strong: 'sluggo-seam', weak: 'hitch', backs: { SL: 'block', RB: 'paFake' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 3,
+    tags: tags('shot', 'sluggo', 'cover3', 'press'),
+    tip: 'Fake the power, Z sells the slant and goes. The TE seam holds the safety.',
+  },
+  {
+    id: 'trips4-stick-nod', name: 'Trips Stick Nod', kind: 'pass', formation: GUN_TRIPS_4W,
+    strong: 'stick-nod', weak: 'slant', backs: { RB: 'block' },
+    block: 'pass', read: 'none', flip: 'field', drop: 2.5,
+    tags: tags('shot', 'stick-nod', 'cover2', 'blitz'),
+    tip: 'Looks like Y-Stick. The backer jumps the stick? It turns up the seam.',
+  },
+  {
+    id: 'strong-i-stick-nod', name: 'Strong I Stick Nod', kind: 'pa', formation: STRONG_I,
+    strong: 'stick-nod', weak: 'curl', backs: { SL: 'flat', RB: 'paFake' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 3,
+    tags: tags('shot', 'stick-nod', 'cover2', 'blitz'),
+    tip: 'Fake the run: Z comes back, the TE sits at 6, then goes up the seam.',
+  },
+  {
+    id: 'spread-bubble-go', name: 'Spread Bubble Go', kind: 'pass', formation: GUN_SPREAD,
+    strong: 'bubble-go', weak: 'double-hitch', backs: { RB: 'block' },
+    block: 'pass', read: 'none', flip: 'field', drop: 2.5,
+    tags: tags('shot', 'bubble-go', 'cover3', 'cover1'),
+    tip: 'Trick: the slot fakes the bubble and goes. The apex comes up? Over him.',
+  },
+  {
+    id: 'trips-bubble-go', name: 'Trips Bubble Go', kind: 'pass', formation: GUN_TRIPS,
+    strong: 'bubble-go', weak: 'hitch', backs: { RB: 'block' },
+    block: 'pass', read: 'none', flip: 'field', drop: 2.5,
+    tags: tags('shot', 'bubble-go', 'cover3', 'cover1'),
+    tip: 'Trick: after the bubbles, the slot fakes it and goes up the field.',
+  },
+
+  // ---------------------------------------------------------------- play action: Yankee
+  {
+    id: 'pistol-yankee', name: 'Pistol Yankee', kind: 'pa', formation: PISTOL,
+    strong: 'over', weak: 'post-flat', backs: { RB: 'paFake' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 2.5,
+    tags: tags('pa', 'yankee', 'cover3', 'cover1'),
+    tip: 'X post, Z deep over, the slot in the flat to hold the flat defender.',
+  },
+  {
+    id: 'i-yankee', name: 'I-Form Yankee', kind: 'pa', formation: I_FORM,
+    strong: 'over', weak: 'post', backs: { SL: 'block', RB: 'paFake' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 3,
+    tags: tags('pa', 'yankee', 'cover3', 'cover1'),
+    tip: 'Hard fake, eight block: X post, Z deep over. The safety bites? Post.',
+  },
+  {
+    id: 'ace-yankee', name: 'Ace Yankee', kind: 'pa', formation: ACE,
+    strong: 'over', weak: 'post', backs: { RB: 'paFake' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 3,
+    tags: tags('pa', 'yankee', 'cover3', 'cover1'),
+    tip: 'Two tight ends stay in: X post, Z deep over behind the backers.',
+  },
+  {
+    id: 'heavy-yankee', name: 'Heavy Yankee', kind: 'pa', formation: HEAVY_I,
+    strong: 'over', weak: 'post', backs: { SL: 'block', RB: 'paFake' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 3,
+    tags: tags('pa', 'yankee', 'cover3', 'cover1'),
+    tip: 'Goal-line look: the TE sneaks out on the deep over, X posts.',
+  },
+
+  // ---------------------------------------------------------------- RPOs
+  {
+    id: 'rpo-now', name: 'RPO Now', kind: 'pa', formation: GUN_DOUBLES,
+    weak: 'hitch', backs: { RB: 'iz' }, block: 'run', read: 'rpo', flip: 'field', drop: 0.5,
+    tags: tags('rpo', 'rpo-now', 'heavyBox', 'cover3'),
+    tip: 'Zone; X hitches at 6. The corner plays off? Pull it and throw it now.',
+  },
+  {
+    id: 'spread-rpo-now', name: 'Spread RPO Now', kind: 'pa', formation: GUN_SPREAD,
+    weak: 'hitch', backs: { RB: 'iz' }, block: 'run', read: 'rpo', flip: 'field', drop: 0.5,
+    tags: tags('rpo', 'rpo-now', 'heavyBox', 'cover3'),
+    tip: 'Four wide, five in the box. X hitches; the corner bails? Throw it.',
+  },
+  {
+    id: 'trips-rpo-out', name: 'Trips RPO Out', kind: 'pa', formation: GUN_TRIPS,
+    strong: 'out', backs: { RB: 'iz' }, block: 'run', read: 'rpo', flip: 'field', drop: 0.5,
+    tags: tags('rpo', 'rpo-out', 'heavyBox', 'cover3'),
+    tip: 'Zone away from trips; Z runs the quick out. Off corner? Pull and throw.',
+  },
+  {
+    id: 'duo-arrow', name: 'Duo Arrow RPO', kind: 'pa', formation: GUN_TREY,
+    strong: 'arrow', backs: { RB: 'iz' }, block: 'run', scheme: { run: 'gap' }, read: 'rpo', flip: 'field', drop: 0.5,
+    tags: tags('rpo', 'rpo-arrow', 'heavyBox', 'cover3'),
+    tip: 'Duo with the slot arrowing to the flat. The apex fits the run? Throw it.',
+  },
+  {
+    id: 'counter-bubble', name: 'Counter Bubble', kind: 'pa', formation: GUN_TRIPS,
+    strong: 'bubble', backs: { RB: 'counter' }, block: 'run',
+    scheme: { run: 'gap', pulls: [{ who: 'LG', job: 'kick' }, { who: 'LT', job: 'lead' }] },
+    read: 'rpo', flip: 'field', drop: 0.5,
+    tags: tags('rpo', 'rpo-bubble', 'heavyBox'),
+    tip: 'Counter to trips with the bubble outside. They fill fast? Throw the bubble.',
+  },
+  {
+    id: 'split-arrow', name: 'Split Zone Arrow', kind: 'pa', formation: GUN_SPLIT,
+    strong: 'arrow', backs: { RB: 'iz', SL: 'lead' }, block: 'run', read: 'rpo', flip: 'fixed', drop: 0.5,
+    tags: tags('rpo', 'rpo-arrow', 'heavyBox', 'cover3'),
+    tip: 'Zone with the H leading; the slot arrows to the flat behind the apex.',
+  },
+  {
+    id: 'split-now', name: 'Split RPO Now', kind: 'pa', formation: GUN_SPLIT,
+    weak: 'hitch', backs: { RB: 'iz', SL: 'lead' }, block: 'run', read: 'rpo', flip: 'fixed', drop: 0.5,
+    tags: tags('rpo', 'rpo-now', 'heavyBox', 'cover3'),
+    tip: 'Two backs pull the box in. X hitches backside: throw it if he is off.',
+  },
+  // ---------------------------------------------------------------- option routes
+  {
+    id: 'trips4-y-option', name: 'Trips Y-Option', kind: 'pass', formation: GUN_TRIPS_4W,
+    strong: 'y-option', weak: 'hitch', backs: { RB: 'swing' },
+    block: 'pass', read: 'none', flip: 'field', drop: 1.5,
+    tags: tags('dropback', 'y-option', 'man', 'cover3'),
+    tip: 'Y reads the man over him: breaks away in man, sits in the hole in zone.',
+  },
+  {
+    id: 'trips-y-option', name: 'Y-Option', kind: 'pass', formation: GUN_TRIPS,
+    strong: 'y-option', weak: 'curl', backs: { RB: 'checkFlat' },
+    block: 'pass', read: 'none', flip: 'field', drop: 1.5,
+    tags: tags('dropback', 'y-option', 'man', 'cover3'),
+    tip: 'The slot widens to the flat; the TE works the backer: in, out, or sit.',
+  },
+  {
+    id: 'choice', name: 'Slot Choice', kind: 'pass', formation: GUN_DOUBLES,
+    strong: 'hitch', weak: 'choice', backs: { RB: 'swing' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 1.5,
+    tags: tags('dropback', 'y-option', 'man', 'cover3'),
+    tip: 'X clears; the slot runs the option. Throw it as he breaks.',
+  },
+  {
+    id: 'spread-choice', name: 'Spread Choice', kind: 'pass', formation: GUN_SPREAD,
+    strong: 'choice', weak: 'choice', backs: { RB: 'block' },
+    block: 'pass', read: 'none', flip: 'fixed', drop: 1.5,
+    tags: tags('dropback', 'y-option', 'man', 'cover3'),
+    tip: 'Both slots run the option under two goes. Pick the better leverage.',
+  },
+  {
+    id: 'rpo-bender', name: 'RPO Bender', kind: 'pa', formation: GUN_TREY,
+    strong: 'bender', backs: { RB: 'iz' }, block: 'run', read: 'rpo', flip: 'field', drop: 0.5,
+    tags: tags('rpo', 'rpo-bender', 'heavyBox', 'quarters', 'cover2'),
+    tip: 'Zone; the slot bends into the open middle against two high. Pull it.',
+  },
+  // ---------------------------------------------------------------- jet motion
+  {
+    id: 'jet-sweep', name: 'Jet Sweep', kind: 'run', formation: GUN_DOUBLES,
+    weak: 'jet', backs: { RB: 'leadWide' }, motion: { who: 'SL' }, carrier: 'SL',
+    block: 'run', scheme: { run: 'pin' }, read: 'pitch', flip: 'field', drop: 0.5,
+    tags: tags('perimeter', 'jet-sweep', 'heavyBox'),
+    tip: 'Jet motion: snap it as the slot gets there. Beat them to the edge.',
+  },
+  {
+    id: 'sb-jet-sweep', name: 'Singleback Jet Sweep', kind: 'run', formation: SINGLEBACK,
+    weak: 'jet', backs: { RB: 'leadWide' }, motion: { who: 'SL' }, carrier: 'SL',
+    block: 'run', scheme: { run: 'pin' }, read: 'pitch', flip: 'field', drop: 0.5,
+    tags: tags('perimeter', 'jet-sweep', 'heavyBox'),
+    tip: 'Jet from under center: hand it to the slot at full speed. The back leads.',
+  },
+  {
+    id: 'trips-jet-iz', name: 'Trips Jet Fake Zone', kind: 'run', formation: GUN_TRIPS,
+    strong: 'jet-fake', backs: { RB: 'iz' }, motion: { who: 'SL' },
+    block: 'run', read: 'handoff', flip: 'field', drop: 0.5,
+    tags: tags('insideZone', 'inside-zone', 'lightBox'),
+    tip: 'The slot jets across and the flow goes with him. Inside zone back to trips.',
+  },
+  {
+    id: 'jet-pa-post', name: 'Jet Fake PA Post', kind: 'pa', formation: GUN_DOUBLES,
+    strong: 'post', weak: 'jet-go', backs: { RB: 'paFake' }, motion: { who: 'SL' },
+    block: 'pass', read: 'none', flip: 'field', drop: 2,
+    tags: tags('pa', 'pa-post', 'cover1', 'cover3'),
+    tip: 'Jet and zone fake: backers fly. Z posts behind them, the jet in the flat.',
+  },
+  {
+    id: 'jet-rpo', name: 'Jet RPO', kind: 'pa', formation: GUN_TRIPS,
+    strong: 'jet-flat', backs: { RB: 'iz' }, motion: { who: 'SL' },
+    block: 'run', read: 'rpo', flip: 'field', drop: 0.5,
+    tags: tags('rpo', 'rpo-jet', 'heavyBox', 'cover3'),
+    tip: 'Zone to trips; the jet runs to the far flat. Nobody on him? Pull, throw.',
+  },
+  // ---------------------------------------------------------------- wildcat
+  {
+    id: 'wildcat-power', name: 'Wildcat Power', kind: 'run', formation: WILDCAT, directSnap: true,
+    backs: { RB: 'power', SL: 'kickOut' }, block: 'run', scheme: { run: 'gap', pulls: [{ who: 'LG', job: 'lead' }] },
+    read: 'handoff', short: true, flip: 'boundary', drop: 0,
+    tags: tags('gap', 'power', 'lightBox'),
+    tip: 'Direct snap to the back: the FB kicks out, the guard leads. QB is a decoy.',
+  },
+  {
+    id: 'wildcat-counter', name: 'Wildcat Counter', kind: 'run', formation: WILDCAT, directSnap: true,
+    backs: { RB: 'counter', SL: 'block' }, block: 'run',
+    scheme: { run: 'gap', pulls: [{ who: 'LG', job: 'kick' }, { who: 'LT', job: 'lead' }] },
+    read: 'handoff', flip: 'boundary', drop: 0,
+    tags: tags('gap', 'counter', 'lightBox'),
+    tip: 'Direct snap: jab away, then follow the pullers back across.',
+  },
+
+  // ---------------------------------------------------------------- trick plays
+  {
+    id: 'flea-flicker', name: 'Flea Flicker', kind: 'pa', formation: GUN_DOUBLES,
+    strong: 'go-post', weak: 'go-post', backs: { RB: 'fleaRun' },
+    block: 'pass', read: 'flea', flip: 'fixed', drop: 3,
+    tags: tags('shot', 'flea-flicker', 'cover3', 'cover1', 'heavyBox'),
+    tip: 'Trick: hand off, he pitches it back. Safeties come up? Throw it over them.',
+  },
+  {
+    id: 'sb-flea-flicker', name: 'Singleback Flea', kind: 'pa', formation: SINGLEBACK,
+    strong: 'go-post', weak: 'go-post', backs: { RB: 'fleaRun' },
+    block: 'pass', read: 'flea', flip: 'fixed', drop: 3,
+    tags: tags('shot', 'flea-flicker', 'cover3', 'cover1', 'heavyBox'),
+    tip: 'Trick from under center: the handoff, the pitch back, the deep ball.',
+  },
+  {
+    id: 'i-flea-flicker', name: 'I-Form Flea Flicker', kind: 'pa', formation: I_FORM,
+    strong: 'go-post', weak: 'post', backs: { SL: 'block', RB: 'fleaRun' },
+    block: 'pass', read: 'flea', flip: 'fixed', drop: 3,
+    tags: tags('shot', 'flea-flicker', 'cover3', 'cover1', 'heavyBox'),
+    tip: 'Trick off the power look: the FB stays in, the back pitches it back.',
+  },
+  {
+    id: 'i-iso-slant', name: 'I-Form Iso Slant', kind: 'pa', formation: I_FORM,
+    weak: 'slant', backs: { SL: 'lead', RB: 'iso' }, block: 'run', scheme: { run: 'gap' }, read: 'rpo',
+    flip: 'fixed', drop: 1.2,
+    tags: tags('rpo', 'rpo-slant', 'heavyBox', 'cover3'),
+    tip: 'Iso with X on a slant. The safety walks down? Pull it, throw the slant.',
+  },
+  {
+    id: 'weak-i-glance', name: 'Weak I Glance RPO', kind: 'pa', formation: WEAK_I,
+    weak: 'glance', backs: { SL: 'lead', RB: 'iso' }, block: 'run', scheme: { run: 'gap' }, read: 'rpo',
+    flip: 'fixed', drop: 1.2,
+    tags: tags('rpo', 'rpo-glance', 'heavyBox', 'cover1'),
+    tip: 'Downhill from the I; X glances behind the backers who fit the run.',
+  },
+];
+
 export const LEGACY: readonly PlayDef[] = LEGACY_PLAYS;
 /** Every play: the library the style books draw from (`data/offStyles.ts`). */
-export const PLAYBOOK: PlayDef[] = [...LEGACY_PLAYS, ...BATCH_6, ...BATCH_7];
+export const PLAYBOOK: PlayDef[] = [...LEGACY_PLAYS, ...BATCH_6, ...BATCH_7, ...BATCH_8];
 
 export function playsOfKind(kind: PlayKind, book: readonly PlayDef[] = PLAYBOOK): PlayDef[] {
   return book.filter((p) => p.kind === kind);

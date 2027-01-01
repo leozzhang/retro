@@ -8,7 +8,7 @@ import { FIELD_LEN, FIELD_W, OPP_GOAL, OWN_GOAL, STEP } from '../engine/constant
 import type { Input } from '../engine/input';
 import { add, clamp, dist, gauss, len, lerp, norm, scale, sub, type Rng, type Vec } from '../engine/math';
 import { teamUniform, type Pose } from '../render/sprites';
-import { ANTIC, cutKeep, eyesOf, facingQB, FIND, interceptTime, isRusher, KEY, matchZones, PREVENT, PURSUIT_ANGLE, PURSUIT_LEAD, readyAt, ROUTE_SIDELINE, receiverFind, returnerAI, thinkDefense, thinkOffense, zoneSpot } from '../sim/ai';
+import { ANTIC, routeKeeps, eyesOf, facingQB, FIND, interceptTime, isRusher, KEY, matchZones, PREVENT, PURSUIT_ANGLE, PURSUIT_LEAD, readyAt, ROUTE_SIDELINE, receiverFind, returnerAI, thinkDefense, thinkOffense, zoneSpot } from '../sim/ai';
 import { hotness, launch, makeBall, passParams, startBounce, startDeflect, THROW_KINDS, THROWS, updateBounce, updateFlight, type Ball, type ThrowKind } from '../sim/ball';
 import { CATCH_REACH, callOdds, catchGrade, CROWD, HANDOFF_ODDS, PITCH_REACH, pitchOdds, PLACEMENT, reachScore, resolveCatch, type CatchGrade } from '../sim/catching';
 import { CELEBRATE, heldBall, releaseVel, spinTurns, startCelebration } from '../sim/celebrate';
@@ -107,7 +107,24 @@ export const LEAD_TRACK = 0.4;
  * mesh, outside an unblocked key (power read) and the pullers (pin-pull). Drawn 12.5 yd out, he ran to the numbers
  * behind the line and the pursuit got there first.
  */
-export const PERIMETER_AIM = { out: 1.5, bend: { toss: 1.2, sweep: 2.5 }, step: 3.5 };
+export const PERIMETER_AIM = { out: 1.5, bend: { toss: 1.2, sweep: 2.5, jet: 1.2 } as Record<string, number>, step: 3.5 };
+/**
+ * Jet motion (`PlayDef.motion`): the ball is snapped as the jet man gets to `at` yd from the ball on his own side,
+ * at full speed, on a track timed to the QB: `ahead` yd in front of a shotgun QB (the pop), `behind` yd behind one
+ * under center (the handoff), never nearer the line than `min` yd. In the live game the snap key starts him and the
+ * snap goes off when he's within `arrive` yd of that spot; headless (the harness, engine drives), he's put there at
+ * the snap, and the defense slides as it would have, a man defender trailing at `trail` of the distance. His motion
+ * drops to that depth in his first steps and runs flat from there (aiming `look` yd ahead on the line). A back leading
+ * the sweep goes for the edge directly, first to `lead` of the way there a yard behind the line.
+ */
+/**
+ * Flea flicker (`read: 'flea'`): the back takes a real handoff (a play-action fake the defense sees as a run: its
+ * bite odds get `bite` on top of `PA_BITE`), presses `press` yd at the line, and `back` s later pitches it back to
+ * the QB, who throws from there. A defender under the coverage who bit plays the run until he sees the pitch, `see`
+ * s after it plus up to half a second more by his `prc` (a deep one who bit is back after the usual beat). The coverage keeps playing the pass through the pitch (it doesn't break on it).
+ */
+export const FLEA = { back: 0.8, press: 1.5, bite: 0.15, see: 0.15 };
+export const JET = { at: 3, ahead: 1.2, behind: 1.8, min: 1.2, arrive: 0.8, trail: 0.85, look: 3, lead: 0.7 };
 /** A blocker leaves a defender to the puller or lead back closing on him as his point-of-attack man inside this (yd). */
 const POA_CLAIM = 4;
 /** The defense reads a handoff no sooner than this long after the snap (s), an under-center handoff's time (`reactToRun`). */
@@ -532,7 +549,13 @@ export class Play {
   /** A flinch on the hard count: where to, and until when. */
   private readonly flinches = new Map<Player, { to: Vec; until: number }>();
   /** Presnap motion under way: the receiver, his spot, the turn, and how the defense answers. */
-  motion: { who: Player; home: Vec; turn: Vec; back: boolean; trail: boolean } | null = null;
+  motion: { who: Player; home: Vec; turn: Vec; back: boolean; trail: boolean; jet?: boolean } | null = null;
+  /** Jet motion: the jet man and the spot the ball is snapped at (`JET`), and whether his jet has started. */
+  private jetMan: Player | null = null;
+  private jetSpot: Vec | null = null;
+  private jetRun = false;
+  /** Flea flicker: when the back got it, and whether he's pitched it back. */
+  private flea: { at: number; back: boolean } | null = null;
   /** Receivers sent in motion this snap, for cycling through them. */
   private motions = 0;
   /** Players who moved before the snap: their `start` is reset at the snap. */
@@ -578,13 +601,35 @@ export class Play {
       this.off.push(p);
       bySlot.set(slot, p);
     }
+    // Jet motion: his route is drawn from the spot the ball is snapped at, on his side of the ball.
+    const jet = s.play.motion ? bySlot.get(s.play.motion.who) : undefined;
+    const jetRoute = jet ? rp.routes[jet.slot as OffSlot] : undefined;
+    if (jet && jetRoute && jetRoute !== 'block') {
+      const home = jet.pos;
+      const side = Math.sign(home.y - s.ballY) || -rp.strongSign;
+      this.jetMan = jet;
+      const qbDepth = -rp.align.QB.dx;
+      const depth = Math.max(JET.min, qbDepth >= 3 ? qbDepth - JET.ahead : qbDepth + JET.behind);
+      this.jetSpot = { x: this.los - depth, y: clamp(s.ballY + side * JET.at, 1, FIELD_W - 1) };
+      jet.pos = { ...this.jetSpot };
+      jet.start = { ...this.jetSpot };
+      jet.route = [];
+      this.buildRoute(jet, jetRoute);
+      jet.pos = home;
+      jet.start = { ...home };
+    }
     this.qb = bySlot.get('QB')!;
     this.center = bySlot.get('C')!;
-    this.rb = bySlot.get('RB')!;
+    this.rb = bySlot.get(s.play.carrier ?? 'RB')!;
     this.qbDrop = { x: this.qb.pos.x - s.play.drop, y: clamp(this.qb.pos.y + rp.dropY, 2, FIELD_W - 2) };
     this.designedRoll = Math.abs(this.qbDrop.y - s.ballY) >= ROLL.out - 1;
-    const rbRoute = rp.routes.RB;
-    if (rbRoute === 'paFake') this.buildFake();
+    const rbRoute = rp.routes[(s.play.carrier ?? 'RB') as OffSlot];
+    if (rbRoute === 'paFake' || s.play.read === 'flea') this.buildFake();
+    if (s.play.read === 'flea') {
+      // Flea flicker: he meets the QB like a fake, takes it, and presses two yards before the pitch back.
+      const [mesh, past] = this.rb.route;
+      this.rb.route = [mesh, { x: mesh.x + FLEA.press, y: past.y + (past.y - mesh.y) * 0.5 }];
+    }
     const qbPath = s.play.qbPath;
     this.hole =
       rbRoute && ROUTES[rbRoute].run && this.rb.route.length
@@ -698,7 +743,8 @@ export class Play {
   private aimLeads(): void {
     const rb = this.rb;
     if (this.playDef.qbRun || !rb.routeName || !ROUTES[rb.routeName].run || !rb.route.length) return;
-    const track = [rb.pos, ...rb.route];
+    // A jet man's track starts at his spot at the snap, not his split.
+    const track = [rb === this.jetMan && this.jetSpot ? this.jetSpot : rb.pos, ...rb.route];
     const yAt = (x: number) => {
       for (let i = 1; i < track.length; i++) {
         const a = track[i - 1];
@@ -709,9 +755,19 @@ export class Play {
     };
     const side = Math.sign(this.hole.y - this.ballY) || this.resolved.strongSign;
     // The toss's lead (`leadWide`) leads the back's new track to the edge too, not his drawn spot 11 yd out.
-    const toss = rb.routeName === 'toss' || rb.routeName === 'sweep';
+    const toss = rb.routeName === 'toss' || rb.routeName === 'sweep' || rb.routeName === 'jet';
     for (const p of this.off) {
       if (!(p.routeName === 'lead' || (toss && p.routeName === 'leadWide')) || p === rb || p.pos.x - this.los > BACKFIELD_DX) continue;
+      if (rb === this.jetMan) {
+        // The jet's track starts on the far side of the ball, deeper than the back's steps ever reach: he'd lead
+        // back toward it. He goes straight for the edge the sweep is aimed at and turns up just outside it.
+        const y0 = this.ballY + (this.hole.y - this.ballY) * JET.lead;
+        p.route = [
+          { x: this.los - 1, y: clamp(y0, 2, FIELD_W - 2) },
+          { x: this.los + 3, y: clamp(this.hole.y + side * LEAD_TRACK, 2, FIELD_W - 2) },
+        ];
+        continue;
+      }
       p.route = p.route.map((pt) => ({ x: pt.x, y: clamp(yAt(pt.x) + side * LEAD_TRACK, 2, FIELD_W - 2) }));
     }
   }
@@ -723,7 +779,7 @@ export class Play {
    */
   private aimPerimeter(): void {
     const rb = this.rb;
-    if (this.playDef.qbRun || (rb.routeName !== 'toss' && rb.routeName !== 'sweep') || !rb.route.length) return;
+    if (this.playDef.qbRun || (rb.routeName !== 'toss' && rb.routeName !== 'sweep' && rb.routeName !== 'jet') || !rb.route.length) return;
     const edge = pressEdge(this);
     if (edge === null) return;
     const side = Math.sign(this.hole.y - this.ballY) || this.resolved.strongSign;
@@ -757,20 +813,19 @@ export class Play {
       last = pt;
     }
     if (r.cont && p.route.length) p.routeDir = norm(sub(last, prev));
+    p.routeSide = side;
 
     // Speed carried through each waypoint, from how sharply the route turns there.
     p.passRoute = !r.run && !r.thenBlock && !r.lead;
-    p.settle = p.passRoute && !r.cont && p.route.length > 0;
+    p.settle = p.passRoute && !r.cont && p.route.length > 0 && !r.choice;
     p.look = r.lookDepth !== undefined ? Infinity : r.look ?? 1;
     p.lookDepth = r.lookDepth ?? Infinity;
-    p.cutKeep = p.route.map((pt, i) => {
-      const next = p.route[i + 1];
-      if (!next) return r.cont ? 1 : 0;
-      const into = norm(sub(pt, i ? p.route[i - 1] : p.pos));
-      const out = norm(sub(next, pt));
-      const turn = (Math.acos(clamp(into.x * out.x + into.y * out.y, -1, 1)) * 180) / Math.PI;
-      return cutKeep(turn, p.r.rte);
-    });
+    // An option route: his head comes around out of the branch he takes (`sim/ai.ts` `takeOption`).
+    if (r.choice) {
+      p.optAt = p.route.length;
+      p.look = Infinity;
+    }
+    p.cutKeep = routeKeeps(p, r.cont);
   }
 
   /**
@@ -898,9 +953,51 @@ export class Play {
     return this.realSpot.size > 0;
   }
 
-  /** Whether the ball can be snapped: not with a man in motion. */
+  /** Whether the ball can be snapped: not with a man in motion, except a jet man at his spot. */
   canSnap(): boolean {
-    return this.phase === 'presnap' && !this.motion && !this.shifting();
+    return this.phase === 'presnap' && (!this.motion || this.jetDue()) && !this.shifting();
+  }
+
+  /** A jet play whose jet hasn't started: the snap key starts it (`startJet`) instead of snapping. */
+  jetPending(): boolean {
+    return !!this.jetMan && !this.jetRun;
+  }
+
+  /** The jet man is at his spot: time to snap it. */
+  jetDue(): boolean {
+    const m = this.motion;
+    return !!m?.jet && this.phase === 'presnap' && dist(m.who.pos, m.turn) <= JET.arrive;
+  }
+
+  /** The live game's snap key on a jet play: he goes in motion, and the snap comes when he's there (`jetDue`). */
+  startJet(): boolean {
+    if (!this.jetPending() || this.phase !== 'presnap' || this.motion || this.shifting()) return false;
+    const who = this.jetMan!;
+    this.jetRun = true;
+    const trail = this.defCall.motion !== 'bump' && this.rng() >= MOTION.bumpOdds;
+    this.motion = { who, home: { ...who.start }, turn: { ...this.jetSpot! }, back: false, trail, jet: true };
+    for (const d of this.realSpot.keys()) {
+      if (this.rng() < MOTION.spin * (DISGUISE.tipPrc - d.r.prc / 100)) this.tipped.add(d);
+    }
+    return true;
+  }
+
+  /** Headless jet (no presnap played): put him at his spot at full speed, and the defense where it would have slid. */
+  private placeJet(): void {
+    const who = this.jetMan!;
+    const to = this.jetSpot!;
+    this.jetRun = true;
+    const m = { who, home: { ...who.pos }, turn: { ...to }, back: false, trail: this.defCall.motion !== 'bump' && this.rng() >= MOTION.bumpOdds, jet: true };
+    const dy = to.y - who.pos.y;
+    for (const d of this.def) {
+      const k = this.motionShare(d, m);
+      if (!k) continue;
+      d.pos = { x: d.pos.x, y: clamp(d.pos.y + k * dy * (k === 1 ? JET.trail : 1), 1, FIELD_W - 1) };
+      this.movedPre.add(d);
+    }
+    who.pos = { ...to };
+    who.vel = { x: 0, y: Math.sign(dy) * maxSpeed(who) }; // still going: from his split toward the ball
+    this.movedPre.add(who);
   }
 
   /** Receivers who can go in motion, the slots first, then the wideouts, then the tight ends. */
@@ -970,7 +1067,15 @@ export class Play {
     for (const [d, at] of this.tipAt) if (this.clockLeft <= at) this.tipped.add(d);
     const m = this.motion;
     let dy = 0;
-    if (m) {
+    if (m?.jet) {
+      // Jet: full speed, dropping to his depth in the first steps and then flat across through his spot (a point
+      // `look` yd ahead on that line), so he's running parallel to the line when the snap goes off as he gets there.
+      const w = m.who;
+      const dir = Math.sign(m.turn.y - m.home.y) || 1;
+      w.want = scale(norm(sub({ x: m.turn.x, y: w.pos.y + dir * JET.look }, w.pos)), maxSpeed(w));
+      this.movedPre.add(w);
+      dy = w.pos.y - m.home.y;
+    } else if (m) {
       const w = m.who;
       if (!m.back && dist(w.pos, m.turn) < 0.4) m.back = true;
       if (m.back && dist(w.pos, m.home) < 0.25 && len(w.vel) < 0.6) {
@@ -1052,11 +1157,15 @@ export class Play {
 
   snap(): void {
     if (!this.canSnap()) return;
+    if (this.jetPending()) this.placeJet();
+    if (this.motion?.jet) this.motion = null;
     for (const p of this.movedPre) p.start = { ...p.pos };
     this.phase = 'snap';
     this.snapTime = this.time;
     const from = { x: this.center.pos.x + 0.3, y: this.center.pos.y, z: 0.4 };
-    const to = { x: this.qb.pos.x, y: this.qb.pos.y, z: 1.2 };
+    // Wildcat: straight to the back.
+    const catcher = this.playDef.directSnap ? this.rb : this.qb;
+    const to = { x: catcher.pos.x, y: catcher.pos.y, z: 1.2 };
     launch(this.ball, from, to, dist(from, to) / 16, 0.15, 'snap');
     if (this.readKey) this.keyCrash = this.rng() < KEY_CRASH;
     if (this.playDef.block === 'run' && this.runScheme !== 'draw') {
@@ -1180,7 +1289,15 @@ export class Play {
 
     switch (this.phase) {
       case 'snap':
-        if (updateFlight(this.ball, dt)) {
+        if (!updateFlight(this.ball, dt)) break;
+        if (this.playDef.directSnap) {
+          // Wildcat: the back has it, and it's a run from here; the defense reads it like a handoff.
+          this.giveBall(this.rb);
+          this.controlled = this.rb;
+          this.handedOff = true;
+          this.phase = 'run';
+          this.reactToRun(null, true);
+        } else {
           this.giveBall(this.qb);
           this.controlled = this.qb;
           this.phase = 'live';
@@ -1188,6 +1305,7 @@ export class Play {
         break;
       case 'live':
         this.updateLive(input, cam);
+        if (this.flea && !this.flea.back && this.time - this.flea.at >= FLEA.back) this.fleaBack();
         if (this.meshRead.size) this.updateMeshReads();
         break;
       case 'air':
@@ -1315,6 +1433,10 @@ export class Play {
       this.startQbRun();
       return;
     }
+    if (this.playDef.read === 'flea' && !this.flea && dist(this.rb.pos, qb.pos) < HANDOFF_RANGE) {
+      this.fleaGive();
+      return;
+    }
     if (this.playDef.read === 'zoneRead' && this.updateMesh()) return;
     if (this.playDef.kind === 'pa' && !this.faked && this.time - this.snapTime < 1.3 && dist(this.rb.pos, qb.pos) < FAKE_RANGE) {
       this.sellFake();
@@ -1367,7 +1489,7 @@ export class Play {
     const qb = this.qb;
     const rb = this.rb;
     if (this.phase !== 'live' || this.carrier !== qb || this.scramble || this.thrown || qb.down) return null;
-    if (this.playDef.qbRun || rb.isBlocker || rb.down || rb.engaged || rb.stun > 0) return null;
+    if (this.playDef.qbRun || this.playDef.read === 'flea' || rb.isBlocker || rb.down || rb.engaged || rb.stun > 0) return null;
     return handoffKind(qb.pos, rb.pos, this.los, this.readKey ? MESH_REACH : HANDOFF_RANGE);
   }
 
@@ -1533,19 +1655,60 @@ export class Play {
     }
   }
 
-  /** Play-action: the second level bites on the fake for a moment. */
-  private sellFake(): void {
+  /** Flea flicker, part one: a real handoff. The back carries it; the defense bites harder than on a fake. */
+  private fleaGive(): void {
+    this.flea = { at: this.time, back: false };
+    this.aim = null;
+    this.sellFake(FLEA.bite, FLEA.back + FLEA.see);
+    this.giveBall(this.rb);
+    this.controlled = null;
+  }
+
+  /** Part two: he pitches it back to the QB (the coverage doesn't break on it: `fleaPitch`). */
+  private fleaBack(): void {
+    const rb = this.rb;
+    const qb = this.qb;
+    this.flea!.back = true;
+    const from = { x: rb.pos.x, y: rb.pos.y, z: 1.1 };
+    const to = { x: qb.pos.x, y: qb.pos.y, z: 1.2 };
+    launch(this.ball, from, to, dist(from, to) / PITCH_SPEED + 0.05, 0.35);
+    this.ballTarget = { x: to.x, y: to.y };
+    this.intended = qb;
+    qb.findAt = this.time;
+    this.pitch = true;
+    this.carrier = null;
+    this.phase = 'air';
+    setPose(rb, 'throwEnd', 0.3);
+    // He's done: he stays in and protects.
+    rb.isBlocker = true;
+    rb.route = [];
+    rb.routeIdx = 0;
+    rb.routeDir = null;
+  }
+
+  /** The flea flicker's pitch back is in the air: the coverage plays on. */
+  fleaPitch(): boolean {
+    return this.pitch && !!this.flea;
+  }
+
+  /**
+   * Play-action: the second level bites on the fake for a moment (`extra`: the flea flicker's real handoff, whose
+   * biters play the run `hold` s, until the pitch).
+   */
+  private sellFake(extra = 0, hold = 0): void {
     this.faked = true;
     this.popup('FAKE', this.rb.pos, '#9ad7ff');
     for (const d of this.def) {
       if ((d.role !== 'LB' && d.role !== 'S') || this.passRead.has(d)) continue;
       const a = d.assign?.kind;
-      const chance = (a === 'deep' ? PA_BITE.deep : a === 'robber' ? PA_BITE.robber : PA_BITE.base) - (d.r.prc - 70) * PA_BITE.prc + LEAN_FX.paBite * d.lean.run;
+      const chance = (a === 'deep' ? PA_BITE.deep : a === 'robber' ? PA_BITE.robber : PA_BITE.base) - (d.r.prc - 70) * PA_BITE.prc + LEAN_FX.paBite * d.lean.run + extra;
       this.paSeen++;
       if (this.rng() >= chance) continue;
       this.paBit.push(d.slot);
       d.fitAt = this.time;
-      d.fitUntil = this.time + 0.35 + (1 - d.r.prc / 100) * 0.6 + LEAN_FX.biteLong * Math.max(0, d.lean.run);
+      // A deep defender's eyes are on the QB: he's back on the pass as after any fake, only the ones under it hold.
+      const h = a === 'deep' ? 0 : hold;
+      d.fitUntil = this.time + (h || 0.35) + (1 - d.r.prc / 100) * (h ? 0.5 : 0.6) + LEAN_FX.biteLong * Math.max(0, d.lean.run);
     }
   }
 
@@ -1884,12 +2047,20 @@ export class Play {
       }
     }
     if (this.pitch) {
-      const rb = this.rb;
+      const rb = this.intended ?? this.rb;
       if (!rb.down && this.rng() < pitchOdds(Math.max(0, 1 - dist(rb.pos, land) / PITCH_REACH), rb.r.cth)) {
         this.giveBall(rb);
         this.controlled = rb;
-        this.phase = 'run';
         setPose(rb, 'catch', 0.15);
+        if (rb === this.qb) {
+          // The flea flicker's pitch back: the QB has it, and it's a pass play again.
+          this.phase = 'live';
+          this.pitch = false;
+          this.intended = null;
+          this.ballTarget = null;
+        } else {
+          this.phase = 'run';
+        }
       } else {
         this.fumble(land, 'Pitch on the ground');
       }

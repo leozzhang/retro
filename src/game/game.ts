@@ -4801,7 +4801,11 @@ export class Game {
           return;
         }
       }
-      if (!this.audibleOpen && (input.hit('Space') || input.mouse.pressed) && play.canSnap()) {
+      const snapKey = !this.audibleOpen && (input.hit('Space') || input.mouse.pressed);
+      // A jet play: the snap key sends the jet man; the ball's snapped as he gets to his spot.
+      if (snapKey && play.startJet()) {
+        input.mouse.pressed = false;
+      } else if ((snapKey || play.jetDue()) && play.canSnap()) {
         play.snap();
         if (!this.drive.try) {
           runoffAtSnap(this.clock, this.tempo); // tries are untimed
@@ -5819,7 +5823,7 @@ export class Game {
       if (L.acc >= DEF_FEEL.watchHold || input.hit('Space', 'Enter')) {
         L.stage = 'live';
         L.acc = 0;
-        run.snap();
+        run.snap(true);
         this.cam.setZoom(DEF_FEEL.spreadX, DEF_FEEL.spreadY, this.defFocus(play));
       }
       return;
@@ -5848,7 +5852,7 @@ export class Game {
       if (input.hit('Space', 'Enter')) {
         L.stage = 'live';
         if (L.pick) this.defSlot = L.pick.slot;
-        run.snap();
+        run.snap(true);
         this.cam.setZoom(DEF_FEEL.spreadX, DEF_FEEL.spreadY, this.defFocus(play));
       }
       return;

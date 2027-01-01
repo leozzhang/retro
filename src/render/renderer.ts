@@ -495,7 +495,8 @@ export function drawPlay(
   mouse?: { x: number; y: number }, defense = false, vision?: QbVision,
 ): void {
   const presnap = play.phase === 'presnap';
-  if (presnap && !replay) drawRoutePreview(g, cam, play);
+  // The route lines go away once a man goes in motion (a jet's for good): the field is read live from there.
+  if (presnap && !replay && !play.motion) drawRoutePreview(g, cam, play);
   if (!replay) drawLanes(g, cam, play, assist);
   if (!replay) drawAssignments(g, cam, play, assist);
   if (debug) drawDebug(g, cam, play);

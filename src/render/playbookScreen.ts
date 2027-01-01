@@ -1,7 +1,7 @@
 import type { Athlete } from '../data/athletes';
 import { starters, teamRatings, type Squad } from '../data/depth';
 import { overall } from '../data/positions';
-import { playsOfKind, ROUTES, type PlayDef, type PlayKind, type ReadType, type RouteName, type RunScheme } from '../data/plays';
+import { playsOfKind, routeBranches, ROUTES, type PlayDef, type PlayKind, type ReadType, type RouteName, type RunScheme } from '../data/plays';
 import type { OffSlot } from '../data/teams';
 import { FIELD_W, VIEW_W } from '../engine/constants';
 import { clamp } from '../engine/math';
@@ -108,6 +108,8 @@ const ROUTE_LABEL: Record<RouteName, string> = {
   corner: 'CORNER', curl: 'CURL', hitch: 'HITCH', comeback: 'COMEBACK', flat: 'FLAT', drag: 'DRAG',
   wheel: 'WHEEL', swing: 'SWING', bubble: 'BUBBLE', block: 'BLOCK', cross: 'CROSS', glance: 'GLANCE',
   smoke: 'SMOKE', tunnel: 'TUNNEL', fade: 'FADE', whip: 'WHIP', arrow: 'ARROW', outUp: 'OUT-UP', slip: 'SLIP', leak: 'LEAK',
+  shortIn: 'IN', sluggo: 'SLUGGO', stickNod: 'STK NOD', bubbleGo: 'BUB GO', switch: 'SEAM', option: 'OPTION', bender: 'BENDER',
+  jet: 'JET', jetFake: 'JET FAKE', jetFlat: 'JET FLAT', fleaRun: 'FLEA',
   checkFlat: 'CHK FLAT', screen: 'SCREEN', angle: 'ANGLE',
   iz: 'CARRY', oz: 'CARRY', power: 'CARRY', toss: 'CARRY', paFake: 'PA FAKE', izDeep: 'CARRY',
   stretch: 'CARRY', counter: 'CARRY', trap: 'CARRY', draw: 'CARRY', iso: 'CARRY', sweep: 'CARRY',
@@ -115,7 +117,7 @@ const ROUTE_LABEL: Record<RouteName, string> = {
 };
 
 const QB_JOB: Record<ReadType, string> = {
-  none: 'PASS', handoff: 'HANDOFF', pitch: 'TOSS', zoneRead: 'READ', option: 'OPTION', rpo: 'RPO',
+  none: 'PASS', handoff: 'HANDOFF', pitch: 'TOSS', zoneRead: 'READ', option: 'OPTION', rpo: 'RPO', flea: 'FLEA',
 };
 
 const LINE_JOB: Record<RunScheme, string> = { zone: 'ZONE', stretch: 'REACH', gap: 'DOWN', trap: 'DOWN', draw: 'DRAW', pin: 'PIN' };
@@ -123,7 +125,7 @@ const LINE_JOB: Record<RunScheme, string> = { zone: 'ZONE', stretch: 'REACH', ga
 const SCHEME_LABEL: Record<RunScheme, string> = { zone: 'ZONE', stretch: 'OUTSIDE ZONE', gap: 'GAP', trap: 'TRAP', draw: 'DRAW', pin: 'PIN AND PULL' };
 
 const READ_LABEL: Record<ReadType, string> = {
-  none: '', handoff: 'HANDOFF', pitch: 'TOSS', zoneRead: 'ZONE READ', option: 'SPEED OPTION', rpo: 'RPO',
+  none: '', handoff: 'HANDOFF', pitch: 'TOSS', zoneRead: 'ZONE READ', option: 'SPEED OPTION', rpo: 'RPO', flea: 'FLEA FLICKER',
 };
 
 /** One player's job on a play, in at most 8 characters: his route, or how he blocks. */
@@ -255,7 +257,7 @@ function layout(p: PlayDef, flip: boolean): Layout {
   for (const [slot, a] of Object.entries(rp.align) as [OffSlot, (typeof rp.align)[OffSlot]][]) {
     minDx = Math.min(minDx, a.dx);
     const rn = rp.routes[slot];
-    if (rn) for (const [dn] of ROUTES[rn].pts) deep = Math.max(deep, a.dx + dn);
+    if (rn) for (const [dn] of routeBranches(ROUTES[rn]).flat()) deep = Math.max(deep, a.dx + dn);
   }
   if (p.qbPath) deep = Math.max(deep, p.qbPath[0]);
   const maxDx = Math.min(deep + 3, 30);
@@ -403,10 +405,13 @@ function drawDetail(g: CanvasRenderingContext2D, squad: Squad, p: PlayDef, v: Bo
     }
     const def = ROUTES[rn];
     const side = Math.sign(by - q.lat) || rp.strongSign;
-    const pts = [P(q.dx, q.lat), ...def.pts.map(([dn, ins]) => P(Math.min(q.dx + dn, L.maxDx + 2), clamp(q.lat + ins * side, 0, FIELD_W)))];
-    const end: End = def.lead || def.thenBlock ? 'tee' : def.cont ? 'arrow' : 'dot';
+    const end: End = def.lead || def.thenBlock ? 'tee' : def.cont || def.choice ? 'arrow' : 'dot';
     const col = L.color[slot] ?? '#ffffff';
-    path(g, pts, col, def.run || hover === slot ? 2 : 1, end);
+    // An option route: each branch off the stem.
+    for (const b of routeBranches(def)) {
+      const pts = [P(q.dx, q.lat), ...b.map(([dn, ins]) => P(Math.min(q.dx + dn, L.maxDx + 2), clamp(q.lat + ins * side, 0, FIELD_W)))];
+      path(g, pts, col, def.run || hover === slot ? 2 : 1, end);
+    }
   }
   // The QB: a designed run's path, or his drop (the mesh point on handoffs).
   const qb = at('QB');

@@ -30,7 +30,8 @@
     "worldhist": "vitest run src/worldHistory.test.ts -t \"world history\"",
     "realworld": "vitest run src/world/realWorld.test.ts",
     "kicks": "vitest run src/kicks.test.ts",
-    "uitour": "node scripts/ui-tour.mjs"
+    "uitour": "node scripts/ui-tour.mjs",
+    "playreel": "node scripts/play-reel.mjs"
   },
   "build": {
     "appId": "com.leo.barelycollegefootball",

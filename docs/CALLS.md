@@ -50,7 +50,7 @@ Quick decisions that come up during the season, like a missed curfew, a practice
 **The Heisman's calls** (docs/HEISMAN.md, `HEISMAN_CALLS`): KEEP HIM IN?, THE HEISMAN CAMPAIGN, TEAMMATES TALKING and, after selection, THE HEISMAN WINNER / BACK FROM NEW YORK.
 
 ## Effects (`CallFx`, `applyFx`)
-- **Team mood:** `TeamState.cm`, a part of `teamMood` (reason LIKED / UPSET BY YOUR DECISION), fading by game like the event bumps.
+- **Team mood:** `TeamState.cm`, a part of `teamMood` (reason LIKED / UPSET BY YOUR CALL), fading by game like the event bumps.
 - **A player's mood:** a coach decision (`Progress.me`, `mk: 'call'`), fading as a benching does.
 - **Confidence:** `Progress.c`.
 - **Sit a game:** `Progress.sus`, the next game's stamp. `squadFor` sits him (`Athlete.sitting = 'call'`). The team page shows OUT and "SITS THIS GAME: YOUR CALL".

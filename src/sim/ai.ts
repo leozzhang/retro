@@ -11,6 +11,7 @@ import { pickLane, playSide, pressEdge, runBlock } from './runBlocking';
 import { passSet, PROT, protecting, rushPath } from './passPro';
 import { celebrateWant } from './celebrate';
 import { freelance, plastered, PLASTER } from './freelance';
+import { ROUTES } from '../data/plays';
 
 const ZERO: Vec = { x: 0, y: 0 };
 /** Yards a scorer carries on into the end zone after crossing the goal line, before pulling up. Only for show. */
@@ -225,7 +226,17 @@ export function thinkOffense(play: Play, p: Player): void {
     autoRun(play, p); // only when the user isn't steering (balance harness)
     return;
   }
+  // After the handoff the QB carries out his fake away from the run and pulls up behind the line; he doesn't lead it.
+  if (play.phase === 'run' && c && c !== p && p === play.qb && play.handedOff) {
+    qbCarryOut(play, p);
+    return;
+  }
   if (play.phase === 'run' && c && c !== p) {
+    // A fake without the ball (the jet's carry-out) is run to its end, pulling the flow with him, before he blocks.
+    if (p.routeName && ROUTES[p.routeName].fake && p.routeIdx < p.route.length && c !== play.qb) {
+      runRoute(play, p);
+      return;
+    }
     // Designed runs keep their run-block assignments; after a catch (or a scramble) it's every man for himself.
     if (p.isBlocker && play.runBlocking()) runBlock(play, p);
     else downfieldBlock(play, p, c);
@@ -281,6 +292,65 @@ const SET_MAX_SPEED = 3;
 export function cutKeep(turnDeg: number, rte: number): number {
   if (turnDeg < 20) return 1;
   return clamp(1 - (0.7 * (turnDeg - 20)) / 160 + (rte - 75) * 0.004, 0.25, 1);
+}
+
+/** Speed carried through each of his route's waypoints, from how sharply it turns there (`cutKeep`). */
+export function routeKeeps(p: Player, cont: boolean): number[] {
+  return p.route.map((pt, i) => {
+    const next = p.route[i + 1];
+    if (!next) return cont ? 1 : 0;
+    const into = norm(sub(pt, i ? p.route[i - 1] : p.start));
+    const out = norm(sub(next, pt));
+    const turn = (Math.acos(clamp(into.x * out.x + into.y * out.y, -1, 1)) * 180) / Math.PI;
+    return cutKeep(turn, p.r.rte);
+  });
+}
+
+/**
+ * Option routes (Y-Option, Choice, the Bender; `RouteDef.choice`). He picks his branch `decide` yd from the
+ * top of the stem:
+ * - 'leverage' against man (a defender on him within `man` yd): away from his leverage, in when he's
+ *   head-up or outside by less than `lev` yd. Against zone: sit down if no defender is within `sitGap` of the
+ *   top of the stem; otherwise slide away from the nearest one (within `near`).
+ * - 'safety': a deep defender (`deep`+ yd off the ball) within `middle` yd of the ball's y closes the middle
+ *   (`out`, bend away); none opens it (`in`, bend into it).
+ * He misreads with odds `misread` × (1 − rte/100): the other branch (sit becomes in).
+ */
+export const OPTION = { decide: 1.2, man: 9, lev: 0.6, sitGap: 3.5, near: 8, deep: 10, middle: 7, misread: 0.3 };
+
+function takeOption(play: Play, p: Player): void {
+  const c = ROUTES[p.routeName!].choice!;
+  const side = p.routeSide;
+  const top = p.route[p.optAt - 1];
+  const live = play.def.filter((d) => !d.down);
+  let pick: 'in' | 'out' | 'sit';
+  if (c.mode === 'safety') {
+    const closed = live.some((d) => d.pos.x - play.los >= OPTION.deep && Math.abs(d.pos.y - play.ballY) <= OPTION.middle);
+    pick = closed ? 'out' : 'in';
+  } else {
+    const man = live.find((d) => d.manTarget === p && dist(d.pos, p.pos) <= OPTION.man);
+    if (man) {
+      pick = (man.pos.y - p.pos.y) * side > OPTION.lev ? 'out' : 'in';
+    } else {
+      let near: Player | null = null;
+      for (const d of live) if (dist(d.pos, top) <= OPTION.near && (!near || dist(d.pos, top) < dist(near.pos, top))) near = d;
+      if (c.sit && (!near || dist(near.pos, top) > OPTION.sitGap)) pick = 'sit';
+      else pick = near && (near.pos.y - top.y) * side > 0 ? 'out' : 'in';
+    }
+  }
+  if (play.rng() < OPTION.misread * (1 - p.r.rte / 100)) pick = pick === 'in' ? 'out' : 'in';
+  const pts = (pick === 'sit' ? c.sit : c[pick]) ?? c.in;
+  p.route = p.route.slice(0, p.optAt);
+  for (const [dn, ins] of pts) p.route.push({ x: Math.min(p.start.x + dn, 119), y: clamp(p.start.y + ins * side, ROUTE_SIDELINE, FIELD_W - ROUTE_SIDELINE) });
+  // The safety read's branches are deep and keep going; a leverage branch stops at its end (it doesn't drag across
+  // the field), and the sit settles.
+  const cont = c.mode === 'safety';
+  const n = p.route.length;
+  p.routeDir = cont ? norm(sub(p.route[n - 1], p.route[n - 2])) : null;
+  p.settle = pick === 'sit';
+  p.look = p.optAt + 1;
+  p.cutKeep = routeKeeps(p, cont);
+  p.optTook = pick;
 }
 
 function turnTime(p: Player): number {
@@ -343,9 +413,32 @@ export function readyAt(p: Player, time: number): number {
   return clamp((time - p.findAt) / FIND.settle, 0, 1);
 }
 
+/**
+ * The QB after a handoff (`CARRY_OUT`): a boot fake `away` yd from the side the run went, drifting `back` yd, at
+ * `speed` of his top speed, then he pulls up and watches.
+ */
+export const CARRY_OUT = { away: 4, back: 1, speed: 0.6 };
+
+function qbCarryOut(play: Play, p: Player): void {
+  const away = -(Math.sign(play.hole.y - play.ballY) || play.resolved.strongSign);
+  const to = { x: Math.min(p.start.x, play.los - 1) - CARRY_OUT.back, y: clamp(p.start.y + away * CARRY_OUT.away, 2, FIELD_W - 2) };
+  p.want = dist(p.pos, to) > 0.4 ? seek(p, to, maxSpeed(p) * CARRY_OUT.speed, 0.8) : ZERO;
+}
+
 function runRoute(play: Play, p: Player): void {
+  // RPO, pulled: the back carries his fake to the line without the ball, then stays in and blocks there.
+  if (p === play.rb && play.playDef.read === 'rpo' && !play.handedOff && play.carrier !== p && p.routeName && ROUTES[p.routeName].run && p.pos.x >= play.los - 0.5) {
+    p.isBlocker = true;
+    p.lateBlock = true;
+    p.route = [];
+    p.routeDir = null;
+    p.mark = play.def.find((d) => d.manTarget === p && !d.down) ?? null;
+    passBlock(play, p);
+    return;
+  }
   let sp = maxSpeed(p) * 0.95;
   if (p.jam > 0) sp *= 0.45;
+  if (p.optAt > 0 && !p.optTook && dist(p.pos, p.route[p.optAt - 1]) < OPTION.decide) takeOption(play, p);
   while (p.routeIdx < p.route.length && dist(p.pos, p.route[p.routeIdx]) < 0.7) p.routeIdx++;
   if (p.routeIdx >= p.route.length && p.routeDoneAt === Infinity) p.routeDoneAt = play.time;
 
@@ -494,7 +587,7 @@ export function thinkDefense(play: Play, d: Player): void {
     pursue(d, c, trash ? TRASH_SPEED : 1, PURSUIT_LEAD, c.side === 'off' && c.pos.x > play.los + OPEN_FIELD);
     return;
   }
-  if (play.phase === 'air' && play.ballTarget && play.time >= d.reactAt) {
+  if (play.phase === 'air' && play.ballTarget && play.time >= d.reactAt && !play.fleaPitch()) {
     // Broken on the ball, he gets there on time and at speed, through the catch point: he's there to
     // hit the man, not to stop on the spot (a receiver who runs through his catch would leave him standing).
     d.want = onTime(d, play.ballTarget, play.ballTimeLeft());
@@ -915,10 +1008,12 @@ function pressPoint(play: Play, c: Player): Vec | null {
     return c.pos.x < play.los - PRESS.until ? play.hole : null;
   }
   // Not after an option pitch: his path is the pitch relationship, not a track to the line.
-  if (c !== play.rb || play.playDef.kind !== 'run' || play.playDef.read === 'option' || !c.route.length || c.pos.x >= play.los - PRESS.until) return null;
-  // A wide zone presses to the edge, then reads (one cut, downhill). The toss and the sweep keep their path:
-  // their hole is the drawn spot outside, and pressing to the edge then reading lost them the corner.
-  const edge = c.routeName === 'stretch' || c.routeName === 'oz' ? pressEdge(play) : null;
+  // The jet runs flat at the line's depth: he presses to the edge however near the line he is.
+  const jet = c.routeName === 'jet';
+  if (c !== play.rb || play.playDef.kind !== 'run' || play.playDef.read === 'option' || !c.route.length || (!jet && c.pos.x >= play.los - PRESS.until)) return null;
+  // A wide zone (and the jet) presses to the edge, then reads (one cut, downhill). The toss and the sweep keep their
+  // path: their hole is the drawn spot outside, and pressing to the edge then reading lost them the corner.
+  const edge = c.routeName === 'stretch' || c.routeName === 'oz' || jet ? pressEdge(play) : null;
   if (edge !== null && (c.pos.y - play.ballY) * playSide(play) >= edge) return null;
   while (c.routeIdx < c.route.length && (dist(c.pos, c.route[c.routeIdx]) < PRESS.reach || c.route[c.routeIdx].x < c.pos.x - 0.2)) c.routeIdx++;
   const next = c.route[c.routeIdx];

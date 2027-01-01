@@ -304,15 +304,25 @@ export class SnapRun {
     this.soft = softCorners(press, tags);
   }
 
-  snap(): void {
+  /** The snap. `live` (a played PLAY DEFENSE snap): a jet play's motion runs on screen first, and the snap comes at its spot. */
+  snap(live = false): void {
+    if (live && this.play.startJet()) {
+      this.jetWait = true;
+      return;
+    }
     this.play.snap();
   }
+  private jetWait = false;
 
   /**
    * One step of the snap; `defInput` steers the user's defender (`Play.defControlled`). A played game steps it
    * by its frame's `dt` (slow motion, docs/USERDEF.md); headless it's `STEP`.
    */
   step(defInput?: Input, dt = STEP): void {
+    if (this.jetWait && this.play.jetDue()) {
+      this.jetWait = false;
+      this.play.snap();
+    }
     this.qb.step();
     this.play.update(dt, this.qb.input, cam, defInput);
     if (this.rec) recordFrame(this.rec, dt);

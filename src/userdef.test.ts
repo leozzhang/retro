@@ -283,6 +283,9 @@ describe('PLAY DEFENSE, pass 4: position and the adjustment', () => {
       const run = toThrow(seed);
       if (!run) continue;
       const p = run.play;
+      // An RPO's throw: the line is run blocking at the second level, and a defender put by the catch point can be
+      // blocked off it. This is about the call's adjustment alone.
+      if (p.playDef.block === 'run') continue;
       const d = p.defControlled!;
       const land = p.ballTarget!;
       const inp = new BotInput();

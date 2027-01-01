@@ -51,7 +51,7 @@ A play is **formation + a concept on each side + backfield jobs + read + blockin
   - A back lined up on the ball treats the strong side as inside, so run paths follow the TE.
 
 ## Reads and QB runs
-- **`read`** says what the QB does after the snap: `none`, `handoff`, `pitch`, `zoneRead` or `rpo`.
+- **`read`** says what the QB does after the snap: `none`, `handoff`, `pitch`, `zoneRead`, `option`, `rpo` or `flea` (the flea flicker, below).
 - **`qbRun`** marks a designed QB carry. It turns off the handoff and leaves the play out of the RB run rows in `npm run balance`.
 - **Code checks these fields, never a play id.**
 - **What's wired up so far:** `zoneRead` and `option` are real reads, and the harness plays both. `qbRun` plays are run-phase carries the harness also runs. `rpo` is still only a tagged route; the harness measures the give.
@@ -128,6 +128,29 @@ A play is **formation + a concept on each side + backfield jobs + read + blockin
   - **Run phase:** once the QB has the snap the play is a run, after `QB_RUN_WAIT` for gap and draw schemes.
   - **The hole:** comes from `qbPath`.
 
+## Batch 8 mechanics: option routes, jet motion, the wildcat, the flea flicker
+- **Option routes** (`RouteDef.choice`; `option`, `bender`): `pts` is the stem, and `OPTION.decide` yd from its top he takes a branch (`takeOption`, `sim/ai.ts`).
+  - **`leverage`** (Y-Option, Choice): against a man defender on him he breaks away from his leverage (in when the man is head-up). Against zone he sits down if nobody is within `sitGap` of the top of the stem, else slides away from the nearest defender. An in or out branch flattens 10 yd and stops there; it doesn't drag across the field.
+  - **`safety`** (the RPO Bender): a deep defender in the middle closes it, so he bends away; none opens it, so he bends into the middle.
+  - He misreads with odds `misread` × (1 − rte/100). The diagrams draw every branch off the stem (`routeBranches`).
+- **Jet motion** (`PlayDef.motion`, `JET` in `game/playState.ts`):
+  - **The track:** his route is drawn from the spot he's at when the ball is snapped: `at` yd from the ball on his own side, `ahead` yd in front of a shotgun QB (the pop) or `behind` one under center (the handoff).
+  - **In the live game** the snap key sends him (`startJet`), and the ball is snapped as he gets there (`jetDue`). PLAY DEFENSE runs it the same way (`SnapRun.snap(true)`).
+  - **His motion** drops to the spot's depth in his first steps, then runs flat through it (aiming `look` yd ahead on that line), so he's running parallel to the line at the snap. The route lines go away as soon as he starts, as for any motion.
+  - **Headless** (the harness, engine drives, replays), he's put at his spot at full speed at the snap, and the defense slides as it would have (`placeJet`, the man defender `trail` of the way).
+  - **The lead** (`leadWide` on a jet carry) goes straight for the edge the sweep is aimed at, first `lead` of the way there a yard behind the line, then up just outside the track. Mapped onto the jet's track, as a toss's lead is, it started toward the far side, where the track begins.
+  - **`PlayDef.carrier`** makes him the run's carrier (`Play.rb`). `jet` is a perimeter path: it presses to the edge however near the line he runs (`pressPoint`) and gets the sweep's edge aim (`PERIMETER_AIM.bend.jet`). `jetFake` carries out the fake; `jetFlat` is a pass route on across to the far flat. Both are `fake` routes (`RouteDef.fake`): after a handoff to someone else he finishes the route before he blocks.
+- **Wildcat** (`PlayDef.directSnap`, the `Wildcat` formation): the ball is snapped to the back in the shotgun spot, and the play is a run from there, read by the defense like a handoff. The QB is split out on the weak side as a decoy and blocks downfield. Nobody covers him, so the defense keeps an extra man in the box.
+- **Flea flicker** (`read: 'flea'`, `FLEA`):
+  - **The handoff:** the back meets the QB as on a play-action fake and takes a real handoff. The defense's bite odds get `FLEA.bite` on top of `PA_BITE`.
+  - **The bite shows:** a backer or robber who bites plays the run until he sees the pitch, `see` s after it plus up to half a second by his `prc`. A deep defender who bites is back after the usual play-action beat. Held to the pitch too, the deep ones turned the Gun Flea into a 62% call.
+  - **The pitch back:** he presses `press` yd, then `back` s later pitches it back to the QB, who throws from there.
+  - **Through the pitch** the coverage plays the pass (`Play.fleaPitch`: nobody breaks on it). Once he pitches, the back stays in to block.
+  - The handoff isn't a `giveDue` or a right-click: it's the play's own.
+- **Carry-outs on every run** (`sim/ai.ts`):
+  - **The QB after a handoff** carries out a boot fake `CARRY_OUT.away` yd away from the run and pulls up behind the line. He used to run downfield as a lead blocker. RUNFIT: mean 5.13 ypc either way, stuffs 14.8% to 14.5%.
+  - **The back on a pulled RPO** carries his fake to the line and stays in to block there. He used to run his zone path 15 yd downfield.
+
 ## Formations
 | Formation | Personnel | Notes |
 | --- | --- | --- |
@@ -147,6 +170,7 @@ A play is **formation + a concept on each side + backfield jobs + read + blockin
 | Gun Split | 20 | split backs: the RB weak, the H (FB) strong, so his lead, kick and wheel go with the back; WR4 in the slot |
 | Weak I | 21 | the FB offset away from the TE |
 | I-Form Wing | 22 | the I with TE2 as a wing outside the TE: one receiver |
+| Wildcat | 21 | the back in the shotgun spot takes a direct snap, the FB offset beside him, the QB split out weak as a decoy |
 
 Batch 7 adds formations and one concept (`y-corner`: #1 go, #2 arrow, #3 corner), no routes. A lead back's path (lead, kick-out, lead-wide) is drawn to the strong side wherever he lines up, which is why Gun Split puts the H on the strong side.
 

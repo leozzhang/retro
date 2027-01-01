@@ -116,7 +116,7 @@ const LEAD_PICKUP = 1.8;
  */
 export const POA = { keepInside: 1.5, edge: 1.5, kickInside: 0.8, forceWidth: 10, forceDepth: 7, onLine: 1.8, kickOutside: 0.3, kickHeadUp: 0.5, meet: 2.2, attack: 3, lost: 10, lead: 1 };
 /** Back paths that attack the perimeter: the line's edge is the turn-up point and the runner reads wide. */
-const PERIMETER_PATHS = new Set<RouteName>(['sweep', 'toss', 'pitchPath', 'stretch', 'oz']);
+const PERIMETER_PATHS = new Set<RouteName>(['sweep', 'toss', 'pitchPath', 'stretch', 'oz', 'jet']);
 /** A hinging tackle holds his spot this long (seconds after the snap) before working up to the next threat. */
 const HINGE_HOLD = 1;
 /** He takes the backside end from this long after the snap (s), if nobody's come through the gap first. */

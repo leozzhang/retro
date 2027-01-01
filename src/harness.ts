@@ -102,7 +102,7 @@ export function passRep(
   // Who the auto-QB threw to, and the look at the throw: the film room's diagnosis (src/film.ts).
   let target: { slot: string; route: string; sep: number; pressure: number } | undefined;
   for (let t = 0; t < 15 && play.phase !== 'over'; t += STEP) {
-    if (!thrown && play.phase === 'live' && play.time - play.snapTime >= holdTime) {
+    if (!thrown && play.phase === 'live' && play.carrier === play.qb && play.time - play.snapTime >= holdTime) {
       let best = null as null | { p: (typeof play.off)[number]; sep: number };
       let read = null as null | { p: (typeof play.off)[number]; sep: number; depth: number };
       for (const o of play.off) {

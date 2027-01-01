@@ -25,6 +25,7 @@ npm run reel        # the title screen's highlight reel: rivalry games on tape, 
 npm run culture     # program culture on vs off on the same seeds: does an identity buy wins? -> culture.txt (~6 min; CULTURE_SEASONS, CULTURE_CAREERS); see docs/CULTURE.md
 npm run recplan     # each recruiting plan setting vs the default on the same seeds, the long-shot user, FLAGS -> recplan.txt (~6 min; RECPLAN_TEAMS, RECPLAN_SEEDS, RECPLAN_ONLY=shape,...); see docs/RECRUIT_PLAN.md
 npm run kicks       # every punt and kickoff call by the CPU kicker across spots, legs, wind, looks and returners, BEST BY SITUATION and FLAGS -> kicks.txt (~70 s; KICKS_ONLY=id,..., KICKS_REPS); see docs/KICKING.md
+npm run playreel    # dev viewer: plays vs calls in the real game, frames and a paths plot each -> reel/ (REEL=play:call[:pull|give],...; REEL_OUT); src/game/playReel.ts
 npm run trace       # one snap step by step: assignments, positions, blocks (TRACE_PLAY=id TRACE_CALL=id); see docs/FILM.md
 npm run film        # every play vs every defensive call -> film.txt + film.json (~2 min; FILM_ONLY=id,kind, FILM_REPS=n, FILM_EXPLAIN=id,..., FILM_BASE=film.base.json); see docs/FILM.md
 npm run app         # the desktop app on the Vite dev server (hot reload); `-- --remote-debugging-port=9222` for CDP
@@ -112,6 +113,7 @@ Controls are listed in [README.md](README.md).
   - off schedule: receivers working open after the route (the scramble drill, the end line, a hitch nobody threw to) `FREELANCE` and the coverage's plaster `PLASTER` (`sim/freelance.ts`; docs/PASSING.md, "Off schedule")
   - man coverage's trail `MAN_TRAIL` (`sim/ai.ts`); top speed and its squeeze by position `SPEED` (`sim/player.ts`; docs/ENGINEDRIVES.md)
   - route running: `BURST`, `BURST_TAPER`, `PLANT_DECEL`, `cutKeep`, `TURN_TIME`, `SET_MAX_SPEED` (`sim/ai.ts`)
+  - option routes (Y-Option, Choice, the Bender) `OPTION` (`sim/ai.ts`); jet motion `JET`, the flea flicker `FLEA` (`game/playState.ts`), the QB's carry-out after a handoff `CARRY_OUT` (`sim/ai.ts`); see docs/PLAYBOOK.md, "Batch 8 mechanics"
   - `tackleChance` and its squeeze `TACKLE_GAP`, `FALL_FORWARD`, contact on a designed run `CONTACT` (`breakChance`, `dragSpeed`); kick returns: `returnTackleChance`, `BROKEN_TOLL` (`sim/tackling.ts`)
   - pass-pro shed and push rates (`Play.updateEngagements`), `ARM_TACKLE` (`game/playState.ts`)
   - pass rush and protection: rush lanes and the arc `RUSH`, `TURN`, rush plans `PLAN`, the rep (how a pass block wears down) `REP` (its one dial: `pace`), line games `GAME`, the protection call `PROT`, pass sets `PASS_PRO`, the QB's step-up `POCKET` (`sim/passPro.ts`); the DC's games `IDENTITY.games` (`data/identity.ts`)

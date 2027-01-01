@@ -61,8 +61,8 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   c0-blitz     63%   9.4     43%   9.1     27%   2.9    
   bear         27%   2.9      0%   0.6      0%   0.7    
   bear*3rd1    60%   2.1     53%   2.6     53%   1.0    
-  goal          0%   1.9     13%   1.9      7%   0.8    
-  goal*3rd1    73%   1.7     80%   1.7     33%   0.6    
+  goal          0%   1.9     13%   1.9      0%   0.4    
+  goal*3rd1    73%   1.7     80%   1.7     40%   1.0    
 
 === Toss (toss) | Singleback | toss | beats heavyBox stops blitz | aim OUT on aim  63%
   tip: R-click right away to pitch. Beat them wide.
@@ -102,7 +102,7 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   c0-blitz     57%  18.6     23%   7.5     20%   5.4    
   bear         57%   9.7     33%   3.5     20%   2.4    
 
-=== Split Zone (split-zone) | Pistol | split-zone | beats lightBox stops heavyBox | aim B on aim  56%
+=== Split Zone (split-zone) | Pistol | split-zone | beats lightBox stops heavyBox | aim B on aim  58%
   tip: Zone to the TE side; the TE slices back on the end. Cutback lane.
   box/hats: 2-man 6/9  c2 6/9  c3 6/9  c4 6/9  cat 7/9  c3-sky 6/9  c1-fire 7/9  fire-zone 6/9  c0-blitz 8/9  bear 7/9
   flags: none
@@ -112,17 +112,17 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   card bear  bear: X:CB1 Z:CB2 SL:NB TE:-@DE1(kick) LT:DT1 LG:DT1^MLB C:DT2^WLB RG:DT2 RT:DE2 (90)
   call        def -10       def 0         def +10       
   2-man        83%   9.6     53%   6.1     43%   3.9    
-  c2           83%   5.8     57%   5.0     50%   3.1    
-  c3           83%  10.4     70%   6.0     30%   2.8    
-  c4           80%  10.3     63%   5.4     30%   2.1    
-  cat          37%   6.2     27%   5.8     17%   1.0    
-  c3-sky       77%   8.3     83%   7.6     43%   3.2    
-  c1-fire      33%   3.3     27%   2.7     13%   1.7    
-  fire-zone    27%   3.0     37%   2.9     13%   2.3    
-  c0-blitz     23%   3.0     23%   3.2      3%   1.5    
-  bear         13%   2.1     23%   1.5      0%   0.2    
+  c2           87%   6.3     57%   5.0     50%   3.1    
+  c3           73%   7.3     70%   6.0     30%   2.8    
+  c4           83%  15.2     63%   5.4     30%   2.1    
+  cat          43%   7.4     27%   5.8     17%   1.0    
+  c3-sky       80%   9.4     83%   7.6     43%   3.2    
+  c1-fire      23%   3.1     27%   2.7     13%   1.7    
+  fire-zone    33%   3.0     37%   2.9     13%   2.3    
+  c0-blitz     23%   4.1     23%   3.2      3%   1.5    
+  bear         33%   5.6     23%   1.5      0%   0.2    
 
-=== I-Form Stretch (i-stretch) | I-Form | outside-zone | beats lightBox stops blitz | aim OUT on aim  74%
+=== I-Form Stretch (i-stretch) | I-Form | outside-zone | beats lightBox stops blitz | aim OUT on aim  73%
   tip: Stretch to the field behind the FB. Press the edge, then cut up.
   box/hats: 2-man 7/9  c2 6/9  c3 6/9  c4 6/9  cat 8/9  c3-sky 6/9  c1-fire 8/9  fire-zone 6/9  c0-blitz 9/9  bear 8/9
   flags: POA FB(force) held  32%
@@ -130,18 +130,18 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   card even  c2: X:CB1 Z:CB2 FB:-(force) TE:DE2 LT:DE1 LG:DT1 C:DT2^SAM RG:DT2 RT:DE2^MLB (90)
   card bear  bear: X:CB1 Z:CB2 FB:-(force) TE:SS LT:DE1 LG:DT1 C:DT2 RG:DT2^MLB RT:DE2 (90)
   call        def -10       def 0         def +10       
-  2-man        50%   9.1     60%   5.7     17%   5.1    
-  c2           93%  14.4     87%  12.6     37%   3.0    
-  c3           83%   9.8     87%   7.0     60%   4.2    
-  c4           90%   7.5     80%   8.9     70%   6.5    
-  cat          53%   7.8      7%   2.9      0%   1.2    
-  c3-sky       77%  11.8     80%   7.6     87%   9.3    
-  c1-fire      40%   9.6      3%   1.3      3%   0.4    
-  fire-zone    47%   4.5     33%   3.9     13%   1.0    
-  c0-blitz     37%   6.4     13%   2.9     13%   1.1    
-  bear         30%   4.9     17%   3.9      0%  -1.6    
+  2-man        50%   9.1     67%   5.9     17%   5.1    
+  c2           93%  14.4     77%   8.5     37%   3.0    
+  c3           83%   9.8     70%   6.4     60%   4.2    
+  c4           90%   7.5     87%   7.1     70%   6.5    
+  cat          53%   7.8     17%   3.2      0%   1.2    
+  c3-sky       77%  11.8     77%   8.9     87%   9.3    
+  c1-fire      40%   9.6     20%   4.5      3%   0.4    
+  fire-zone    50%   4.8     20%   2.6     10%   1.2    
+  c0-blitz     37%   5.6     17%   3.1     10%   1.7    
+  bear         27%   6.6      3%   0.1      3%  -0.9    
 
-=== Power O (power-o) | I-Form | power | beats lightBox stops heavyBox | aim C on aim  64%
+=== Power O (power-o) | I-Form | power | beats lightBox stops heavyBox | aim C on aim  65%
   tip: FB kicks out the end, guard leads through. Downhill, 21 personnel.
   box/hats: 2-man 7/9  c2 6/9  c3 6/9  c4 6/9  cat 8/9  c3-sky 6/9  c1-fire 8/9  fire-zone 6/9  c0-blitz 9/9  bear 8/9
   flags: none
@@ -149,13 +149,13 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   card even  c2: X:CB1 Z:CB2 FB:DE2(kick) TE:SAM LT:-(hinge) LG:-@MLB(lead) C:DT1 RG:DT2^WLB RT:DT2 (90)
   card bear  bear: X:CB1 Z:CB2 FB:-@WLB(lead) TE:DE2^SS LT:-(hinge) LG:-@MLB(lead) C:DT1 RG:DT2 RT:DE2 (90)
   call        def -10       def 0         def +10       
-  2-man        70%   7.2     63%   6.7     30%   2.8    
-  c2           70%  11.0     67%   6.3     47%   3.7    
-  c3           63%   6.4     63%   7.3     33%   3.0    
-  c4           80%   8.0     47%   5.0     40%   3.4    
-  cat          47%   7.9     57%   6.7     13%   0.7    
-  c3-sky       77%  12.8     53%   5.8     47%   5.6    
-  c1-fire      13%   2.4     20%   2.3     10%   1.2    
+  2-man        70%   7.2     63%   6.7     23%   1.9    
+  c2           70%  11.0     67%   6.3     60%   5.1    
+  c3           63%   6.4     63%   7.3     37%   3.7    
+  c4           80%   8.0     47%   5.0     47%   4.5    
+  cat          47%   7.9     57%   6.7     23%   1.4    
+  c3-sky       77%  12.8     53%   5.8     43%   3.8    
+  c1-fire      13%   2.4     20%   2.3      7%   1.5    
   fire-zone    80%   6.2     27%   2.1     30%   2.3    
   c0-blitz     63%   7.0     57%   6.8     47%  10.7    
   bear         13%   2.6      3%   1.2      7%   0.8    
@@ -174,12 +174,12 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   c4           70%  11.9     57%   7.6     30%   2.5    
   cat           7%  -2.3      0%  -3.1      3%  -0.6    
   c3-sky       70%   5.1     30%   1.7     23%   1.3    
-  c1-fire      60%   8.1     40%   4.8     17%   0.6    
-  fire-zone    23%   2.7      3%   1.3      0%  -0.0    
-  c0-blitz      3%   1.5      0%  -0.9      3%  -0.3    
-  bear         50%   3.4     27%   1.4      7%   0.1    
+  c1-fire      60%   9.9     40%   4.8     17%   0.6    
+  fire-zone    17%   2.8      3%   1.8      0%  -0.0    
+  c0-blitz      0%  -0.0      0%  -1.1      3%  -0.3    
+  bear         33%   5.9     27%   3.5      7%   0.1    
 
-=== Duo (duo) | Ace | duo | beats lightBox stops heavyBox | aim B on aim  64%
+=== Duo (duo) | Ace | duo | beats lightBox stops heavyBox | aim B on aim  62%
   tip: Two double teams, no pullers. Downhill; read the MIKE.
   box/hats: 2-man 7/9  c2 6/9  c3 6/9  c4 6/9  cat 8/9  c3-sky 6/9  c1-fire 8/9  fire-zone 6/9  c0-blitz 9/9  bear 8/9
   flags: none
@@ -188,21 +188,21 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   card even  c2: X:CB1 Z:CB2 TE2:DE1 TE:DE2 LT:WLB LG:DT1 C:DT1^SAM RG:DT2 RT:DT2^MLB (90)
   card bear  bear: X:CB1 Z:CB2 TE2:DE1 TE:DE2^MLB LT:DE1^SAM LG:DT1 C:DT1^WLB RG:DT2 RT:DE2 (90)
   call        def -10       def 0         def +10       
-  2-man        63%   8.3     40%   4.8     30%   3.2    
-  c2           47%   7.1     23%   3.3     17%   3.0    
-  c3           77%   7.6     37%   3.4     30%   3.9    
-  c4           63%   6.3     47%   5.8     43%   5.0    
-  cat          60%   3.3     37%   2.3     10%   1.4    
-  c3-sky       60%   3.7     47%   2.9     23%   2.3    
-  c1-fire      43%   4.2     10%   3.4     10%   1.3    
-  fire-zone    43%   4.1     30%   2.2     10%   0.8    
-  c0-blitz     33%   6.8     20%   7.6      0%   0.9    
-  bear         27%   2.2     13%   1.9     17%   1.7    
+  2-man        40%   6.0     33%   6.5     13%   1.8    
+  c2           47%   7.0     37%   5.0     23%   3.3    
+  c3           57%   5.3     60%   5.8     23%   2.5    
+  c4           63%   6.0     33%   3.1     40%   4.0    
+  cat          40%   3.3     23%   3.1     20%   1.9    
+  c3-sky       73%   4.5     43%   3.0     23%   1.9    
+  c1-fire      40%  10.0     20%   2.8     10%   1.0    
+  fire-zone    43%   3.9     50%   3.7     13%   0.6    
+  c0-blitz     33%   5.5     10%   3.5      3%   0.9    
+  bear         20%   5.0     20%   2.1      7%   1.1    
 
-=== Iso (iso) | I-Form | iso | beats lightBox stops heavyBox | aim B on aim  61%
+=== Iso (iso) | I-Form | iso | beats lightBox stops heavyBox | aim B on aim  60%
   tip: FB isolates the MIKE. Short yardage: hit it hard behind him.
   box/hats: 2-man 7/9  c2 6/9  c3 6/9  c4 6/9  cat 8/9  c3-sky 6/9  c1-fire 8/9  fire-zone 6/9  c0-blitz 9/9  bear 8/9  goal 9/9
-  flags: none
+  flags: OWES RG  20%
   free playside: FREE PLAYSIDE SS (even)  18%
   card even  2-man: X:CB1 Z:CB2 FB:-@MLB(lead) TE:DE2 LT:DE1 LG:DT1 C:DT1^WLB RG:DT2^SAM RT:DT2 (90)
   card even  c2: X:CB1 Z:CB2 FB:-@MLB(lead) TE:DE2 LT:DE1 LG:DT1 C:DT1^WLB RG:DT2 RT:DT2^SAM (90)
@@ -210,37 +210,37 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   card goal  goal: X:CB1 Z:CB2 FB:-@MLB(lead) TE:DE2 LT:DE1 LG:DT1 C:DT1^WLB RG:DT2 RT:SAM (90)
   call        def -10       def 0         def +10       
   2-man        57%   7.2     30%   4.1      7%   0.6    
-  c2           63%   9.8     73%   8.8     33%   3.6    
-  c3           60%   4.8     53%   3.3     33%   2.2    
-  c4           57%   4.5     57%   7.3     30%   1.4    
-  cat          50%  11.7     27%   9.7      3%   1.2    
-  c3-sky       77%   4.8     63%   3.4     37%   2.3    
-  c1-fire      13%   4.9     20%   2.3      3%   0.1    
-  fire-zone    70%   8.7     53%   5.7     23%   1.4    
-  c0-blitz     33%   5.3      3%   0.9      0%   0.7    
-  bear         20%   2.6     13%   1.2      0%  -0.5    
-  bear*3rd1    60%   2.4     40%   0.7     40%   0.8    
-  goal          7%   2.1      0%  -0.4      7%   0.3    
-  goal*3rd1    47%   0.5     33%   0.0     33%   0.6    
+  c2           73%  11.8     73%   8.8     33%   3.6    
+  c3           67%   4.7     53%   3.3     33%   2.2    
+  c4           60%   6.2     40%   6.2     33%   1.8    
+  cat          53%   7.9     23%   7.3      3%   1.0    
+  c3-sky       63%   4.2     47%   2.9     17%   0.9    
+  c1-fire      10%   3.3     20%   2.9     20%   1.3    
+  fire-zone    63%   5.1     37%   2.6     20%   1.5    
+  c0-blitz     13%   6.8     10%   1.7      3%   0.7    
+  bear         27%   9.5     13%   2.1      7%   0.7    
+  bear*3rd1    60%   9.2     60%   1.6     47%   0.6    
+  goal          0%   1.6      0%  -0.0      7%   0.3    
+  goal*3rd1    67%   1.6     60%   1.1     47%   0.5    
 
 === Trap (trap) | Singleback | trap | beats blitz stops heavyBox | aim A on aim  52%
   tip: Let the 3-tech in, the guard traps him. Quick hitter vs penetration.
   box/hats: 2-man 6/9  c2 6/9  c3 6/9  c4 6/9  cat 7/9  c3-sky 6/9  c1-fire 7/9  fire-zone 6/9  c0-blitz 8/9  bear 7/9
   flags: none
   card even  cat: X:CB1 Z:CB2 SL:SS TE:DE2 LT:-(hinge) LG:NB(kick) C:DT1 RG:DT2 RT:MLB (89)
-  card even  c0-blitz: X:CB1 Z:CB2 SL:NB TE:DE2 LT:-(hinge) LG:-@DT2(kick) C:DT1 RG:FS RT:MLB (89)
-  card bear  bear: X:CB1 Z:CB2 SL:NB TE:MLB LT:-(hinge) LG:-@DT2(kick) C:DT1 RG:SS RT:DE2 (64)
+  card even  c1-fire: X:CB1 Z:CB2 SL:NB TE:DE2 LT:-(hinge) LG:-@DT2(kick) C:DT1 RG:SS RT:MLB (88)
+  card bear  bear: X:CB1 Z:CB2 SL:NB TE:MLB LT:-(hinge) LG:-@DT2(kick) C:DT1 RG:SS RT:DE2 (66)
   call        def -10       def 0         def +10       
   2-man        83%   9.1     60%   6.9     12%   1.3    
-  c2           33%   4.5     37%   4.7      5%   2.0    
-  c3           73%   4.9     40%   2.9     46%   3.8    
-  c4           77%   5.7     60%   3.6     46%   3.3    
-  cat          47%  15.4     17%   6.3      3%   1.0    
-  c3-sky       73%   6.8     57%   3.7     12%   1.9    
+  c2           33%   4.5     37%   4.7     13%   2.8    
+  c3           73%   4.9     40%   2.9     54%   3.3    
+  c4           77%   5.7     60%   3.6     37%   2.8    
+  cat          47%  15.4     17%   6.3      3%   1.1    
+  c3-sky       73%   6.8     57%   3.7     15%   2.6    
   c1-fire      17%   4.0      3%   2.7      0%   0.4    
-  fire-zone    57%   3.4     23%   1.6      0%   1.2    
-  c0-blitz     17%   8.0     13%   6.1      0%   1.6    
-  bear         41%   7.5     23%   1.4     20%   1.3    
+  fire-zone    57%   3.4     23%   1.6      4%   1.5    
+  c0-blitz     17%   8.0     13%   6.1     12%   7.3    
+  bear         40%   9.8     32%   7.7      8%   0.7    
 
 === Lead Toss (lead-toss) | I-Form | toss | beats heavyBox stops blitz | aim OUT on aim  68%
   tip: R-click right away to pitch. FB leads the edge; follow him.
@@ -261,10 +261,10 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   c0-blitz     10%   2.7      7%   2.9      3%  -0.1    
   bear          7%   3.4     17%   1.6     10%   1.8    
 
-=== Pin-Pull Sweep (pin-pull) | Gun Trips Rt | pin-pull | beats heavyBox stops blitz | aim OUT on aim  58%
+=== Pin-Pull Sweep (pin-pull) | Gun Trips Rt | pin-pull | beats heavyBox stops blitz | aim OUT on aim  57%
   tip: Tackle logs the force, guard leads up on the backer. Stay on their hips.
   box/hats: 2-man 6/9  c2 6/9  c3 6/9  c4 6/9  cat 6/9  c3-sky 6/9  c1-fire 7/9  fire-zone 6/9  c0-blitz 8/9  bear 7/9
-  flags: OWES SL  34%
+  flags: OWES SL  35%
   card even  2-man: X:CB1 Z:CB2 SL:NB TE:DE2 LT:DE1 LG:DT1 C:DT2 RG:-@MLB(lead) RT:-(force) (90)
   card even  c2: X:CB1 Z:CB2 SL:NB TE:DE2 LT:DE1 LG:DT1 C:DT2 RG:-@MLB(lead) RT:-(force) (90)
   card bear  bear: X:CB1 Z:CB2 SL:SS TE:NB LT:DE1 LG:DT1 C:DT2 RG:-@MLB(lead) RT:DE2(force) (90)
@@ -273,32 +273,32 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   c2           67%   5.5     53%   8.2     30%   3.2    
   c3           70%   5.0     40%   6.2      7%   1.6    
   c4           47%   4.7     20%   2.2     17%   2.6    
-  cat           0%  -2.8      0%  -3.0      0%  -3.2    
-  c3-sky       23%   3.2     30%   3.5     30%   2.9    
-  c1-fire      37%   5.7     23%   2.3     23%   1.6    
-  fire-zone    40%   5.4     13%   2.6     13%   2.4    
-  c0-blitz     23%  13.1     13%   3.2      7%   1.5    
-  bear         37%   4.6     23%   0.9     13%  -0.1    
+  cat           0%  -2.8      0%  -2.9      0%  -3.2    
+  c3-sky       23%   3.2     17%   3.1     30%   2.9    
+  c1-fire      37%   5.7     13%   1.1     23%   1.6    
+  fire-zone    40%   5.4      3%   1.2     13%   2.4    
+  c0-blitz     23%  13.1     13%   4.4      7%   1.5    
+  bear         37%   4.6     23%   1.8     13%  -0.1    
 
-=== Draw (draw) | Gun Doubles | draw | beats blitz,lightBox stops heavyBox | aim A on aim  91%
+=== Draw (draw) | Gun Doubles | draw | beats blitz,lightBox stops heavyBox | aim A on aim  87%
   tip: Show pass, then hand it off. Beats a hard rush and two-high.
   box/hats: 2-man 6/9  c2 4/9  c3 4/9  c4 4/9  cat 7/9  c3-sky 4/9  c1-fire 7/9  fire-zone 5/9  c0-blitz 8/9  bear 6/9
   flags: IDLE Z  40% | IDLE X  28%
   card even  c2: X:- Z:CB2 SL:WLB TE:DE2 LT:DE1 LG:DT1 C:DT2 RG:DT2 RT:DE2 (90)
   card even  c3: X:CB1 Z:- SL:WLB TE:DE2 LT:DE1 LG:DT1 C:DT2 RG:DT2 RT:DE2 (90)
-  card bear  bear: X:CB1 Z:CB2 SL:NB TE:MLB LT:DE1 LG:DT1 C:DT2 RG:DT2 RT:DE2 (58)
-  card bear  bear: X:- Z:CB2 SL:NB TE:MLB LT:DE1 LG:DT1 C:DT2 RG:DT2 RT:DE2 (32)
+  card bear  bear: X:CB1 Z:CB2 SL:NB TE:MLB LT:DE1 LG:DT1 C:DT2 RG:DT2 RT:DE2 (55)
+  card bear  bear: X:- Z:CB2 SL:NB TE:MLB LT:DE1 LG:DT1 C:DT2 RG:DT2 RT:DE2 (35)
   call        def -10       def 0         def +10       
-  2-man        63%   6.2     37%   4.1     30%   3.3    
-  c2           80%   4.4     83%   4.3     63%   4.5    
-  c3           83%   5.7      0%   1.6      0%   1.5    
-  c4           87%   5.1     87%   5.1     93%   5.9    
-  cat          87%   8.8     60%   7.2     43%   3.6    
-  c3-sky       67%   4.2      0%   1.7      0%   1.2    
-  c1-fire      37%   6.6      0%   1.5      0%   1.5    
-  fire-zone    53%   6.2     73%   5.7     27%   4.2    
-  c0-blitz     40%   3.8      3%   1.3      0%   0.7    
-  bear         10%   3.7      0%   3.1      0%   2.7    
+  2-man        67%   7.3     60%   5.4     47%   4.6    
+  c2           80%   4.4     73%   4.0     53%   4.4    
+  c3           80%   4.6     23%   2.5     13%   2.0    
+  c4           90%   5.5     93%   5.1     93%   5.6    
+  cat          87%   7.1     60%   4.4     47%   3.9    
+  c3-sky       90%   5.3     30%   2.7     20%   2.1    
+  c1-fire      50%   4.9      3%   1.9      0%   1.6    
+  fire-zone    50%   5.6     57%   5.3     53%   7.3    
+  c0-blitz     37%   4.0      0%   1.2      0%   0.7    
+  bear         13%   3.8      3%   3.1      0%   2.6    
 
 === Empty QB Draw (qb-draw) | Gun Empty | qb-draw | beats man,lightBox stops heavyBox | aim A on aim  83%
   tip: Five wide empties the box. Sell pass, then the QB runs it.
@@ -425,10 +425,10 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   c0-blitz      7%   2.5     17%   3.1      3%   0.7    
   bear         50%   2.9     20%   1.9     23%   1.1    
 
-=== Trey Duo (trey-duo) | Gun Trey | duo | beats lightBox stops heavyBox | aim B on aim  60%
+=== Trey Duo (trey-duo) | Gun Trey | duo | beats lightBox stops heavyBox | aim B on aim  62%
   tip: Two double teams from the gun. Read the MIKE and hit it downhill.
   box/hats: 2-man 6/9  c2 6/9  c3 6/9  c4 6/9  cat 7/9  c3-sky 6/9  c1-fire 7/9  fire-zone 6/9  c0-blitz 8/9  bear 7/9
-  flags: OWES TE  20%
+  flags: OWES TE  21%
   free playside: FREE PLAYSIDE SS (even)  20%
   card even  2-man: X:CB1 Z:CB2 SL:NB TE:DE2 LT:DE1 LG:DT1 C:DT1^WLB RG:DT2 RT:DT2^MLB (90)
   card even  c2: X:CB1 Z:CB2 SL:NB TE:DE2 LT:DE1 LG:DT1 C:DT1^WLB RG:DT2 RT:DT2^MLB (90)
@@ -436,14 +436,14 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   call        def -10       def 0         def +10       
   2-man        67%   9.5     50%   6.5     17%   2.3    
   c2           67%   7.5     57%   3.4     37%   2.6    
-  c3           73%  10.1     53%   5.2     27%   2.1    
-  c4           60%   7.6     43%   4.4     53%   7.4    
-  cat          53%  12.5     43%  10.0     27%   3.4    
-  c3-sky       63%   6.8     63%   5.6     23%   2.3    
-  c1-fire      17%   2.2      7%   1.6     10%   1.0    
-  fire-zone    63%   5.0     37%   2.5     13%   1.5    
-  c0-blitz      0%   2.1      0%   1.2      3%   1.0    
-  bear         50%   3.0     33%   2.6      7%   1.1    
+  c3           73%  10.1     50%   7.2     27%   2.1    
+  c4           60%   7.6     53%   5.3     53%   7.4    
+  cat          53%  12.5     37%   7.0     27%   3.4    
+  c3-sky       63%   6.8     60%   6.3     23%   2.3    
+  c1-fire      17%   2.2     10%   1.9     10%   1.0    
+  fire-zone    63%   5.0     33%   2.4     13%   1.5    
+  c0-blitz      0%   2.1     17%   2.5      3%   1.0    
+  bear         50%   3.0     23%   1.7      7%   1.1    
 
 === Trey Counter (trey-counter) | Gun Trey | counter | beats lightBox stops blitz,heavyBox | aim C on aim  44%
   tip: Jab away, then follow the guard and tackle back to the trey side.
@@ -464,7 +464,7 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   c0-blitz      0%  -0.3      0%  -0.8      0%  -1.3    
   bear         27%   5.0     13%   1.4     13%   2.3    
 
-=== Wing Split Zone (wing-split-zone) | Gun Wing | split-zone | beats lightBox stops heavyBox | aim B on aim  61%
+=== Wing Split Zone (wing-split-zone) | Gun Wing | split-zone | beats lightBox stops heavyBox | aim B on aim  60%
   tip: Zone one way, the wing slices back on the end. Cutback lane.
   box/hats: 2-man 6/9  c2 6/9  c3 6/9  c4 6/9  cat 7/9  c3-sky 6/9  c1-fire 7/9  fire-zone 6/9  c0-blitz 8/9  bear 7/9
   flags: none
@@ -475,14 +475,14 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   call        def -10       def 0         def +10       
   2-man        63%   7.9     70%   7.9     40%   3.8    
   c2           60%   5.8     37%   2.6     33%   2.8    
-  c3           63%   7.6     57%   4.6     57%   5.1    
-  c4           67%   6.6     53%   6.3     43%   3.9    
-  cat          27%   5.8     47%   8.0     33%   6.7    
-  c3-sky       73%   7.8     37%   3.0     60%   3.7    
-  c1-fire      30%   2.8     60%   3.4     17%   1.2    
-  fire-zone    47%   3.7     33%   2.9     17%   1.9    
-  c0-blitz      7%   2.0      7%   1.7      3%   0.8    
-  bear         37%   2.1     17%   0.5      7%   0.1    
+  c3           60%   7.7     57%   4.6     57%   5.1    
+  c4           53%   5.0     53%   6.3     43%   3.9    
+  cat          23%   3.2     47%   8.0     33%   6.7    
+  c3-sky       67%   5.3     37%   3.0     60%   3.7    
+  c1-fire      57%   3.8     60%   3.4     17%   1.2    
+  fire-zone    37%   3.1     33%   2.9     17%   1.9    
+  c0-blitz      3%   1.7      7%   1.7      3%   0.8    
+  bear         23%   1.8     17%   0.5      7%   0.1    
 
 === QB Counter (qb-counter) | Gun Wing | qb-counter | beats man stops blitz,heavyBox | aim C on aim  49%
   tip: The QB keeps it behind the guard and tackle. Man coverage turns its back.
@@ -503,7 +503,7 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   c0-blitz     43%   4.0     40%   2.8     27%   1.9    
   bear         27%   0.7     20%  -0.1      0%  -2.2    
 
-=== Ace Wide Zone (ace-wide-zone) | Ace | outside-zone | beats lightBox stops blitz | aim OUT on aim  78%
+=== Ace Wide Zone (ace-wide-zone) | Ace | outside-zone | beats lightBox stops blitz | aim OUT on aim  73%
   tip: Under center wide zone: press the edge, one cut, get downhill.
   box/hats: 2-man 7/9  c2 6/9  c3 6/9  c4 6/9  cat 8/9  c3-sky 6/9  c1-fire 8/9  fire-zone 6/9  c0-blitz 9/9  bear 8/9
   flags: OWES Z  22%
@@ -511,18 +511,18 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   card even  c2: X:CB1 Z:CB2 TE2:DE1 TE:DE2 LT:DT1^WLB LG:DT1 C:DT2^SAM RG:DT2 RT:DE2^MLB (90)
   card bear  bear: X:CB1 Z:CB2 TE2:DE1 TE:SS LT:DE1^WLB LG:DT1 C:DT2 RG:DT2^MLB RT:DE2 (90)
   call        def -10       def 0         def +10       
-  2-man        93%   8.3     67%   5.4     33%   2.8    
-  c2           80%  10.0     63%   8.8     67%   4.9    
-  c3           87%  12.9     77%   7.6     60%   4.5    
-  c4           87%   9.1     80%   7.5     60%   4.2    
-  cat          77%   7.7     57%   3.8     23%   2.8    
-  c3-sky       80%   8.1     67%   6.0     20%   1.0    
-  c1-fire      93%  13.0     53%   4.6     23%   2.4    
-  fire-zone    97%  14.5     70%   6.5     63%   9.3    
-  c0-blitz     77%   4.4     17%   1.7      3%   0.9    
-  bear         13%   1.9      3%  -0.0      0%  -1.1    
+  2-man        93%   8.3     67%   5.4     37%   3.3    
+  c2           80%  10.0     63%   8.8     67%   5.4    
+  c3           87%  12.9     77%   7.9     67%   4.8    
+  c4           87%   9.1     73%   5.8     40%   2.5    
+  cat          77%   7.7     60%   3.6     23%   1.8    
+  c3-sky       77%   9.9     53%   5.4     33%   3.0    
+  c1-fire      87%   6.3     53%   4.5     27%   2.6    
+  fire-zone    90%   9.3     67%   8.1     50%   4.3    
+  c0-blitz     77%   9.0     20%   2.4      3%   0.7    
+  bear         13%   1.4      7%   2.5     10%  -0.3    
 
-=== Pistol Ace Zone (pistol-ace-oz) | Pistol Ace | outside-zone | beats lightBox stops blitz | aim OUT on aim  80%
+=== Pistol Ace Zone (pistol-ace-oz) | Pistol Ace | outside-zone | beats lightBox stops blitz | aim OUT on aim  82%
   tip: Two tight ends, stretch to the field. Cut up behind the reach blocks.
   box/hats: 2-man 7/9  c2 6/9  c3 6/9  c4 6/9  cat 8/9  c3-sky 6/9  c1-fire 8/9  fire-zone 6/9  c0-blitz 9/9  bear 8/9
   flags: OWES Z  23%
@@ -530,16 +530,16 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   card even  c2: X:CB1 Z:CB2 TE2:DE1 TE:DE2 LT:DT1^WLB LG:DT1 C:DT2^SAM RG:DT2 RT:DE2^MLB (90)
   card bear  bear: X:CB1 Z:CB2 TE2:DE1 TE:SS LT:DE1^WLB LG:DT1 C:DT2 RG:DT2^MLB RT:DE2 (90)
   call        def -10       def 0         def +10       
-  2-man        70%  10.6     60%   4.8     43%   3.4    
-  c2           80%  16.7     73%   5.4     70%   5.6    
-  c3           70%   9.4     63%   6.6     50%   5.8    
-  c4           80%   6.8     73%   5.7     53%   3.4    
-  cat          73%   6.2     37%   3.2     13%   1.3    
-  c3-sky       83%   8.1     50%   4.3     47%   3.7    
-  c1-fire      83%   7.8     53%   5.2     27%   3.1    
-  fire-zone    67%   9.8     67%   5.8     43%   3.7    
-  c0-blitz     60%  19.6      3%   4.9     13%   3.8    
-  bear         17%   1.3      0%  -0.8      0%  -1.3    
+  2-man        70%  10.6     80%   5.9     43%   3.4    
+  c2           80%  16.7     80%   6.1     70%   5.6    
+  c3           70%   9.4     80%  10.5     50%   5.8    
+  c4           80%   6.8     83%   6.2     53%   3.4    
+  cat          73%   6.2     37%   3.0     13%   1.3    
+  c3-sky       83%   8.1     50%   4.5     57%   4.2    
+  c1-fire      83%   7.8     43%   4.5     20%   2.6    
+  fire-zone    67%   9.8     57%   7.6     47%   3.6    
+  c0-blitz     60%  19.6      7%   3.4      3%   2.1    
+  bear         17%   1.3      0%  -1.0      0%  -1.0    
 
 === Pistol Duo (pistol-duo) | Pistol Ace | duo | beats lightBox stops heavyBox | aim B on aim  62%
   tip: Double teams at the point, two tight ends. Downhill; read the MIKE.
@@ -550,16 +550,16 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   card even  c2: X:CB1 Z:CB2 TE2:DE1 TE:DE2 LT:WLB LG:DT1 C:DT1^SAM RG:DT2 RT:DT2^MLB (90)
   card bear  bear: X:CB1 Z:CB2 TE2:DE1 TE:DE2^MLB LT:DE1^SAM LG:DT1 C:DT1^WLB RG:DT2 RT:DE2 (90)
   call        def -10       def 0         def +10       
-  2-man        30%   5.2     17%   3.8     20%   2.9    
-  c2           27%   3.5     20%   1.5     17%   1.5    
-  c3           73%   9.2     50%   5.3     30%   2.9    
-  c4           60%   5.6     27%   3.8     33%   2.6    
-  cat          47%   4.8     40%   3.9     20%   2.1    
-  c3-sky       63%   6.2     67%   4.4     47%   3.7    
-  c1-fire      10%   4.4     20%   2.0      0%   0.9    
-  fire-zone    67%   6.0     40%   3.8     17%   2.1    
-  c0-blitz     37%   9.4     13%   3.0     13%   1.4    
-  bear         23%   1.4      7%   1.4     10%   0.9    
+  2-man        33%   5.5     17%   3.8     20%   2.9    
+  c2           43%   3.5     20%   1.5     17%   1.5    
+  c3           63%   5.4     50%   5.3     30%   2.9    
+  c4           73%   5.8     30%   4.1     33%   2.6    
+  cat          47%   7.0     20%   2.8     20%   2.1    
+  c3-sky       47%   4.7     57%   4.3     47%   3.7    
+  c1-fire       3%   2.1      7%   1.8      0%   0.9    
+  fire-zone    47%   4.1     47%   4.8     27%   1.6    
+  c0-blitz     53%   6.8     23%   3.1      3%   0.9    
+  bear         33%   2.2     10%   1.8     10%   1.6    
 
 === Ace Wing Counter (ace-counter) | Ace Wing | counter | beats lightBox stops blitz,heavyBox | aim C on aim  59%
   tip: Counter from under center: the guard and tackle pull across, follow them.
@@ -602,7 +602,7 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
 === Strong I Toss (strong-i-toss) | Strong I | toss | beats heavyBox stops blitz | aim OUT on aim  66%
   tip: R-click right away to pitch. The FB is already on the edge: follow him.
   box/hats: 2-man 7/9  c2 6/9  c3 6/9  c4 6/9  cat 8/9  c3-sky 6/9  c1-fire 8/9  fire-zone 6/9  c0-blitz 9/9  bear 8/9
-  flags: OWES Z  22% | OWES RT  27%
+  flags: OWES Z  21% | OWES RT  28%
   card even  2-man: X:CB1 Z:CB2 FB:-(force) TE:DE2 LT:DE1 LG:DT1 C:DT2^SAM RG:DT2 RT:DE2^MLB (90)
   card even  c2: X:CB1 Z:CB2 FB:-(force) TE:DE2 LT:DE1 LG:DT1 C:DT2^SAM RG:DT2 RT:DE2^MLB (90)
   card bear  bear: X:CB1 Z:CB2 FB:-@SAM(lead) TE:SS LT:DE1 LG:DT1 C:DT2 RG:DT2^MLB RT:DE2 (90)
@@ -612,34 +612,34 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   c3           67%   9.5     73%   7.2     63%   6.7    
   c4           80%   6.8     37%   3.5     30%   2.6    
   cat          30%   5.6     30%   2.7     17%   2.3    
-  c3-sky       77%   8.3     57%   3.3     43%   3.8    
-  c1-fire       7%   4.6     23%   4.4     10%   0.3    
-  fire-zone    13%   3.6      3%   0.6      0%  -0.6    
-  c0-blitz     20%   8.5     13%   2.5      3%   1.1    
-  bear         13%   0.6     17%   0.8      3%   0.9    
+  c3-sky       77%   8.7     57%   3.3     43%   3.8    
+  c1-fire      13%   1.8     23%   4.4     10%   0.3    
+  fire-zone     7%   1.3      3%   0.6      0%  -0.6    
+  c0-blitz     33%  10.8     13%   2.5      3%   1.1    
+  bear         10%   1.9     17%   0.8      3%   0.9    
 
-=== Heavy Iso (heavy-iso) | Heavy I | iso | beats lightBox stops heavyBox | aim B on aim  60%
+=== Heavy Iso (heavy-iso) | Heavy I | iso | beats lightBox stops heavyBox | aim B on aim  64%
   tip: Two tight ends and a fullback. Short yardage: follow the FB into the hole.
   box/hats: 2-man 7/9  c2 6/9  c3 6/9  c4 6/9  cat 8/9  c3-sky 6/9  c1-fire 8/9  fire-zone 6/9  c0-blitz 9/9  bear 8/9  goal 9/9
-  flags: OWES RG  24%
+  flags: none
   card even  c2: X:CB1 TE2:DE1 FB:-@MLB(lead) TE:DE2 LT:WLB LG:DT1 C:DT1^WLB RG:DT2 RT:DT2^SAM (90)
   card even  c3: X:CB1 TE2:DE1 FB:-@MLB(lead) TE:DE2 LT:SAM LG:DT1 C:DT1 RG:DT2^WLB RT:DT2 (90)
   card bear  bear: X:CB1 TE2:DE1 FB:-@MLB(lead) TE:DE2^SS LT:DE1^SAM LG:DT1 C:DT1^WLB RG:DT2 RT:DE2 (90)
   card goal  goal: X:CB1 TE2:DE1 FB:-@MLB(lead) TE:DE2 LT:SS LG:DT1 C:DT1^WLB RG:DT2 RT:SAM (90)
   call        def -10       def 0         def +10       
-  2-man        63%   5.5     33%   3.3     23%   1.4    
-  c2           37%   5.7     17%   2.2      7%   3.7    
-  c3           67%   6.3     53%   4.0     37%   2.9    
-  c4           50%   5.2     60%   5.6     23%   2.2    
-  cat          40%   7.8     37%   7.6     27%   1.7    
-  c3-sky       67%   4.1     27%   2.0     33%   1.2    
-  c1-fire      47%   3.6     20%   3.9     17%   1.4    
-  fire-zone    70%   4.6     60%   4.5     13%   0.8    
-  c0-blitz     40%  15.4     27%   5.0      7%   0.6    
-  bear         27%   7.7      7%   0.4      0%  -0.1    
-  bear*3rd1    53%   1.5     67%   2.5     27%  -0.5    
-  goal          0%   0.6      7%   0.2      0%  -0.0    
-  goal*3rd1    67%   1.5     40%   0.4     20%  -0.5    
+  2-man        50%   4.5     20%   3.4     23%   1.5    
+  c2           27%   4.1      7%   2.4      7%   1.2    
+  c3           73%   7.8     40%   6.6     40%   2.6    
+  c4           63%   6.8     47%   4.4     37%   2.6    
+  cat          40%   3.9     63%   9.1     33%   2.0    
+  c3-sky       67%   4.5     37%   2.4      7%   0.9    
+  c1-fire      30%   3.3      7%   1.7      7%   1.3    
+  fire-zone    63%   5.0     63%   4.4     27%   1.6    
+  c0-blitz     40%  15.5     23%   4.8     10%   0.5    
+  bear         40%   9.9      7%   1.3      0%   0.2    
+  bear*3rd1    80%   9.2     40%   0.4     53%   1.4    
+  goal         13%   6.2      7%   1.6     13%   2.5    
+  goal*3rd1    87%   2.3     53%   1.0     33%   0.0    
 
 === Heavy Power (heavy-power) | Heavy I | power | beats lightBox stops heavyBox | aim C on aim  63%
   tip: Goal line power: the FB kicks out, the guard leads. Get a yard.
@@ -685,7 +685,7 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   c0-blitz     23%  11.7      3%   1.6      7%   1.0    
   bear         63%   6.0     40%   5.7     33%   5.0    
 
-=== Split Zone Lead (split-iz) | Gun Split | inside-zone | beats lightBox stops heavyBox | aim B on aim  63%
+=== Split Zone Lead (split-iz) | Gun Split | inside-zone | beats lightBox stops heavyBox | aim B on aim  62%
   tip: Inside zone with the H leading on the backer. Follow him into the B gap.
   box/hats: 2-man 6/9  c2 6/9  c3 6/9  c4 6/9  cat 7/9  c3-sky 6/9  c1-fire 7/9  fire-zone 6/9  c0-blitz 8/9  bear 7/9
   flags: none
@@ -700,10 +700,10 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   c4           73%   6.8     67%   6.8     43%   3.6    
   cat           3%   2.2      3%   1.4      0%   0.9    
   c3-sky       73%   7.9     50%   6.0     50%   4.1    
-  c1-fire       3%   1.7      7%   1.2     10%   0.9    
-  fire-zone    47%   2.6     40%   2.7     27%   2.3    
-  c0-blitz     20%   6.7      3%   1.7      3%   1.1    
-  bear         50%   4.0     33%   2.2     23%   2.5    
+  c1-fire       3%   1.7      7%   1.3     10%   0.9    
+  fire-zone    47%   2.6     43%   5.2     27%   2.3    
+  c0-blitz     20%   6.7      0%   1.1      3%   1.1    
+  bear         50%   4.0     40%   2.0     23%   2.5    
 
 === Split Counter (split-counter) | Gun Split | counter | beats lightBox stops blitz,heavyBox | aim C on aim  36%
   tip: Jab away; the H kicks out the end, the guard leads. Follow them.
@@ -713,18 +713,18 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   card even  c2: X:CB1 Z:CB2 FB:DE2(kick) WR4:NB LT:-(hinge) LG:-@MLB(lead) C:DT1 RG:DT2^WLB RT:DT2 (90)
   card bear  bear: X:CB1 Z:CB2 FB:DE2(kick) WR4:NB LT:-(hinge) LG:-@MLB(lead) C:DT1 RG:DT2 RT:DT2^SS (90)
   call        def -10       def 0         def +10       
-  2-man        17%   2.5     13%   1.5     10%   0.7    
-  c2           37%   3.3     40%   2.7     10%   0.7    
-  c3           73%   6.7     27%   2.7     10%   0.6    
-  c4           37%   3.0     37%   3.2     20%   1.4    
-  cat          37%   5.5     27%   4.1     10%   0.0    
-  c3-sky       53%   7.5     17%   1.8      0%  -0.1    
-  c1-fire      23%   2.3     13%   1.2      7%   0.1    
-  fire-zone    17%   0.9      7%  -0.2      3%  -0.7    
-  c0-blitz      0%  -0.6     13%   2.6      0%  -0.7    
-  bear         33%   2.8     17%   1.0     17%   1.0    
+  2-man        20%   2.5     13%   1.5     10%   0.7    
+  c2           40%   5.8     40%   2.7     10%   0.6    
+  c3           60%   7.2     30%   3.0     23%   2.3    
+  c4           50%   7.5     20%   1.2     17%   1.3    
+  cat          33%   6.9     13%   1.6     10%   0.3    
+  c3-sky       60%   6.6     13%   1.5      7%   0.6    
+  c1-fire      13%   1.8      7%   1.5     10%   0.5    
+  fire-zone    20%   1.1      7%  -0.3      0%  -0.9    
+  c0-blitz      3%  -0.4      3%  -1.0      0%  -0.8    
+  bear         43%   3.3     37%   3.1     20%   0.9    
 
-=== Pistol Zone Read (pistol-zone-read) | Pistol | zone-read | beats man stops heavyBox | aim B on aim  68%
+=== Pistol Zone Read (pistol-zone-read) | Pistol | zone-read | beats man stops heavyBox | aim B on aim  67%
   tip: Downhill mesh from the pistol. R-click to give, or keep it off the end.
   box/hats: 2-man 6/9  c2 6/9  c3 6/9  c4 6/9  cat 7/9  c3-sky 6/9  c1-fire 7/9  fire-zone 6/9  c0-blitz 8/9  bear 7/9
   flags: none
@@ -739,9 +739,9 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
   cat          37%   5.8     57%   5.7     30%   4.1    
   c3-sky       80%   9.0     43%   3.9     10%   2.5    
   c1-fire      53%   7.9     30%   3.4      7%   1.5    
-  fire-zone    60%   7.4     27%   2.2     13%   1.2    
-  c0-blitz     40%  12.6     23%  11.1      3%   0.8    
-  bear         63%  12.3     43%   6.9     13%   1.9    
+  fire-zone    57%   8.7     27%   2.2     13%   1.2    
+  c0-blitz     20%   8.3     23%  11.1      3%   0.8    
+  bear         60%  12.4     43%   6.9     13%   1.9    
 
 === Trey Zone Read (trey-zone-read) | Gun Trey | zone-read | beats man stops heavyBox | aim B on aim  75%
   tip: Zone to the trey side, read the backside end. R-click to give.
@@ -784,67 +784,170 @@ OWES: a blocker whose man at the snap made  20%+ of the tackles. POA: a pull, le
 === Weak I Duo (weak-i-duo) | Weak I | duo | beats lightBox stops heavyBox | aim B on aim  62%
   tip: Two double teams, the FB stays home on the backside. Read the MIKE.
   box/hats: 2-man 7/9  c2 6/9  c3 6/9  c4 6/9  cat 8/9  c3-sky 6/9  c1-fire 8/9  fire-zone 6/9  c0-blitz 9/9  bear 8/9
-  flags: OWES RG  22%
+  flags: OWES RG  20%
   free playside: FREE PLAYSIDE SS (even)  20%
   card even  2-man: X:CB1 Z:CB2 FB:WLB TE:DE2 LT:DE1 LG:DT1 C:DT1^SAM RG:DT2 RT:DT2^MLB (90)
   card even  c2: X:CB1 Z:CB2 FB:WLB TE:DE2 LT:DE1 LG:DT1 C:DT1^SAM RG:DT2 RT:DT2^MLB (90)
   card bear  bear: X:CB1 Z:CB2 FB:SAM TE:DE2^MLB LT:DE1 LG:DT1 C:DT1^WLB RG:DT2 RT:DE2 (90)
   call        def -10       def 0         def +10       
-  2-man        40%   6.2     17%   2.8      3%   1.4    
-  c2           57%   8.5     30%   5.4      3%   1.3    
-  c3           83%   6.2     47%   3.1     37%   3.0    
-  c4           80%   8.0     47%   4.6     57%   3.2    
-  cat          63%  14.1     13%   3.0     13%   1.3    
-  c3-sky       67%   4.3     43%   2.7     37%   2.2    
-  c1-fire       7%   1.7      3%   1.5      7%   1.0    
-  fire-zone    73%   4.8     37%   3.0     23%   1.4    
-  c0-blitz     27%  11.3      0%   1.0      3%   1.1    
-  bear         47%  10.6     27%   3.4      7%   0.1    
+  2-man        50%   9.6     33%   5.2      3%   1.4    
+  c2           73%   9.7     30%   4.3      3%   1.3    
+  c3           77%   6.5     53%   4.4     43%   2.6    
+  c4           73%   6.7     43%   4.8     27%   2.1    
+  cat          40%   7.5     27%   8.4      7%   1.7    
+  c3-sky       77%   4.7     40%   3.1     17%   1.1    
+  c1-fire       3%   1.8     13%   6.6      7%   0.8    
+  fire-zone    70%   8.0     30%   1.8     27%   1.9    
+  c0-blitz     13%   5.8      0%   1.0      3%   0.9    
+  bear         40%  14.4     37%   9.3      3%   0.5    
 
-=== Wing Duo (wing-duo) | I-Form Wing | duo | beats lightBox stops heavyBox | aim B on aim  65%
+=== Wing Duo (wing-duo) | I-Form Wing | duo | beats lightBox stops heavyBox | aim B on aim  66%
   tip: Doubles at the point with the wing and the TE. Hit it downhill.
   box/hats: 2-man 7/9  c2 6/9  c3 6/9  c4 6/9  cat 8/9  c3-sky 6/9  c1-fire 8/9  fire-zone 6/9  c0-blitz 9/9  bear 8/9
-  flags: OWES RG  22%
-  free playside: FREE PLAYSIDE SS (even)  16%
+  flags: none
+  free playside: FREE PLAYSIDE SS (even)  17%
   card even  2-man: X:CB1 TE2:CB2 FB:WLB TE:DE2 LT:DE1 LG:DT1 C:DT1^SAM RG:DT2 RT:DT2^MLB (90)
   card even  c2: X:CB1 TE2:CB2 FB:WLB TE:DE2 LT:DE1 LG:DT1 C:DT1^SAM RG:DT2 RT:DT2^MLB (90)
-  card bear  bear: X:CB1 TE2:SS FB:SAM TE:DE2^MLB LT:DE1 LG:DT1 C:DT1^WLB RG:DT2 RT:DE2 (62)
-  card bear  bear: X:CB1 TE2:CB2 FB:SAM TE:DE2^MLB LT:DE1 LG:DT1 C:DT1^WLB RG:DT2 RT:DE2 (28)
+  card bear  bear: X:CB1 TE2:SS FB:SAM TE:DE2^MLB LT:DE1 LG:DT1 C:DT1^WLB RG:DT2 RT:DE2 (58)
+  card bear  bear: X:CB1 TE2:CB2 FB:SAM TE:DE2^MLB LT:DE1 LG:DT1 C:DT1^WLB RG:DT2 RT:DE2 (32)
   call        def -10       def 0         def +10       
-  2-man        47%   6.3     57%   7.6     37%   3.8    
-  c2           33%   5.4     50%   5.9     20%   3.2    
-  c3           47%   7.0     67%   6.4     53%   4.7    
-  c4           73%   9.9     57%   5.4     43%   3.9    
-  cat          53%  16.6     27%   7.3     27%   2.5    
-  c3-sky       57%  13.7     50%   4.9     27%   4.0    
-  c1-fire      10%   7.0      7%   1.6     10%   1.1    
-  fire-zone    50%   4.6     50%   3.5     43%   2.6    
-  c0-blitz     27%   5.7     10%   2.8      3%   2.2    
-  bear         47%   5.7      0%  -0.6     10%   1.7    
+  2-man        47%   6.3     50%   6.1     37%   3.8    
+  c2           33%   5.4     37%   4.8     20%   3.2    
+  c3           47%   7.0     53%   5.5     53%   4.7    
+  c4           73%   9.9     67%   6.7     30%   5.3    
+  cat          53%  16.6     50%   7.4     20%   1.6    
+  c3-sky       57%  13.7     67%  12.4     37%   2.6    
+  c1-fire      10%   7.0      3%   1.6      3%   0.5    
+  fire-zone    53%   6.2     37%   2.9     43%   2.7    
+  c0-blitz     33%   9.9      0%   1.2      0%   0.2    
+  bear         43%  11.1     30%   9.6     10%   0.5    
+
+=== Jet Sweep (jet-sweep) | Gun Doubles | jet-sweep | beats heavyBox stops blitz | aim OUT on aim  83%
+  tip: Jet motion: snap it as the slot gets there. Beat them to the edge.
+  box/hats: 2-man 6/9  c2 6/9  c3 6/9  c4 6/9  cat 7/9  c3-sky 6/9  c1-fire 7/9  fire-zone 6/9  c0-blitz 8/9  bear 7/9
+  flags: OWES Z  22% | POA RB(force) held  40%
+  card even  2-man: RB:-(force) X:CB1 Z:CB2 TE:DE2 LT:DE1 LG:DT1 C:DT2^WLB RG:DT2 RT:DE2^MLB (90)
+  card even  c2: RB:-(force) X:CB1 Z:CB2 TE:DE2 LT:DE1 LG:DT1 C:DT2^WLB RG:DT2 RT:DE2^MLB (90)
+  card bear  bear: RB:-(force) X:CB1 Z:CB2 TE:SS LT:DE1 LG:DT1 C:DT2 RG:DT2^MLB RT:DE2 (90)
+  call        def -10       def 0         def +10       
+  2-man        80%   7.4     87%   5.6     40%   2.7    
+  c2           97%   8.9     90%   7.2     63%   3.7    
+  c3           87%   6.6     77%   5.3     60%   4.1    
+  c4           97%  10.7     77%   6.1     73%   5.2    
+  cat          90%   4.7     63%   6.6     60%   3.9    
+  c3-sky       93%   7.4     87%   6.1     80%   5.1    
+  c1-fire      63%   5.0     40%   3.4     27%   2.8    
+  fire-zone     3%   1.6      3%   1.8      0%   1.1    
+  c0-blitz      0%   2.1      0%   1.2      0%   0.6    
+  bear         63%   3.7     37%   1.3     23%   1.6    
+
+=== Singleback Jet Sweep (sb-jet-sweep) | Singleback | jet-sweep | beats heavyBox stops blitz | aim OUT on aim  78%
+  tip: Jet from under center: hand it to the slot at full speed. The back leads.
+  box/hats: 2-man 6/9  c2 6/9  c3 6/9  c4 6/9  cat 7/9  c3-sky 6/9  c1-fire 7/9  fire-zone 6/9  c0-blitz 8/9  bear 7/9
+  flags: POA RB(force) held  29%
+  card even  2-man: RB:-(force) X:CB1 Z:CB2 TE:DE2 LT:DE1 LG:DT1 C:DT2^WLB RG:DT2 RT:DE2^MLB (90)
+  card even  c2: RB:-(force) X:CB1 Z:CB2 TE:DE2 LT:DE1 LG:DT1 C:DT2^WLB RG:DT2 RT:DE2^MLB (90)
+  card bear  bear: RB:-(force) X:CB1 Z:CB2 TE:SS LT:DE1 LG:DT1 C:DT2 RG:DT2^MLB RT:DE2 (90)
+  call        def -10       def 0         def +10       
+  2-man        83%   9.9     60%   6.6     50%   3.7    
+  c2           80%   7.0     83%   4.4     50%   3.2    
+  c3           93%  13.9     83%   6.6     70%   4.2    
+  c4           87%   7.2     60%   4.6     60%   4.9    
+  cat          77%   4.7     73%   3.9     50%   2.8    
+  c3-sky       83%   8.0     83%   5.4     77%   5.1    
+  c1-fire      77%   7.2     57%   8.8     23%   1.9    
+  fire-zone     7%   1.9      0%   0.8      3%   0.6    
+  c0-blitz      0%   1.8      0%   1.4      0%   1.5    
+  bear         43%   3.1     17%   1.1      0%  -1.3    
+
+=== Trips Jet Fake Zone (trips-jet-iz) | Gun Trips Rt | inside-zone | beats lightBox stops heavyBox | aim B on aim  65%
+  tip: The slot jets across and the flow goes with him. Inside zone back to trips.
+  box/hats: 2-man 6/8  c2 6/8  c3 6/8  c4 6/8  cat 7/8  c3-sky 6/8  c1-fire 7/8  fire-zone 6/8  c0-blitz 8/8  bear 7/8
+  flags: none
+  free playside: FREE PLAYSIDE SS (even)  30%
+  card even  2-man: X:CB1 Z:CB2 TE:DE2 LT:DE1 LG:DT1 C:DT2^WLB RG:DT2 RT:DE2^MLB (90)
+  card even  c2: X:CB1 Z:CB2 TE:DE2 LT:DE1 LG:DT1 C:DT2^WLB RG:DT2 RT:DE2^MLB (90)
+  card bear  bear: X:CB1 Z:CB2 TE:DE2^MLB LT:DE1 LG:DT1 C:DT2^WLB RG:DT2 RT:DE2 (90)
+  call        def -10       def 0         def +10       
+  2-man        60%   7.7     67%   8.8     43%   4.8    
+  c2           70%   4.8     47%   2.9     33%   2.1    
+  c3           50%   3.7     40%   3.7     37%   2.5    
+  c4           57%   4.6     37%   3.3     27%   2.3    
+  cat          13%   6.1     10%   2.0     20%   1.9    
+  c3-sky       83%   5.8     50%   3.7     27%   3.1    
+  c1-fire      60%   6.3     43%   3.1     10%   1.8    
+  fire-zone    53%   4.0     53%   3.4     30%   2.4    
+  c0-blitz     17%   2.4     10%   2.5      0%   1.3    
+  bear         30%   2.7     17%   1.8     17%   1.9    
+
+=== Wildcat Power (wildcat-power) | Wildcat | power | beats lightBox stops heavyBox | aim B on aim  69%
+  tip: Direct snap to the back: the FB kicks out, the guard leads. QB is a decoy.
+  box/hats: 2-man 7/9  c2 6/9  c3 6/9  c4 6/9  cat 8/9  c3-sky 6/9  c1-fire 8/9  fire-zone 6/9  c0-blitz 9/9  bear 8/9  goal 9/9
+  flags: OWES LG  32% | POA FB(kick) held  38% | POA LG(lead) held  12%
+  card even  2-man: X:CB1 Z:CB2 FB:DE2(kick) TE:SAM LT:-(hinge) LG:-@MLB(lead) C:DT1 RG:DT2^WLB RT:DT2 (90)
+  card even  c2: X:CB1 Z:CB2 FB:DE2(kick) TE:SAM LT:-(hinge) LG:-@MLB(lead) C:DT1 RG:DT2^WLB RT:DT2 (90)
+  card bear  bear: X:CB1 Z:CB2 FB:-@SAM(lead) TE:DE2^SS LT:-(hinge) LG:-@MLB(lead) C:DT1 RG:DT2 RT:DE2 (90)
+  card goal  goal: X:CB1 Z:CB2 FB:SAM(kick) TE:DE2 LT:WLB(hinge) LG:-@MLB(lead) C:DT1 RG:DT2 RT:DT2^FS (90)
+  call        def -10       def 0         def +10       
+  2-man        43%   4.0     30%   4.0     23%   3.7    
+  c2           47%   3.9     27%   3.3     20%   2.9    
+  c3           60%   4.8     57%   4.5     30%   3.0    
+  c4           67%   4.8     50%   3.4     33%   3.7    
+  cat          60%   4.0     27%   2.5     10%   1.9    
+  c3-sky       53%   3.9     33%   3.7     23%   3.3    
+  c1-fire      17%   2.6     10%   2.3     13%   2.1    
+  fire-zone    67%   5.0     47%   3.6     37%   2.9    
+  c0-blitz     67%  13.7     47%   9.0     33%   5.7    
+  bear         27%   3.0      7%   2.1      0%   1.6    
+  bear*3rd1    87%   3.5     67%   2.0     53%   1.5    
+  goal          7%   1.4      7%   1.2      0%  -0.1    
+  goal*3rd1    73%   1.7     67%   1.1     67%   1.1    
+
+=== Wildcat Counter (wildcat-counter) | Wildcat | counter | beats lightBox stops blitz,heavyBox | aim D on aim  51%
+  tip: Direct snap: jab away, then follow the pullers back across.
+  box/hats: 2-man 7/9  c2 6/9  c3 6/9  c4 6/9  cat 8/9  c3-sky 6/9  c1-fire 8/9  fire-zone 6/9  c0-blitz 9/9  bear 8/9
+  flags: OWES RG  26%
+  card even  2-man: X:CB1 Z:CB2 FB:SS TE:SAM LT:-@MLB(lead) LG:-@DE2(kick) C:DT1 RG:DT2^WLB RT:DT2 (90)
+  card even  c2: X:CB1 Z:CB2 FB:SS TE:SAM LT:-@MLB(lead) LG:-@DE2(kick) C:DT1 RG:DT2^WLB RT:DT2 (90)
+  card bear  bear: X:CB1 Z:CB2 FB:WLB TE:DE2^SS LT:-@MLB(lead) LG:-@SAM(lead) C:DT1 RG:DT2 RT:DE2 (90)
+  call        def -10       def 0         def +10       
+  2-man        50%   4.9     27%   4.7     23%   0.5    
+  c2           57%   6.2     37%   1.8     20%  -0.0    
+  c3           53%   4.6     37%   3.1     30%   0.4    
+  c4           53%   8.6     57%   5.5     27%   1.4    
+  cat          40%   2.5     17%   0.3     20%  -0.4    
+  c3-sky       60%   5.5     47%   5.4     33%   1.1    
+  c1-fire      10%   1.5      3%   2.5      3%  -1.2    
+  fire-zone    73%   8.0     57%   4.0     20%  -0.3    
+  c0-blitz     23%   9.5     37%  16.8     30%   6.4    
+  bear         17%  -0.6     17%  -0.5      7%  -1.8    
 
 SUMMARY (plays with a flag or under 50% on aim):
 Outside Zone           on aim  79% | OWES Z  22%
 Toss                   on aim  63% | OWES TE  26% | OWES RT  24%
-I-Form Stretch         on aim  74% | POA FB(force) held  32%
+I-Form Stretch         on aim  73% | POA FB(force) held  32%
 Counter GT             on aim  44% | -
+Iso                    on aim  60% | OWES RG  20%
 Lead Toss              on aim  68% | OWES TE  21% | OWES RT  30% | POA FB(force) held  36%
-Pin-Pull Sweep         on aim  58% | OWES SL  34%
-Draw                   on aim  91% | IDLE Z  40% | IDLE X  28%
+Pin-Pull Sweep         on aim  57% | OWES SL  35%
+Draw                   on aim  87% | IDLE Z  40% | IDLE X  28%
 Empty QB Draw          on aim  83% | IDLE SL  33% | IDLE Z  27% | IDLE X  27% | OWES RB  31%
 Power Read             on aim  47% | POA TE(force) held  29%
 Speed Option           on aim  88% | OWES Z  26% | OWES TE  20%
 QB Power               on aim  47% | OWES SL  21% | OWES RG  22% | POA RB(kick) held  31%
 QB Sneak               on aim  89% | OWES RB  50%
-Trey Duo               on aim  60% | OWES TE  20%
+Trey Duo               on aim  62% | OWES TE  21%
 Trey Counter           on aim  44% | OWES SL  21%
 QB Counter             on aim  49% | WRONG SIDE LT(lead)@WLB  40% | OWES RG  23%
-Ace Wide Zone          on aim  78% | OWES Z  22%
-Pistol Ace Zone        on aim  80% | OWES Z  23%
+Ace Wide Zone          on aim  73% | OWES Z  22%
+Pistol Ace Zone        on aim  82% | OWES Z  23%
 Ace Wing Counter       on aim  59% | OWES LT  25% | POA LT(lead) held  30%
 Strong I Power         on aim  63% | POA FB(kick) held  40%
-Strong I Toss          on aim  66% | OWES Z  22% | OWES RT  27%
-Heavy Iso              on aim  60% | OWES RG  24%
+Strong I Toss          on aim  66% | OWES Z  21% | OWES RT  28%
 Split Counter          on aim  36% | -
 Wing Zone Read         on aim  65% | POA TE(kick) held   8%
-Weak I Duo             on aim  62% | OWES RG  22%
-Wing Duo               on aim  65% | OWES RG  22%
+Weak I Duo             on aim  62% | OWES RG  20%
+Jet Sweep              on aim  83% | OWES Z  22% | POA RB(force) held  40%
+Singleback Jet Sweep   on aim  78% | POA RB(force) held  29%
+Wildcat Power          on aim  69% | OWES LG  32% | POA FB(kick) held  38% | POA LG(lead) held  12%
+Wildcat Counter        on aim  51% | OWES RG  26%

@@ -97,6 +97,11 @@ export interface Player {
   passRoute: boolean;
   /** Per waypoint: the share of top speed he carries through it (0 = stop there). */
   cutKeep: number[];
+  /** +1 when "inside" (toward the ball) is +y for his route. */
+  routeSide: number;
+  /** Option routes: the waypoint count of the stem (-1: not an option route), and the branch he took. */
+  optAt: number;
+  optTook: 'in' | 'out' | 'sit' | null;
   /** The route ends with him settling (hitch, curl, comeback, smoke, screen): he turns to face the QB. */
   settle: boolean;
   /** When his turn toward the QB started (Infinity until then). */
@@ -245,6 +250,9 @@ export function makePlayer(side: Side, rp: RosterPlayer, uniform: Uniform, pos: 
     routeDir: null,
     passRoute: false,
     cutKeep: [],
+    routeSide: 1,
+    optAt: -1,
+    optTook: null,
     settle: false,
     turnAt: Infinity,
     look: 1,

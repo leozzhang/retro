@@ -1,5 +1,5 @@
 import type { PlayDef, ReadType, RouteName, RunScheme } from '../data/plays';
-import { ROUTES } from '../data/plays';
+import { ROUTES, routeBranches } from '../data/plays';
 import { FAMILIES, type Family, type PlayConcept } from '../data/playTags';
 import { FIELD_W } from '../engine/constants';
 import { BACKFIELD_DX, personnelOf, resolvePlay } from './resolvePlay';
@@ -48,9 +48,9 @@ export const SCREEN_ROUTES = new Set<RouteName>(['smoke', 'tunnel', 'bubble', 's
 export const MAN_BEATERS = new Set<RouteName>(['slant', 'drag', 'cross']);
 /** Routes that sit down in a zone's holes or split its defenders. */
 export const ZONE_BEATERS = new Set<RouteName>(['hitch', 'curl', 'in', 'seam']);
-export const OUTSIDE_PATHS = new Set<RouteName>(['toss', 'sweep', 'pitchPath', 'oz', 'stretch']);
+export const OUTSIDE_PATHS = new Set<RouteName>(['toss', 'sweep', 'pitchPath', 'oz', 'stretch', 'jet']);
 
-const routeDepth = (r: RouteName) => Math.max(0, ...ROUTES[r].pts.map(([dn]) => dn));
+const routeDepth = (r: RouteName) => Math.max(0, ...routeBranches(ROUTES[r]).flat().map(([dn]) => dn));
 const isPassRoute = (r: RouteName) => r !== 'block' && !ROUTES[r].run && !ROUTES[r].lead && r !== 'paFake';
 
 const cache = new Map<PlayDef, PlayFeatures>();
@@ -62,7 +62,8 @@ export function playFeatures(p: PlayDef): PlayFeatures {
   const all = Object.values(rp.routes).filter((r): r is RouteName => !!r);
   const routes = all.filter(isPassRoute);
   const maxDepth = routes.length ? Math.max(...routes.map(routeDepth)) : 0;
-  const qb = p.formation.align.QB.dx;
+  // Wildcat: the back in the shotgun spot takes the snap.
+  const qb = p.directSnap ? p.formation.align.RB.dx : p.formation.align.QB.dx;
   const backs = Object.entries(rp.align).filter(([s, a]) => s !== 'QB' && rp.cover[s as keyof typeof rp.cover] && a.dx <= BACKFIELD_DX);
   const backfield: Backfield = !backs.length ? 'empty' : qb <= -4.5 ? 'gun' : qb <= -3 ? 'pistol' : 'under';
   const isRun = p.kind === 'run' || p.read === 'rpo';

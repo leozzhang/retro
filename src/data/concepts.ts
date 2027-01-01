@@ -75,10 +75,41 @@ export const CONCEPTS = {
   slip: { name: 'Slip', routes: { 2: 'slip' } },
   // Batch 7: the Air Raid's Y-Corner from trips: #1 clears, #2 arrows to the flat, #3 (Y) runs the corner over it.
   'y-corner': { name: 'Y-Corner', routes: { 1: 'go', 2: 'arrow', 3: 'corner' } },
+  // Batch 8 (docs/PLAYBOOKS.md)
+  // Levels: a dig at 12 over a 5-yd in: a high-low on the hook defender.
+  levels: { name: 'Levels', routes: { 1: 'in', 2: 'shortIn' } },
+  // Hank: curls outside and in, the flat underneath: sit down in the zone's holes.
+  hank: { name: 'Hank', routes: { 1: 'curl', 2: 'curl', 3: 'flat' } },
+  // Scissors: the outside post crosses the slot's corner: attacks a quarters safety's rules.
+  scissors: { name: 'Scissors', routes: { 1: 'post', 2: 'corner', 3: 'flat' } },
+  // Double posts: a post over a skinny post: two in the middle against one or two safeties.
+  'double-posts': { name: 'Double Posts', routes: { 1: 'post', 2: 'glance' } },
+  // Switch verticals: the outside man takes the seam, the slot wheels outside him: a rub on man.
+  'switch-verts': { name: 'Switch Verts', routes: { 1: 'switch', 2: 'wheel' } },
+  'sluggo-seam': { name: 'Sluggo Seam', routes: { 1: 'sluggo', 2: 'seam' } },
+  'stick-nod': { name: 'Stick Nod', routes: { 1: 'comeback', 2: 'stickNod', 3: 'flat' } },
+  // Yankee's deep over from the outside man; the rest of the side stays in to block.
+  over: { name: 'Over', routes: { 1: 'cross' } },
+  // Fake bubble go: the slot fakes the bubble and goes; #1 runs off the corner.
+  'bubble-go': { name: 'Bubble Go', routes: { 1: 'go', 2: 'bubbleGo' } },
+  // Y-Option: #1 and #2 clear, #3 (the Y) runs the option on the man over him.
+  'y-option': { name: 'Y-Option', routes: { 1: 'go', 2: 'flat', 3: 'option' } },
+  // Choice: the slot's option under the outside man's go.
+  choice: { name: 'Choice', routes: { 1: 'go', 2: 'option' } },
+  // RPO tag: the slot's bender.
+  bender: { name: 'Bender', routes: { 2: 'bender' } },
+  // Jet motion (`PlayDef.motion`): the #2 runs the jet, fakes it, or runs on into the far flat.
+  jet: { name: 'Jet', routes: { 2: 'jet' } },
+  'jet-fake': { name: 'Jet Fake', routes: { 2: 'jetFake' } },
+  'jet-flat': { name: 'Jet Flat', routes: { 2: 'jetFlat' } },
+  'jet-go': { name: 'Jet Go', routes: { 1: 'go', 2: 'jetFlat' } },
+  // RPO tag: the outside man's quick out.
+  out: { name: 'Out', routes: { 1: 'quickOut' } },
   // Backside solo tags
   fade: { name: 'Fade', routes: { 1: 'fade' } },
   go: { name: 'Go', routes: { 1: 'go' } },
   post: { name: 'Post', routes: { 1: 'post' } },
+  'post-flat': { name: 'Post Flat', routes: { 1: 'post', 2: 'flat' } },
   curl: { name: 'Curl', routes: { 1: 'curl' } },
   drag: { name: 'Drag', routes: { 1: 'drag' } },
   slant: { name: 'Slant', routes: { 1: 'slant' } },

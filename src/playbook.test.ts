@@ -112,7 +112,7 @@ describe('style books', () => {
       const book = styleBook(s);
       const fam = (f: Family) => book.filter((p) => p.tags.family === f).length;
       expect(book.length).toBeGreaterThanOrEqual(55);
-      expect(book.length).toBeLessThanOrEqual(75);
+      expect(book.length).toBeLessThanOrEqual(90);
       expect(book.some((p) => p.tags.concept === 'sneak'), 'a sneak').toBe(true);
       expect(book.filter((p) => p.short).length, 'short yardage').toBeGreaterThanOrEqual(2);
       expect(fam('screen'), 'screens').toBeGreaterThanOrEqual(3);
