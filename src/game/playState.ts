@@ -119,11 +119,14 @@ export const PERIMETER_AIM = { out: 1.5, bend: { toss: 1.2, sweep: 2.5, jet: 1.2
  */
 /**
  * Flea flicker (`read: 'flea'`): the back takes a real handoff (a play-action fake the defense sees as a run: its
- * bite odds get `bite` on top of `PA_BITE`), presses `press` yd at the line, and `back` s later pitches it back to
- * the QB, who throws from there. A defender under the coverage who bit plays the run until he sees the pitch, `see`
+ * bite odds get `bite` on top of `PA_BITE`) at a mesh `mesh` yd deep (or the gun QB's depth), at `pace` of his top
+ * speed, presses toward the line and brakes (`brake` of his acceleration) to a stop `stop` yd behind it, turns, and
+ * pitches it back once he's set (slower than `set` yd/s) and so is the QB (within `qbSet` yd of his spot), `min` to
+ * `back` s after the handoff, led to where the QB will be. The QB keeps dropping after the handoff, to `depth` yd,
+ * and throws from there. A defender under the coverage who bit plays the run until he sees the pitch, `see`
  * s after it plus up to half a second more by his `prc` (a deep one who bit is back after the usual beat). The coverage keeps playing the pass through the pitch (it doesn't break on it).
  */
-export const FLEA = { back: 0.8, press: 1.5, bite: 0.15, see: 0.15 };
+export const FLEA = { mesh: 4.5, stop: 3, pace: 0.75, brake: 0.9, set: 1.5, min: 0.5, back: 1.1, depth: 7.5, qbSet: 0.8, bite: 0.15, see: 0.15 };
 export const JET = { at: 3, ahead: 1.2, behind: 1.8, min: 1.2, arrive: 0.8, trail: 0.85, look: 3, lead: 0.7 };
 /** A blocker leaves a defender to the puller or lead back closing on him as his point-of-attack man inside this (yd). */
 const POA_CLAIM = 4;
@@ -621,14 +624,17 @@ export class Play {
     this.qb = bySlot.get('QB')!;
     this.center = bySlot.get('C')!;
     this.rb = bySlot.get(s.play.carrier ?? 'RB')!;
-    this.qbDrop = { x: this.qb.pos.x - s.play.drop, y: clamp(this.qb.pos.y + rp.dropY, 2, FIELD_W - 2) };
+    const dropX = this.qb.pos.x - s.play.drop;
+    this.qbDrop = { x: s.play.read === 'flea' ? Math.min(dropX, this.los - FLEA.depth) : dropX, y: clamp(this.qb.pos.y + rp.dropY, 2, FIELD_W - 2) };
     this.designedRoll = Math.abs(this.qbDrop.y - s.ballY) >= ROLL.out - 1;
     const rbRoute = rp.routes[(s.play.carrier ?? 'RB') as OffSlot];
     if (rbRoute === 'paFake' || s.play.read === 'flea') this.buildFake();
     if (s.play.read === 'flea') {
-      // Flea flicker: he meets the QB like a fake, takes it, and presses two yards before the pitch back.
+      // Flea flicker: he meets the QB at the mesh, takes it, and presses toward the line, stopping behind it to
+      // pitch it back (`fleaWant`).
       const [mesh, past] = this.rb.route;
-      this.rb.route = [mesh, { x: mesh.x + FLEA.press, y: past.y + (past.y - mesh.y) * 0.5 }];
+      mesh.x = Math.min(this.qb.pos.x, this.los - FLEA.mesh);
+      this.rb.route = [mesh, { x: this.los - FLEA.stop, y: past.y + (past.y - mesh.y) * 0.5 }];
     }
     const qbPath = s.play.qbPath;
     this.hole =
@@ -817,7 +823,7 @@ export class Play {
 
     // Speed carried through each waypoint, from how sharply the route turns there.
     p.passRoute = !r.run && !r.thenBlock && !r.lead;
-    p.settle = p.passRoute && !r.cont && p.route.length > 0 && !r.choice;
+    p.settle = p.passRoute && !r.cont && p.route.length > 0 && !r.choice && !r.outlet;
     p.look = r.lookDepth !== undefined ? Infinity : r.look ?? 1;
     p.lookDepth = r.lookDepth ?? Infinity;
     // An option route: his head comes around out of the branch he takes (`sim/ai.ts` `takeOption`).
@@ -1305,7 +1311,7 @@ export class Play {
         break;
       case 'live':
         this.updateLive(input, cam);
-        if (this.flea && !this.flea.back && this.time - this.flea.at >= FLEA.back) this.fleaBack();
+        if (this.flea && !this.flea.back && this.fleaReady()) this.fleaBack();
         if (this.meshRead.size) this.updateMeshReads();
         break;
       case 'air':
@@ -1493,6 +1499,17 @@ export class Play {
     return handoffKind(qb.pos, rb.pos, this.los, this.readKey ? MESH_REACH : HANDOFF_RANGE);
   }
 
+  /**
+   * RPO, pulled: the back is past the QB without the ball, out of his reach, and it hasn't been thrown. It's a pass now, so the line
+   * stays within `RPO_LINE` yd of the line of scrimmage (`sim/ai.ts`) (college's ineligible-downfield rule is 3).
+   */
+  rpoPulled(): boolean {
+    return (
+      this.playDef.read === 'rpo' && this.phase === 'live' && !this.handedOff && !this.thrown && this.carrier === this.qb &&
+      this.rb.pos.x - this.qb.pos.x > HANDOFF_RANGE
+    );
+  }
+
   /** A called give, not a read: the QB hands it off (or tosses it) whatever the defense does. */
   calledGive(): boolean {
     return this.playDef.read === 'handoff' || this.playDef.read === 'pitch';
@@ -1670,8 +1687,15 @@ export class Play {
     const qb = this.qb;
     this.flea!.back = true;
     const from = { x: rb.pos.x, y: rb.pos.y, z: 1.1 };
-    const to = { x: qb.pos.x, y: qb.pos.y, z: 1.2 };
+    const t = dist(from, qb.pos) / PITCH_SPEED + 0.05;
+    const lead = dist(qb.pos, this.qbDrop) > 0.3 ? t : 0;
+    const to = { x: qb.pos.x + qb.vel.x * lead, y: qb.pos.y + qb.vel.y * lead, z: 1.2 };
     launch(this.ball, from, to, dist(from, to) / PITCH_SPEED + 0.05, 0.35);
+    // The ones under the coverage who bit play the run until they see the pitch.
+    for (const d of this.def) {
+      if (!this.paBit.includes(d.slot) || d.assign?.kind === 'deep' || d.fitUntil <= this.time) continue;
+      d.fitUntil = Math.min(d.fitUntil, this.time + FLEA.see + (1 - d.r.prc / 100) * 0.5 + LEAN_FX.biteLong * Math.max(0, d.lean.run));
+    }
     this.ballTarget = { x: to.x, y: to.y };
     this.intended = qb;
     qb.findAt = this.time;
@@ -1684,6 +1708,37 @@ export class Play {
     rb.route = [];
     rb.routeIdx = 0;
     rb.routeDir = null;
+  }
+
+  /** The back pitches it back once he's stopped at the end of his press, or at `FLEA.back` s whatever he's doing. */
+  private fleaReady(): boolean {
+    const since = this.time - this.flea!.at;
+    if (since < FLEA.min) return false;
+    const rb = this.rb;
+    const qbSet = dist(this.qb.pos, this.qbDrop) < FLEA.qbSet;
+    return since >= FLEA.back || (rb.routeIdx >= rb.route.length && len(rb.vel) < FLEA.set && qbSet);
+  }
+
+  /**
+   * The flea flicker's back and QB until the pitch back (`FLEA`), null for anyone else: the back runs his track at
+   * `pace` and brakes to a stop at its end, facing the QB; the QB, once he's handed it off, keeps dropping.
+   */
+  fleaWant(p: Player): Vec | null {
+    if (this.playDef.read !== 'flea' || this.flea?.back || this.phase === 'over') return null;
+    if (p === this.qb) {
+      if (!this.flea) return null;
+      return dist(p.pos, this.qbDrop) > 0.3 ? seek(p, this.qbDrop, maxSpeed(p) * 0.8, 0.8) : { x: 0, y: 0 };
+    }
+    if (p !== this.rb) return null;
+    while (p.routeIdx < p.route.length && dist(p.pos, p.route[p.routeIdx]) < 0.3) p.routeIdx++;
+    if (p.routeIdx >= p.route.length) {
+      p.faceLock = -1;
+      return { x: 0, y: 0 };
+    }
+    let left = dist(p.pos, p.route[p.routeIdx]);
+    for (let i = p.routeIdx + 1; i < p.route.length; i++) left += dist(p.route[i - 1], p.route[i]);
+    const sp = Math.min(maxSpeed(p) * FLEA.pace, Math.sqrt(2 * accelOf(p) * FLEA.brake * left));
+    return scale(norm(sub(p.route[p.routeIdx], p.pos)), sp);
   }
 
   /** The flea flicker's pitch back is in the air: the coverage plays on. */
@@ -1950,9 +2005,10 @@ export class Play {
 
     let best: Player | null = null;
     let bd = 15;
-    // The ball's for whoever's headed there: nearest to it where he'll be when it comes down, on his way.
+    // The ball's for whoever's headed there: nearest to it where he'll be when it comes down, on his way. A man
+    // blocking (a back who stayed in, the RPO's back at the line) isn't going for it.
     for (const o of this.off) {
-      if (!isEligible(o) || o.down) continue;
+      if (!isEligible(o) || o.down || o.isBlocker) continue;
       const dd = Math.min(dist(o.pos, this.ballTarget), dist(add(o.pos, scale(o.vel, dur)), this.ballTarget));
       if (dd < bd) {
         bd = dd;

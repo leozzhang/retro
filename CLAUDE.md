@@ -113,7 +113,7 @@ Controls are listed in [README.md](README.md).
   - off schedule: receivers working open after the route (the scramble drill, the end line, a hitch nobody threw to) `FREELANCE` and the coverage's plaster `PLASTER` (`sim/freelance.ts`; docs/PASSING.md, "Off schedule")
   - man coverage's trail `MAN_TRAIL` (`sim/ai.ts`); top speed and its squeeze by position `SPEED` (`sim/player.ts`; docs/ENGINEDRIVES.md)
   - route running: `BURST`, `BURST_TAPER`, `PLANT_DECEL`, `cutKeep`, `TURN_TIME`, `SET_MAX_SPEED` (`sim/ai.ts`)
-  - option routes (Y-Option, Choice, the Bender) `OPTION` (`sim/ai.ts`); jet motion `JET`, the flea flicker `FLEA` (`game/playState.ts`), the QB's carry-out after a handoff `CARRY_OUT` (`sim/ai.ts`); see docs/PLAYBOOK.md, "Batch 8 mechanics"
+  - option routes (Y-Option, Choice, the Bender) `OPTION` (`sim/ai.ts`); jet motion `JET`, the flea flicker `FLEA` (`game/playState.ts`), the QB's carry-out after a handoff `CARRY_OUT`, the line on a pulled RPO `RPO_LINE` (`sim/ai.ts`); see docs/PLAYBOOK.md, "Batch 8 mechanics"
   - `tackleChance` and its squeeze `TACKLE_GAP`, `FALL_FORWARD`, contact on a designed run `CONTACT` (`breakChance`, `dragSpeed`); kick returns: `returnTackleChance`, `BROKEN_TOLL` (`sim/tackling.ts`)
   - pass-pro shed and push rates (`Play.updateEngagements`), `ARM_TACKLE` (`game/playState.ts`)
   - pass rush and protection: rush lanes and the arc `RUSH`, `TURN`, rush plans `PLAN`, the rep (how a pass block wears down) `REP` (its one dial: `pace`), line games `GAME`, the protection call `PROT`, pass sets `PASS_PRO`, the QB's step-up `POCKET` (`sim/passPro.ts`); the DC's games `IDENTITY.games` (`data/identity.ts`)

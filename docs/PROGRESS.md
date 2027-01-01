@@ -2,6 +2,46 @@
 
 _Last updated: 2027-01-01_
 
+## The flea flicker's mesh, press and drop (2027-01-01)
+- **Bug:** under center the back took the handoff at full speed (8 yd/s), ran his 1.5-yd press into the line and was tackled there before the 0.8-s pitch. The QB stood where he'd handed it off, 4 yd deep (6.7 in the gun).
+- **Fix** (`FLEA`, `Play.fleaWant`, `fleaReady`):
+  - The mesh is 4.5 yd deep (or at the gun QB's depth).
+  - The back comes at 75% speed and brakes to a stop 3 yd behind the line, behind the pass set. He faces the QB and pitches once he's set and the QB is home, led to him.
+  - The QB keeps dropping to 7.5 yd after the handoff (the play's `qbDrop`).
+  - Backers who bit play the run until they see the pitch, as before, now timed from the pitch itself.
+  - Headless over 390 snaps the pitch goes out every time but 4 (a free DT on the back against Cat), about 1.0–1.2 s after the snap.
+- **Film** (full, filmPayoff regenerated: commit it):
+  - Gun Flea 49 → 52%, Singleback Flea 33 → 53%, I-Form Flea 37 → 55%. Mid-range for a shot (46–65%).
+  - New flag: BOOK FAMILY Pro Style shot beats every call (Nickel Cat the best answer at 45%; the family went 50 → 52%). Not tuned.
+  - TAG MISS cover3 on the I-Form (-19) and Singleback (-10) fleas, and STOP MISS blitz on the Gun Flea (+10): the tags say Cover 3 is what it beats and the blitz stops it, and the film doesn't agree. Before the fix, the I-Form and Gun fleas already missed cover3.
+- **Drives:** engine 1.54 points a drive (1.57). **Balance:** only the flea rows, the Spread RPO, Pro and Power BOOK rows (which include a flea) and the ADAPT rows (the DC reads the new film table) moved; the rest is byte-identical.
+- **Tests:**
+  - The kick test now plays games until it has two return touchdowns and a recovered muff. It no longer uses fixed seeds that need re-picking whenever the engine changes. It also allows a roughing or running-into-the-kicker flag to give the punt team the ball, which seed 9 turned up.
+  - The freelance hitch-slide test runs against Cover 2. Against Cover 3 the hitches had only slid away from the old check flat running through their space.
+  - The next-man-up test sets last game's receivers to the current depth chart before it runs.
+
+## Outlets end where they're drawn; pulled RPOs keep the line home (2027-01-01)
+- **Outlet routes** (`RouteDef.outlet`: flat, checkFlat, swing, bubble, arrow, whip, drag, angle, the outs, shortIn, slant, jetFlat) stop at their last point and work there (the off-schedule slide). They used to carry on along the last leg and turn up the sideline.
+  - They keep their eyes on the QB from their `look` point. They aren't settle routes, which only turn at the end.
+  - The slant flattens into the middle after the window.
+  - Double Out's #2 runs a new 3-yd `speedOut` under #1's 6-yd out. Both used to break at the same depth and meet.
+- **Pulled RPOs:** the line stops short of `RPO_LINE.max` (2.5 yd) until the ball is thrown (`Play.rpoPulled`). Linemen used to climb 6–10 yd.
+- **Throw targets:**
+  - A man on a run path (the RPO's back, the jet fake) isn't a target for the CPU QB, the film room's auto-QB or the replay autopilot.
+  - A blocker isn't the intended receiver of a ball landing near him.
+  - Found on a tipped slant in I-Form Iso Slant, whose "receiver" was the back blocking at the line.
+- **Film** (full, filmPayoff regenerated: commit it):
+  - By route against the NFL: flat 66 → 75% caught (NFL 82), slant 49 → 64% (NFL 66) with 7.9 → 6.8 yards a target (NFL 6.9) and interceptions 10 → 7%, out 68% (NFL 66).
+  - Book means 55 / 52 / 51 / 51 / 50. The RPO gives' rise (+10) is the cut fix committed earlier, not this change.
+  - Plays with flats and slants underneath rose: Spread Texas 51 → 76, Empty Dig Cross 51 → 73, Slant Flat 58 → 77, Mills and Bunch Snag +16. Drive and Double Slant fell 14.
+  - New book flags: Air Raid quick and dropback, and Spread RPO shot, "beat every call" at 46% (the best answer is Cover 2). Look at these next.
+- **Other reports:**
+  - Runfit and the audit flags are unchanged, and balance's RUN ALL rows are identical.
+  - ADAPT quick only: the DC's cut is now real (56% static to 46% against a sharp DC; it was 56 → 57), and ypp is 4.7 static (it was 6.5).
+  - Drives: engine 1.57 points a drive (1.51), completions 65% (61).
+  - Season: FLAGS none. USER GAMES on real schedules 23.5 points (22.8), completions 63%.
+- **Tests:** the PLAY DEFENSE meter test skips a ball tipped on its step. The kick test is reseeded to [2, 10, 19, 28].
+
 ## The cut on RPO gives (2027-01-01)
 - Bug: the back couldn't cut (SPACE with W/S) on an RPO give. `Play.canCut` required a play of kind `run`, and RPOs are kind `pa`.
 - Fix: an RB who got the ball by handoff or pitch can cut on any play. A back after a forward pass (`thrown`) still can't. Receivers never cut, including the jet sweep's carrier (by design). The CPU auto-runner reads the same check.
@@ -34,7 +74,7 @@ _Last updated: 2027-01-01_
   - **Drives:** 1.51 points a drive (1.54).
   - **Season:** FLAGS none.
   - The engineDrive kick test is reseeded to [1, 2, 10, 16, 18].
-- **Old route shapes seen but left alone** (changing them moves every old film row):
+- **Old route shapes seen here** (fixed in the next entry, "Outlets end where they're drawn"):
   - `flat`, `checkFlat` and `swing` keep climbing diagonally past the numbers.
   - The slant carries on at 45°.
   - Double Out runs both outs at the same depth.

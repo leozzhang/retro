@@ -194,6 +194,8 @@ describe('PLAY DEFENSE, pass 3: manual, assisted, the meter and the dive', () =>
         if (where === 'far') expect(Math.hypot(d.pos.x - land.x, d.pos.y - land.y)).toBeGreaterThan(CATCH_REACH * THROWS[play.thrownKind].reach + 12);
         inp.hits.add('Space');
         run.step(inp.asInput());
+        // Tipped at the line on that step: a free ball, not a throw to the spot he was put on.
+        if (play.passTipped) continue;
         if (where === 'far') {
           expect(play.defBall).toBeNull();
           expect(play.ballMeter()).toBeNull();

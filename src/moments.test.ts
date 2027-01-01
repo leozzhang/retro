@@ -129,8 +129,9 @@ describe('next man up', () => {
     const week = s.week - 1;
     const st = starters(squadFor(s, 'kansas'));
     const [wr1, slot, wr4] = [st.X, st.SL, st.WR4];
+    // Last game's receivers were today's depth chart (the simulated season can have shuffled it since).
+    ts.st = { ...ts.st, X: wr1.id, Z: st.Z.id, SL: slot.id };
     // WR1 missed last game (he's not in last game's lineup) but has started all season.
-    ts.st = { ...ts.st };
     for (const [k, v] of Object.entries(ts.st)) if (v === wr1.id) delete ts.st[k];
     // The WR4 is a package player: not in last game's lineup (a simulated season can have started him at Z).
     for (const [k, v] of Object.entries(ts.st)) if (wr4 && v === wr4.id) delete ts.st[k];

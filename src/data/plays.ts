@@ -27,7 +27,7 @@ export interface Formation {
 }
 
 export type RouteName =
-  | 'go' | 'seam' | 'slant' | 'quickOut' | 'deepOut' | 'in' | 'post' | 'corner' | 'curl' | 'hitch'
+  | 'go' | 'seam' | 'slant' | 'quickOut' | 'speedOut' | 'deepOut' | 'in' | 'post' | 'corner' | 'curl' | 'hitch'
   | 'comeback' | 'flat' | 'drag' | 'wheel' | 'swing' | 'bubble' | 'block'
   | 'cross' | 'glance' | 'smoke' | 'tunnel'
   | 'fade' | 'whip' | 'arrow' | 'outUp' | 'slip' | 'leak'
@@ -61,6 +61,12 @@ export interface RouteDef {
   thenBlock?: boolean;
   /** RB run path: drawn bold on play cards, and its last point marks the hole. */
   run?: boolean;
+  /**
+   * An outlet or a breaking route that ends where it's drawn (flats, swings, drags, outs, the slant): he runs to
+   * the last point, pulls up and works there (the off-schedule slide), instead of carrying on along the last leg
+   * and up the sideline. Unlike a settle route (curl, hitch) he's looking from his `look` point all the way.
+   */
+  outlet?: boolean;
   /** Carried out on a run (the jet's fake, his flat on a give): he finishes it after the handoff instead of turning to block. */
   fake?: boolean;
   /** Seconds after the snap before the route starts (screens, the draw, check-releases). */
@@ -109,10 +115,13 @@ export const ROUTES: Record<RouteName, RouteDef> = {
   // Go: drift ~15° toward the numbers, then straighten so it keeps some room on the sideline.
   go: { pts: [[18, -4.8], [45, -5.5]], cont: true, lookDepth: 12 },
   seam: { pts: [[4, 0.5], [45, 1.5]], cont: true, lookDepth: 12 },
-  slant: { pts: [[2, 0], [8, 6]], cont: true },
+  // Slant: 45° for three steps and the window, then flattening into the middle, where he stops.
+  slant: { pts: [[2, 0], [7, 5], [9, 9.5]], cont: false, outlet: true },
   // Quick out: the common NFL out. Leaves the 5.5-yd break at about -65°, then flattens.
-  quickOut: { pts: [[5.5, 0], [7.5, -4.3], [8, -12]], cont: true },
-  deepOut: { pts: [[10, 0], [10.5, -12]], cont: true },
+  quickOut: { pts: [[5.5, 0], [7.5, -4.3], [8, -12]], cont: false, outlet: true },
+  // Speed out: the slot's 3-yd out under the outside man's quick out (Double Out), to the numbers.
+  speedOut: { pts: [[3, 0], [4, -3], [4.5, -8]], cont: false, outlet: true },
+  deepOut: { pts: [[10, 0], [10.5, -12]], cont: false, outlet: true },
   // Dig: climbs at about 60° off the break, then flattens.
   in: { pts: [[12, 0], [15, 5.2], [16, 14]], cont: true },
   post: { pts: [[12, 0], [35, 10]], cont: true },
@@ -120,12 +129,12 @@ export const ROUTES: Record<RouteName, RouteDef> = {
   curl: { pts: [[12, 0], [10.5, 1.5]], cont: false },
   hitch: { pts: [[6, 0], [5, 0.5]], cont: false },
   comeback: { pts: [[15, 0], [13, -3]], cont: false },
-  flat: { pts: [[2, -3], [4, -12]], cont: true },
+  flat: { pts: [[2, -3], [4, -10], [4.5, -14]], cont: false, outlet: true },
   // Drag: climbs at about 73° to 5-6 yd, then flattens.
-  drag: { pts: [[2, 1], [5.5, 12.5], [6, 24]], cont: true },
+  drag: { pts: [[2, 1], [5.5, 12.5], [6, 24]], cont: false, outlet: true },
   wheel: { pts: [[1.5, -5], [6, -10], [30, -11]], cont: true },
-  swing: { pts: [[-1, -4], [2, -10]], cont: true, look: 0 },
-  bubble: { pts: [[-1.5, -2], [-1, -6]], cont: true, look: 0 },
+  swing: { pts: [[-1, -4], [1.5, -10], [2, -14]], cont: false, outlet: true, look: 0 },
+  bubble: { pts: [[-1.5, -2], [-1, -6], [0, -10]], cont: false, outlet: true, look: 0 },
   block: { pts: [], cont: false },
   // Gun: cross in front of the QB (mesh), then the playside B gap.
   iz: { pts: [[0.7, 1.6], [3.8, 3.85], [7, 4.35]], cont: true, run: true },
@@ -147,9 +156,9 @@ export const ROUTES: Record<RouteName, RouteDef> = {
   tunnel: { pts: [[0.3, 2], [-0.8, 6], [1, 8.5]], cont: true, look: 0 },
   // Backs
   // Check-release: block, then leak to the flat and get just past the line.
-  checkFlat: { pts: [[1.5, -3], [5.5, -9]], cont: true, delay: 0.7, delayBlock: true, look: 0 },
+  checkFlat: { pts: [[1.5, -3], [4.5, -8], [5, -13]], cont: false, outlet: true, delay: 0.7, delayBlock: true, look: 0 },
   screen: { pts: [[1.5, -3.5], [1.8, -6]], cont: false, delay: 0.9, delayBlock: true, look: 0 },
-  angle: { pts: [[1, -3], [4, -2], [6.5, 5]], cont: true },
+  angle: { pts: [[1, -3], [4, -2], [6, 5], [6.5, 10]], cont: false, outlet: true },
   // Run paths. Under center / pistol inside zone: downhill at the playside B gap, free to cut back.
   izDeep: { pts: [[2.5, 0.8], [5.6, 2.6], [9, 3]], cont: true, run: true },
   // Under-center stretch: aim at the tight end's outside hip, then bend it up.
@@ -184,9 +193,9 @@ export const ROUTES: Record<RouteName, RouteDef> = {
   // Fade: release outside, then up along the sideline, looking early (the back-shoulder window).
   fade: { pts: [[6, -2.5], [45, -4.5]], cont: true, lookDepth: 8 },
   // Whip: three steps in, then pivot back out: beats a defender who jumps the in.
-  whip: { pts: [[3, 0], [4.5, 2.5], [4.5, -10]], cont: true, look: 2 },
+  whip: { pts: [[3, 0], [4.5, 2.5], [4.5, -10]], cont: false, outlet: true, look: 2 },
   // Arrow: the slot's angled flat, climbing to 5 yd.
-  arrow: { pts: [[1, -1], [5, -8], [6, -14]], cont: true },
+  arrow: { pts: [[1, -1], [5, -8], [6, -14]], cont: false, outlet: true },
   // Out-and-up: sell the quick out at 6, then turn it up the sideline.
   outUp: { pts: [[6, 0], [7, -3], [12, -4], [45, -4.5]], cont: true, look: 2 },
   // Slip: block for a count, then slip out behind the line for a screen.
@@ -196,7 +205,7 @@ export const ROUTES: Record<RouteName, RouteDef> = {
 
   // Batch 8 (docs/PLAYBOOKS.md). Shapes follow the coaching texts, like batch 6's.
   // Short in: the under route of Levels, a 5-yd in that flattens across the hooks.
-  shortIn: { pts: [[5, 0], [6, 4], [6.5, 14]], cont: true },
+  shortIn: { pts: [[5, 0], [6, 4], [6.5, 14]], cont: false, outlet: true },
   // Sluggo: sell the slant for three steps, then turn it up the numbers past a corner who jumps it.
   sluggo: { pts: [[2, 0], [4, 2.2], [7, 1.2], [45, -2.5]], cont: true, look: 3, lookDepth: 10 },
   // Stick-nod: sit down at 6 like the stick, then turn it up the seam behind the flat-footed backer.
@@ -222,7 +231,7 @@ export const ROUTES: Record<RouteName, RouteDef> = {
   // The fake: carry out the sweep without the ball, pulling the flow with him.
   jetFake: { pts: [[0.2, 4], [0.4, 10], [0.8, 16], [2.5, 19]], cont: false, run: true, fake: true },
   // The jet as a receiver: on across into the far flat, the pass option off the fake or the run.
-  jetFlat: { pts: [[0.2, 4], [1, 10], [3, 16], [4, 22]], cont: true, look: 2, fake: true },
+  jetFlat: { pts: [[0.2, 4], [1, 10], [3, 16], [4, 22]], cont: false, outlet: true, look: 2, fake: true },
   // Flea flicker: he takes the handoff and presses the line for a beat (`FLEA` in game/playState.ts), then pitches back.
   fleaRun: { pts: [[0.8, 1.2], [1.8, 1.8]], cont: false, run: true },
 };

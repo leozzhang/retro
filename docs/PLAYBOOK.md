@@ -110,6 +110,14 @@ A play is **formation + a concept on each side + backfield jobs + read + blockin
 - Scrimmage pursuers lead the carrier by up to `PURSUIT_LEAD`; kick coverage keeps the old 1.2 s.
 
 ## Passing additions
+- **Outlets end where they're drawn** (`RouteDef.outlet`):
+  - **Which routes:** `flat`, `checkFlat`, `swing`, `bubble`, `arrow`, `whip`, `drag`, `angle`, the outs (`quickOut`, `speedOut`, `deepOut`), `shortIn`, `slant` and `jetFlat`.
+  - **At the last point** he pulls up and works there: the off-schedule slide along his depth (`FREELANCE`, docs/PASSING.md). He no longer carries on along the last leg and turns up the sideline.
+  - **His eyes:** unlike a settle route (curl, hitch), he looks from his `look` point the whole way, not only once he's turned around at the end.
+  - **Still upfield:** the scramble drill can take him deeper, and routes built to go up (`wheel`, `outUp`, the seams) keep `cont`.
+  - **Double Out** is #1 on the 6-yd quick out and #2 on the 3-yd `speedOut` to the numbers, under him. Both used to break at the same depth and meet.
+- **Throws go to route runners:** a man on a run path (an RPO's back, the jet fake) isn't a target for the CPU QB, the film room's auto-QB or the replay autopilot. A blocker isn't the intended receiver of a ball landing near him.
+- **Pulled RPOs keep the line home** (`Play.rpoPulled`, `RPO_LINE` in `sim/ai.ts`): once the back is past the QB without the ball and out of his reach, the linemen stop climbing `brake` yd short of `max` (2.5 yd; college's ineligible-downfield rule is 3) until the ball is thrown.
 - **Delayed routes** (`RouteDef.delay`, `delayBlock`): the back sells pass (staying within `DELAY_SET_RANGE` of his spot), then runs `checkFlat`, `screen` or the draw path.
 - **Screens** (`PlayDef.screen`): the line pass-sets for `SCREEN_SET`, lets its rushers go, then releases to block for the `screenTarget`. The screen target is whoever runs `smoke`, `tunnel`, `screen` or `bubble`.
 - **Stalk blockers:** a receiver split wider than `STALK_SPLIT` who blocks stalks a DB. His man defender plays him instead of hug-rushing, and he stays out of the protection pool.
@@ -144,7 +152,8 @@ A play is **formation + a concept on each side + backfield jobs + read + blockin
 - **Flea flicker** (`read: 'flea'`, `FLEA`):
   - **The handoff:** the back meets the QB as on a play-action fake and takes a real handoff. The defense's bite odds get `FLEA.bite` on top of `PA_BITE`.
   - **The bite shows:** a backer or robber who bites plays the run until he sees the pitch, `see` s after it plus up to half a second by his `prc`. A deep defender who bites is back after the usual play-action beat. Held to the pitch too, the deep ones turned the Gun Flea into a 62% call.
-  - **The pitch back:** he presses `press` yd, then `back` s later pitches it back to the QB, who throws from there.
+  - **The pitch back:** the mesh is `mesh` yd deep (or the gun QB's depth). The back comes at `pace` of his top speed, presses toward the line and brakes (`brake` of his acceleration) to a stop `stop` yd behind it, behind his line's pass set (`Play.fleaWant`). He turns and pitches once he's set (under `set` yd/s) and the QB is within `qbSet` yd of his spot, `min` to `back` s after the handoff, led to where the QB is going. The QB keeps dropping after the handoff to `depth` yd and throws from there.
+  - At full speed the back used to run the 1.5-yd press into the line and was often tackled before the 0.8-s pitch. The QB stood where he handed off, 4 yd deep under center.
   - **Through the pitch** the coverage plays the pass (`Play.fleaPitch`: nobody breaks on it). Once he pitches, the back stays in to block.
   - The handoff isn't a `giveDue` or a right-click: it's the play's own.
 - **Carry-outs on every run** (`sim/ai.ts`):

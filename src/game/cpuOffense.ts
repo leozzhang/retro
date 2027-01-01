@@ -3,7 +3,7 @@ import { CONCEPTS } from '../data/concepts';
 import { DEF_CALLS, type DefCall, type Disguise } from '../data/defenses';
 import { situationMix, type DefIdentity } from '../data/identity';
 import { callWeight, type OffStyle } from '../data/offStyles';
-import type { PlayDef } from '../data/plays';
+import { ROUTES, type PlayDef } from '../data/plays';
 import { PASS_FAMILIES } from '../data/playTags';
 import { FIELD_W } from '../engine/constants';
 import type { Input } from '../engine/input';
@@ -637,7 +637,8 @@ export class CpuQb {
     const play = this.play;
     const since = play.time - play.snapTime;
     return play.off.filter(
-      (o) => isEligible(o) && !o.isBlocker && !o.down && since >= o.routeDelay && o.eyes >= CPU_QB.eyes && o.pos.y > 0.5 && o.pos.y < FIELD_W - 0.5,
+      // A man on a run path (the RPO's back carrying out his fake, the jet fake) isn't a pass target.
+      (o) => isEligible(o) && !o.isBlocker && !o.down && !(o.routeName && ROUTES[o.routeName].run) && since >= o.routeDelay && o.eyes >= CPU_QB.eyes && o.pos.y > 0.5 && o.pos.y < FIELD_W - 0.5,
     );
   }
 

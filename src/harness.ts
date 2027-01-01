@@ -4,7 +4,7 @@
  */
 import { CONCEPTS } from './data/concepts';
 import type { DefCall } from './data/defenses';
-import type { PlayDef } from './data/plays';
+import { ROUTES, type PlayDef } from './data/plays';
 import type { KickDef } from './data/specialTeams';
 import { templateValue } from './data/athletes';
 import { SLOT_POS } from './data/positions';
@@ -107,7 +107,8 @@ export function passRep(
       let read = null as null | { p: (typeof play.off)[number]; sep: number; depth: number };
       for (const o of play.off) {
         // Not a back still selling pass before his route (screens, check-releases).
-        if (!isEligible(o) || o.isBlocker || play.time - play.snapTime < o.routeDelay || (to && !to(o))) continue;
+        // Nor a man on a run path (an RPO's back carrying out his fake, the jet fake): not a pass target.
+        if (!isEligible(o) || o.isBlocker || (o.routeName && ROUTES[o.routeName].run) || play.time - play.snapTime < o.routeDelay || (to && !to(o))) continue;
         if (pick === 'read' && (o.pos.y < 0.5 || o.pos.y > FIELD_W - 0.5)) continue; // out of bounds: not a target
         let sep = Infinity;
         for (const d of play.def) sep = Math.min(sep, dist(d.pos, o.pos));
@@ -151,7 +152,7 @@ export function extendRep(
       let best = null as null | { p: Player; sep: number; depth: number };
       let read = null as null | { p: Player; sep: number; depth: number };
       for (const r of play.off) {
-        if (!isEligible(r) || r === play.qb || r.isBlocker || since < r.routeDelay || r.pos.y < 0.5 || r.pos.y > FIELD_W - 0.5) continue;
+        if (!isEligible(r) || r === play.qb || r.isBlocker || (r.routeName && ROUTES[r.routeName].run) || since < r.routeDelay || r.pos.y < 0.5 || r.pos.y > FIELD_W - 0.5) continue;
         let sep = Infinity;
         for (const d of play.def) sep = Math.min(sep, dist(d.pos, r.pos));
         const depth = Math.min(r.pos.x - los, READ.cap);

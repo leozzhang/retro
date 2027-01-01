@@ -184,7 +184,7 @@ export function routeGroup(r: string | null | undefined): string | null {
 }
 const ROUTE_GROUP: Record<string, string> = {
   hitch: 'back', curl: 'back', comeback: 'back',
-  quickOut: 'out', deepOut: 'out', corner: 'out', flat: 'out', arrow: 'out', whip: 'out',
+  quickOut: 'out', speedOut: 'out', deepOut: 'out', corner: 'out', flat: 'out', arrow: 'out', whip: 'out',
   slant: 'in', in: 'in', drag: 'in', cross: 'in', glance: 'in', post: 'in', angle: 'in',
   go: 'vert', seam: 'vert', fade: 'vert', wheel: 'vert', outUp: 'vert',
   smoke: 'screen', bubble: 'screen', tunnel: 'screen', screen: 'screen', swing: 'screen', checkFlat: 'screen', slip: 'screen', leak: 'screen',
@@ -389,7 +389,7 @@ export function defPull(b: OcBrain | null | undefined, def: { slot: string; cush
   const x = X();
   let v = 0;
   const g = routeGroup(route);
-  if (x.free && !def.press && def.cushion >= x.freeCushion && (g === 'back' || g === 'screen' || route === 'quickOut' || route === 'slant')) v += x.free;
+  if (x.free && !def.press && def.cushion >= x.freeCushion && (g === 'back' || g === 'screen' || route === 'quickOut' || route === 'speedOut' || route === 'slant')) v += x.free;
   if (!b) return v;
   const c = b.cover[def.slot];
   if (x.matchup && c !== undefined) v += (x.matchup * (b.cover.db - c)) / 10;

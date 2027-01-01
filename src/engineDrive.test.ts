@@ -240,8 +240,9 @@ describe('the engine game: the user\'s simulated games (Phase 4)', () => {
   it('kicks are played: kickoffs and punts move the ball, in order between the drives, and a return touchdown is a score', () => {
     let tds = 0;
     let muffs = 0;
-    // Seeds 11 and 25 have kicks run back for touchdowns, 8, 10 and 25 a muff recovered by the kicking team.
-    for (const seed of [8, 10, 11, 25, 38]) {
+    // Games until two kicks have gone back for touchdowns and the kicking team has recovered a muff (about one game in
+    // ten has a return touchdown), every one of them checked: no fixed seeds to re-pick whenever the engine changes.
+    for (let seed = 1; seed <= 80 && (tds < 2 || muffs < 1); seed++) {
       const story = newStory('georgia', 'alabama');
       const r = engineGame(team('georgia'), team('alabama'), mulberry32(seed), { story });
       const kicks = story.kicks ?? [];
@@ -253,7 +254,9 @@ describe('the engine game: the user\'s simulated games (Phase 4)', () => {
         if (k.unit === 'punt') expect(story.drives[k.at - 1].plays.at(-1)).toBe(k.play);
         // The ball after a kickoff or punt: the receivers' drive starts where the kick left it, or the kickers keep it on a muff.
         if (k.unit !== 'xp' && next && !next.try && k.result !== 'returnTd' && next.half === k.half) {
-          expect(next.off === k.team).toBe(k.result === 'recovered');
+          // The kickers keep it on a muff they recover, or a flag on the return team for running into the punter.
+          const foul = k.title === 'ROUGHING THE KICKER' || k.title === 'RUNNING INTO THE KICKER';
+          expect(next.off === k.team).toBe(k.result === 'recovered' || foul);
           if (k.result === 'touchback') expect(next.start).toBe(k.unit === 'kickoff' ? 25 : 20);
         }
         if (k.result === 'recovered') muffs++;

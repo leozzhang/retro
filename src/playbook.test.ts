@@ -14,7 +14,7 @@ import { personnelOf } from './game/resolvePlay';
  */
 
 const RUN_FAMILIES: Family[] = ['insideZone', 'outsideZone', 'gap', 'perimeter', 'read', 'draw', 'qbRun'];
-const SIDELINE = new Set<RouteName>(['quickOut', 'deepOut', 'corner', 'fade', 'comeback', 'outUp', 'wheel']);
+const SIDELINE = new Set<RouteName>(['quickOut', 'speedOut', 'deepOut', 'corner', 'fade', 'comeback', 'outUp', 'wheel']);
 
 /** What each family has to look like in the data. Returns why not, or null. */
 function familyMismatch(p: PlayDef): string | null {

@@ -43,9 +43,10 @@ describe('off schedule (sim/freelance.ts)', () => {
 
   it('a hitch nobody threw to slides along the line, no more than `slide`, and stays set', () => {
     let slid = 0;
+    // Against Cover 2, whose corners squat on the outside hitches (against Cover 3 every hitch is open where he stands).
     for (let seed = 1; seed <= 12; seed++) {
       const origin = new Map<Player, Vec>();
-      hold(play('double-hitch'), 'c3', seed, 3.4, {}, (pl) => {
+      hold(play('double-hitch'), 'c2', seed, 3.4, {}, (pl) => {
         for (const o of receivers(pl)) {
           if (o.free?.mode !== 'late') continue;
           if (!origin.has(o)) origin.set(o, o.free.origin);

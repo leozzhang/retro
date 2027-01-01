@@ -69,7 +69,7 @@ export const FILM = {
     hitch: { comp: 0.703, ypt: 6.8, routes: ['hitch'] },
     cross: { comp: 0.682, ypt: 8.2, routes: ['cross', 'drag', 'leak'] },
     slant: { comp: 0.661, ypt: 6.9, routes: ['slant', 'whip'] },
-    out: { comp: 0.659, ypt: 6.2, routes: ['quickOut', 'deepOut'] },
+    out: { comp: 0.659, ypt: 6.2, routes: ['quickOut', 'speedOut', 'deepOut'] },
     in: { comp: 0.572, ypt: 8.2, routes: ['in'] },
     post: { comp: 0.508, ypt: 13.0, routes: ['post', 'glance'] },
     corner: { comp: 0.416, ypt: 9.7, routes: ['corner'] },

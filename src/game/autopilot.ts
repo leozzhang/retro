@@ -1,4 +1,5 @@
 import type { Input } from '../engine/input';
+import { ROUTES } from '../data/plays';
 import { dist } from '../engine/math';
 import { isEligible, type Player } from '../sim/player';
 import type { Play } from './playState';
@@ -36,7 +37,7 @@ function separation(play: Play, o: Player): number {
 
 function receiver(play: Play, plan: AutoPlan): Player | null {
   const since = play.time - play.snapTime;
-  const ready = play.off.filter((o) => isEligible(o) && !o.isBlocker && !o.down && since >= o.routeDelay);
+  const ready = play.off.filter((o) => isEligible(o) && !o.isBlocker && !o.down && !(o.routeName && ROUTES[o.routeName].run) && since >= o.routeDelay);
   if (plan.target !== 'open' && plan.target !== 'tight') return ready.find((o) => o.slot === plan.target) ?? null;
   let best: Player | null = null;
   let score = 0;

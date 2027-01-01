@@ -104,7 +104,7 @@ export function bookPages(tab: number, starred: Set<string>, book: readonly Play
 // ------------------------------------------------------------ jobs
 
 const ROUTE_LABEL: Record<RouteName, string> = {
-  go: 'GO', seam: 'SEAM', slant: 'SLANT', quickOut: 'OUT', deepOut: 'DEEP OUT', in: 'IN', post: 'POST',
+  go: 'GO', seam: 'SEAM', slant: 'SLANT', quickOut: 'OUT', speedOut: 'SPD OUT', deepOut: 'DEEP OUT', in: 'IN', post: 'POST',
   corner: 'CORNER', curl: 'CURL', hitch: 'HITCH', comeback: 'COMEBACK', flat: 'FLAT', drag: 'DRAG',
   wheel: 'WHEEL', swing: 'SWING', bubble: 'BUBBLE', block: 'BLOCK', cross: 'CROSS', glance: 'GLANCE',
   smoke: 'SMOKE', tunnel: 'TUNNEL', fade: 'FADE', whip: 'WHIP', arrow: 'ARROW', outUp: 'OUT-UP', slip: 'SLIP', leak: 'LEAK',

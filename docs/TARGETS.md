@@ -92,11 +92,13 @@ Per-coverage yards per target (Cover 0 through Cover 6) are in `analysis/out/con
 | hitch | 6 | 6.1 (5.3–7.0) | comes back | — | 1.7 | |
 | curl | 12 | 13.2 (11.1–15.5) | comes back | — | 2.7 | |
 | comeback | 15 | 14.9 (13.4–16.6) | comes back | — | 2.9 | |
-| flat | 2 | 0.8 (-0.6–1.6) | -77° | -68° (-76 to -59) | 1.8 | depth and angle |
+| flat | 2 | 0.8 (-0.6–1.6) | -74° | -68° (-76 to -59) | 1.8 | depth and angle |
 | drag | 2 → climbs to 5–6 | 1.7 (1.3–3.3) | 73° | 73° (65–81) | 1.5 | |
 | wheel | 1.5 | 3.3 (1.6–7.8), thin sample | -48° | -40° | 2.2 | thin sample |
-| swing (RB) | -1 | -0.3 (-1.1–0.7) | -63° | -63° | 2.0 | |
+| swing (RB) | -1 | -0.3 (-1.1–0.7) | -67° | -63° | 2.0 | |
 | bubble | -1.5 | -0.8 (-1.4 to -0.1) | -83° | -93° | 1.4 | depth, thin sample |
+
+Outlets and breaking routes (`RouteDef.outlet`: the flat, swing, drag, outs, slant and the back's routes) end where they're drawn: each break above is unchanged, but the route no longer carries on along its last leg and up the sideline. The slant flattens into the middle after the window (9 yd deep, 9.5 across).
 
 **Routes added without an NFL check yet:**
 - `cross` (deep over, about 11 yd)

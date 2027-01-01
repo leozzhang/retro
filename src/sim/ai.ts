@@ -242,6 +242,12 @@ export function thinkOffense(play: Play, p: Player): void {
     else downfieldBlock(play, p, c);
     return;
   }
+  // The flea flicker until the pitch back: the back presses and stops to pitch it, the QB keeps dropping.
+  const flea = play.fleaWant(p);
+  if (flea) {
+    p.want = flea;
+    return;
+  }
   // The QB's taken off past the line: the receivers turn and block for him.
   if (play.scramble && c === play.qb && !play.noFreelance && !p.isBlocker && p.role !== 'QB') {
     downfieldBlock(play, p, c);
@@ -266,8 +272,12 @@ export function thinkOffense(play: Play, p: Player): void {
     return;
   }
   if (p.isBlocker) {
-    if (play.playDef.block === 'run' && !play.passSet()) runBlock(play, p);
-    else if (play.screenReleased && p.role === 'OL') downfieldBlock(play, p, play.screenTarget ?? play.qb);
+    if (play.playDef.block === 'run' && !play.passSet()) {
+      runBlock(play, p);
+      // A pulled RPO is a pass: the line doesn't climb past `RPO_LINE` (he blocks whoever comes to him there).
+      // He pulls up `brake` yd short of it, since his momentum carries him on.
+      if (p.role === 'OL' && p.pos.x >= play.los + RPO_LINE.max - RPO_LINE.brake && p.want.x > 0 && play.rpoPulled()) p.want = { x: 0, y: p.want.y };
+    } else if (play.screenReleased && p.role === 'OL') downfieldBlock(play, p, play.screenTarget ?? play.qb);
     else if (p.stalk) downfieldBlock(play, p, play.screenTarget ?? p);
     else passBlock(play, p);
     return;
@@ -412,6 +422,12 @@ export function receiverFind(p: Player, time: number): number {
 export function readyAt(p: Player, time: number): number {
   return clamp((time - p.findAt) / FIND.settle, 0, 1);
 }
+
+/**
+ * A lineman on a pulled RPO goes no deeper than `max` yd past the line (`Play.rpoPulled`; the rule is 3 yd): he
+ * stops climbing `brake` yd short of it and coasts there.
+ */
+export const RPO_LINE = { max: 2.5, brake: 1.2 };
 
 /**
  * The QB after a handoff (`CARRY_OUT`): a boot fake `away` yd from the side the run went, drifting `back` yd, at
