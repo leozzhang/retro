@@ -753,7 +753,7 @@ function newsLines(s: SeasonState, sub: number): { l: RichLine; c: string }[] {
   const years = newsYears(s);
   for (const [i, n] of [...s.news.entries()].reverse()) {
     if (n.week !== week || (s.phase === 'offseason' && years[i] < s.year)) continue;
-    const c = n.teams.includes(u) ? GOLD : n.kind === 'upset' ? '#ff9a5a' : n.kind === 'heisman' ? ACCENT : n.kind === 'injury' ? RED : n.kind === 'portal' ? '#c9a0ff' : n.kind === 'carousel' ? '#8fd4ff' : n.kind === 'spotlight' ? '#ffd98a' : '#ffffff';
+    const c = n.teams.includes(u) ? GOLD : n.kind === 'upset' ? '#ff9a5a' : n.kind === 'heisman' ? ACCENT : n.kind === 'injury' ? RED : n.kind === 'portal' ? '#c9a0ff' : n.kind === 'carousel' ? '#8fd4ff' : n.kind === 'spotlight' ? '#ffd98a' : n.kind === 'league' ? '#7dffd9' : '#ffffff';
     newsRich(s, n, NEWS_CHARS).forEach((l) => lines.push({ l, c }));
   }
   return lines;

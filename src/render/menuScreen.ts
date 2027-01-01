@@ -56,6 +56,9 @@ export const GO_BTN: Box = { x: VIEW_W / 2 - 90, y: 290, w: 180, h: 20 };
 /** The exhibition's SIM GAME, beside KICK OFF: the game played through the engine, watched at the DRIVES level. */
 export const SIM_GAME_BTN: Box = { x: VIEW_W / 2 + 100, y: 290, w: 100, h: 20 };
 
+/** The dynasty SETTINGS page's EDIT LEAGUE, beside DONE: the league editor (render/leagueScreen.ts). */
+export const LEAGUE_BTN: Box = { x: VIEW_W / 2 + 100, y: 290, w: 120, h: 20 };
+
 /** The gold GO button, like the hub's main action. */
 function goButton(g: CanvasRenderingContext2D, label: string, hot: boolean): void {
   const b = GO_BTN;
@@ -428,7 +431,8 @@ export function drawSettings(
   if (note) text(g, note, VIEW_W / 2, y + 22, { align: 'center', color: GOLD, shadow: false });
   if (hub) {
     goButton(g, 'DONE', inBox(GO_BTN, mx, my));
-    drawHint(g, 'W/S: SETTING   A/D: CHANGE   WHEEL: SCROLL   V: SOUND   ESC: BACK');
+    button(g, LEAGUE_BTN, 'EDIT LEAGUE', inBox(LEAGUE_BTN, mx, my));
+    drawHint(g, 'W/S: SETTING   A/D: CHANGE   WHEEL: SCROLL   V: SOUND   L: EDIT LEAGUE   ESC: BACK');
     return;
   }
   goButton(g, 'START DYNASTY', inBox(GO_BTN, mx, my));

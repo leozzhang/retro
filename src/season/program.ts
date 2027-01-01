@@ -357,6 +357,8 @@ export function newsWeight(n: Pick<NewsItem, 'kind' | 'text' | 'teams'>, team: s
       return /coordinator/.test(t) ? 3 : 1;
     case 'coach':
       return 6;
+    case 'league':
+      return 7;
     case 'draft':
       if (/first overall/.test(t)) return 8;
       return /round 1,/.test(t) ? 5 : /DEPARTURES/.test(t) ? 2 : 1;

@@ -45,7 +45,7 @@ import {
   type NavItem, type SeasonView,
 } from '../render/seasonScreen';
 import {
-  drawAudioSettings, drawBackdrop, drawExhibition, drawMainMenu, drawNewTeam, drawSettings, drawSlots, EXHIBITION_LINE2_Y, GO_BTN, SIM_GAME_BTN, menuRect, PANEL_CONF_Y, PANEL_TEAM_Y, inSettingView, settingArrows, settingMaxScroll, settingRect, settingRowRect, settingScrollTo,
+  drawAudioSettings, drawBackdrop, drawExhibition, drawMainMenu, drawNewTeam, drawSettings, drawSlots, EXHIBITION_LINE2_Y, GO_BTN, LEAGUE_BTN, SIM_GAME_BTN, menuRect, PANEL_CONF_Y, PANEL_TEAM_Y, inSettingView, settingArrows, settingMaxScroll, settingRect, settingRowRect, settingScrollTo,
   EXHIBITION_WORLD_Y, SAVE_ROWS, slotConfirmRects, slotDeleteRect, slotRect, type MenuItem, type SettingRow, type SlotsView,
 } from '../render/menuScreen';
 import {
@@ -65,7 +65,10 @@ import { careerList, careerRowAt as careerRowAt0, careerTabAt as careerTabAt0, m
 import { beginLinks, linkAt as linkAt0, overLink, type Link } from '../render/links';
 import { drawReview, newReviewView, updateReview, type ReviewView } from '../render/reviewScreen';
 import { drawGrowth, newGrowthView, updateGrowth, type GrowthView } from '../render/growthScreen';
-import { drawProgram, programScrollMax, programTabAt as programTabAt0, programTabCount, PROGRAM_TABS, type ProgramView } from '../render/programScreen';
+import { drawLeague, newLeagueView, resetLeagueView, updateLeague, type LeagueView } from '../render/leagueScreen';
+import { applyEdits, editCount, editedName, editsBetween, leagueRows as editRows, leagueRules, type TeamEdit } from '../world/edit';
+import { announceEdits, realignYear } from '../season/realign';
+import { drawProgram, programNameAt, programScrollMax, programTabAt as programTabAt0, programTabCount, PROGRAM_TABS, type ProgramView } from '../render/programScreen';
 import { alumniCaptures, newAlumniView, updateAlumni } from '../render/alumniScreen';
 import { drawOffice, OFFICE_TABS, officeScrollMax, officeTabAt as officeTabAt0, type OfficeView } from '../render/officeScreen';
 import { achievement, levelOf, newRoom, roomName, sampleOffice, seeOffice } from '../season/achievements';
@@ -77,7 +80,7 @@ import { buildStaff, coachName, dcAdjust, GROUPS, ocAdjust, type Coach, type Gro
 import { scoutReport } from '../season/scouting';
 import { BUILDS } from '../season/culture';
 import { DEPTH_BTN, REVIEW_BTN, depthView, drawTeam, dropIndex, fullMove, inBox as inBox0, rowAt as rowAt0, tabAt as tabAt0, type TeamView } from '../render/teamScreen';
-import { deleteSlot, freeSlot, latestSlot, loadSlot, loadSlotWorld, pinSlotWorld, saveSlot, slotMeta, slotTeam, SLOTS, usedSlots } from '../season/save';
+import { deleteSlot, freeSlot, latestSlot, loadSlot, loadSlotWorld, loadSlotWorldLib, pinSlotWorld, saveSlot, setSlotWorldLib, slotMeta, slotTeam, SLOTS, usedSlots } from '../season/save';
 import { activeWorld } from '../world/apply';
 import { exportWorld } from '../world/export';
 import { hasWorldsFolder, openWorldsFolder, pickWorldFile, readPicked, saveWorldFile, scanWorldsFolder } from '../world/files';
@@ -166,7 +169,7 @@ function listScroll(sel: number, top: number, n: number, shown: number, wheel: n
   return { sel, top };
 }
 
-type Screen = 'title' | 'worlds' | 'exhibition' | 'slots' | 'newWorld' | 'newTeam' | 'newSettings' | 'settings' | 'roster' | 'season' | 'team' | 'program' | 'office' | 'playbook' | 'prep' | 'portal' | 'carousel' | 'departures' | 'recruit' | 'redshirts' | 'meetings' | 'staffMeeting' | 'call' | 'play' | 'kick' | 'defense' | 'notice' | 'final' | 'game' | 'wrap' | 'audio' | 'review' | 'growth';
+type Screen = 'title' | 'worlds' | 'exhibition' | 'slots' | 'newWorld' | 'newTeam' | 'newSettings' | 'settings' | 'roster' | 'season' | 'team' | 'program' | 'league' | 'office' | 'playbook' | 'prep' | 'portal' | 'carousel' | 'departures' | 'recruit' | 'redshirts' | 'meetings' | 'staffMeeting' | 'call' | 'play' | 'kick' | 'defense' | 'notice' | 'final' | 'game' | 'wrap' | 'audio' | 'review' | 'growth';
 
 /**
  * What the call screen offers: the full playbook, the choice after a touchdown,
@@ -768,6 +771,12 @@ export class Game {
   private wrapBack?: () => void;
   private teamView: TeamView = { pos: 0, sel: 0, drag: null, mx: 0, my: 0 };
   private programView?: ProgramView;
+  /** EDIT THE LEAGUE, and the screen it goes back to. */
+  private leagueView?: LeagueView;
+  private leagueBack: Screen = 'season';
+  /** The league edits (world/edit.ts `editCount`) the dynasty's slot holds, and its edited world's library id. */
+  private pinnedEdits = 0;
+  private worldLib: string | null = null;
   /** Where Esc goes from a program page: the screen it was opened from, or the program page before. */
   private programBack: ({ screen: Screen } | { view: ProgramView } | { game: GameView })[] = [];
   private bookView: BookView = { tab: 1, page: 0, open: null, flip: false, mx: 0, my: 0 };
@@ -857,7 +866,7 @@ export class Game {
   private expireNotes(): void {
     const views: { note?: string }[] = [
       this.worldsView, this.portalView, this.departuresView, this.recruitView, this.carouselView,
-      this.meetingView, this.staffMeetingView, ...(this.programView ? [this.programView.staff] : []),
+      this.meetingView, this.staffMeetingView, ...(this.programView ? [this.programView.staff] : []), ...(this.leagueView ? [this.leagueView] : []),
     ];
     for (const v of views) {
       const s = v.note ?? '';
@@ -913,6 +922,9 @@ export class Game {
         break;
       case 'program':
         this.updateProgram(input);
+        break;
+      case 'league':
+        this.updateLeagueEdit(input);
         break;
       case 'office':
         this.updateOffice(input);
@@ -1437,11 +1449,13 @@ export class Game {
   private openSlot(slot: number): void {
     if (!slot || this.slotsView.loading >= 0) return;
     this.slotsView.loading = slot;
-    void Promise.all([loadSlot(slot), loadSlotWorld(slot)]).then(([s, world]) => {
+    void Promise.all([loadSlot(slot), loadSlotWorld(slot), loadSlotWorldLib(slot)]).then(([s, world, lib]) => {
       this.slotsView.loading = -1;
       if (!s) return;
       // The dynasty's own world first: its teams, names and history (docs/WORLDFILE.md).
       useWorld(world);
+      this.pinnedEdits = editCount();
+      this.worldLib = lib;
       Object.assign(this.titleWorld, { slot, world });
       // A save from before the portal moved ahead of signing day opens on the portal.
       if (migrateOffseason(s)) saveSlot(slot, s);
@@ -1677,14 +1691,85 @@ export class Game {
     this.userIdx = this.newTeamIdx;
     this.season = newSeason(config, (Math.random() * 2 ** 31) >>> 0);
     pinSlotWorld(this.slot, activeWorld());
+    this.pinnedEdits = editCount();
+    this.worldLib = null;
     Object.assign(this.titleWorld, { slot: this.slot, world: activeWorld() });
     this.save();
     this.toSeason();
   }
 
-  /** Save the dynasty in progress to its slot. */
+  /** Save the dynasty in progress to its slot (and its world, if the league was edited or realigned since). */
   private save(): void {
-    if (this.season && this.slot) saveSlot(this.slot, this.season);
+    if (!this.season || !this.slot) return;
+    this.syncWorld();
+    saveSlot(this.slot, this.season);
+  }
+
+  /**
+   * The world in place, changed by EDIT THE LEAGUE or a realignment as the season turned, goes with the
+   * dynasty's slot and into the library as the dynasty's own world (created once, then updated).
+   */
+  private syncWorld(): void {
+    const w = activeWorld();
+    if (!this.slot || editCount() === this.pinnedEdits) return;
+    this.pinnedEdits = editCount();
+    pinSlotWorld(this.slot, w);
+    if (this.titleWorld.slot === this.slot) this.titleWorld.world = w;
+    if (!w) return;
+    const lib = this.worldLib && listWorlds().some((e) => e.id === this.worldLib) ? this.worldLib : undefined;
+    const e = installWorld(w, undefined, lib);
+    this.worldLib = e.id;
+    setSlotWorldLib(this.slot, e.id);
+  }
+
+  // ------------------------------------------------------------ EDIT THE LEAGUE
+
+  /** The league editor, on `team`'s row; Esc goes back to where it opened. */
+  private toLeague(team: string): void {
+    const s = this.season!;
+    this.leagueBack = this.screen;
+    this.leagueView = newLeagueView(editRows(s.realign), team, realignYear(s), activeWorld()?.name ?? 'DEFAULT WORLD');
+    this.screen = 'league';
+  }
+
+  private updateLeagueEdit(input: Input): void {
+    const v = this.leagueView!;
+    const act = updateLeague(v, input);
+    if (act === 'back') {
+      this.screen = this.leagueBack;
+      this.leagueView = undefined;
+    } else if (act === 'save') this.saveLeague();
+  }
+
+  /**
+   * SAVE: names, abbreviations and colors go in place now, in the dynasty's own world (named the first
+   * time); conference moves wait for the next season (season/realign.ts); both make news.
+   */
+  private saveLeague(): void {
+    const s = this.season!;
+    const v = this.leagueView!;
+    if (leagueRules(v.rows).errors.length) return;
+    const edits: Record<string, TeamEdit> = {};
+    for (const [id, e] of Object.entries(editsBetween(v.was, v.rows))) {
+      const { conference: _c, ...rest } = e;
+      if (Object.keys(rest).length) edits[id] = rest;
+    }
+    // The first edit makes the dynasty's own world; after that the name stays.
+    const meta = this.worldLib ? undefined : { name: editedName(activeWorld(), teamById(s.config.userTeamId).school), description: 'EDITED IN A DYNASTY' };
+    const errs = applyEdits(edits, meta);
+    if (errs.length) {
+      v.note = errs[0];
+      return;
+    }
+    const n = announceEdits(s, v.was, v.rows);
+    this.save();
+    resetLeagueView(v, editRows(s.realign));
+    v.world = activeWorld()?.name ?? v.world;
+    const parts = [
+      n.rebrands && `${n.rebrands} REBRAND${n.rebrands === 1 ? '' : 'S'} NOW`,
+      n.moves && `${n.moves} CONFERENCE MOVE${n.moves === 1 ? '' : 'S'} IN ${v.year}`,
+    ].filter(Boolean);
+    v.note = `SAVED${parts.length ? `: ${parts.join(', ')}` : ''}. ON WORLDS: ${v.world.toUpperCase()}`;
   }
 
   /** Next or previous team in the same conference, skipping `other` (the team on the other side). */
@@ -2470,6 +2555,10 @@ export class Game {
       this.toAudio('settings');
       return;
     }
+    if (input.hit('KeyL') || (m.pressed && inRect(m.x, m.y, LEAGUE_BTN))) {
+      this.toLeague(this.season!.config.userTeamId);
+      return;
+    }
     let dirty = false;
     this.settingsInput(input, true, (row) => {
       SETTINGS[row].apply(c, this.settingIdx[row]);
@@ -2945,6 +3034,10 @@ export class Game {
     ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'].slice(0, n).forEach((k, i) => input.hit(k) && setTab(i));
     if (input.hit('Tab')) setTab((v.tab + 1) % n);
     if (input.mouse.pressed) {
+      if (programNameAt(x, y)) {
+        this.toLeague(v.team);
+        return;
+      }
       const tab = programTabAt(x, y, n);
       if (tab >= 0) {
         setTab(tab);
@@ -6382,6 +6475,10 @@ export class Game {
     }
     if (this.screen === 'program') {
       drawProgram(g, this.season!, this.programView!);
+      return;
+    }
+    if (this.screen === 'league' && this.leagueView) {
+      drawLeague(g, this.leagueView);
       return;
     }
     if (this.screen === 'office') {

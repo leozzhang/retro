@@ -11,11 +11,14 @@ export class Input {
   /** `rpressed` = right button went down this step (hand off / pitch). */
   /** `wheel` = scroll notches this step (negative = wheel up). */
   mouse = { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0 };
+  /** Characters typed this step, as the keyboard gives them (for text fields: names, a color's hex). */
+  typed: string[] = [];
 
   constructor(private canvas: HTMLCanvasElement) {
     window.addEventListener('keydown', (e) => {
       unlockAudio();
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) this.typed.push(e.key);
       this.keys.add(e.code);
       if (BLOCKED.has(e.code)) e.preventDefault();
     });
@@ -82,6 +85,7 @@ export class Input {
   /** Call after each fixed update step so one-shot events are consumed once. */
   endStep(): void {
     this.pressed.clear();
+    this.typed = [];
     this.mouse.pressed = false;
     this.mouse.released = false;
     this.mouse.rpressed = false;

@@ -178,7 +178,7 @@ function toNextSeason(state: SeasonState): SeasonState {
   const next = nextSeason(state);
   // The coaching changes, the draft, signing day and the user's portal stories open the new year's news.
   const mine: NewsItem[] = state.news
-    .filter((n) => n.kind === 'carousel' || n.kind === 'draft' || (n.kind === 'portal' && n.teams.includes(user)) || (n.kind === 'recruiting' && n.teams.includes(user) && n.week === state.week))
+    .filter((n) => n.kind === 'carousel' || n.kind === 'draft' || (n.kind === 'league' && n.week === state.week) || (n.kind === 'portal' && n.teams.includes(user)) || (n.kind === 'recruiting' && n.teams.includes(user) && n.week === state.week))
     .map((n) => ({ ...n, week: 0, year: n.year ?? state.year }));
   next.news.push(...mine);
   return next;

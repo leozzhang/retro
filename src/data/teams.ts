@@ -92,7 +92,7 @@ const COLOR_OVERRIDES: Record<string, TeamColors> = {
 
 const WHITE = '#f4f4f4';
 
-function luminance(hex: string): number {
+export function luminance(hex: string): number {
   const n = parseInt(hex.slice(1), 16);
   return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 }

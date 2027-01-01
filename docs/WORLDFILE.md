@@ -57,10 +57,22 @@ To see what a world does to the sim, run any report in it: `WORLD=path/to/file.j
 - Conferences are strings named by the world. Test `isIndependent(c)` (data/season/conferences.ts), never a name.
 - Names drawn from rng (players, coaches) are replaced after generation, so a world that only renames leaves every rating and result the same. The default world exported and applied again changes nothing (world/world.test.ts), and with no world applied the season report is byte-identical to before worlds.
 
-## The real-FBS test file
+## Editing in a dynasty (EDIT THE LEAGUE)
+A player who doesn't want to touch a file can change the league from inside a dynasty. Click the team's name at the top left of any program page, or use EDIT LEAGUE (L) on the dynasty's SETTINGS page. The editor (`render/leagueScreen.ts`) lists every team by school, opened on the team the player came from. Each team's school, mascot, abbreviation, two colors (a palette, a hex field, a preview of the uniform) and next season's conference can be changed. SAVE (L) is `Game.saveLeague`.
+
+- **Names, abbreviations and colors change on save.** `world/edit.ts` `applyEdits` builds the edited world as `exportWorld()` with the edits over it and puts it in place. A recolored team drops its hand-tuned `uniform`, so the jersey follows the new colors; its logo stays.
+- **Conference moves start next season.** The schedule and standings read the conferences live, so a move waits in `SeasonState.realign`. `newSeason` applies it (`season/realign.ts` `applyRealign`) after last season's chronicle and before the schedule is built. A conference a move changes gets its games a season for its new size (`confGamesFor`: its own rule, cut to size − 1). Moving a team back to its current conference cancels the move.
+- **The past stays.** The edited world keeps every program's `history` as it stands, so a move doesn't rewrite old conference titles the way a generated history would.
+- **The rules** (`LEAGUE`, `leagueRules`) judge only the conferences the edits change, so a world file's own small conference doesn't block saving.
+  - Save is blocked by: an empty name or one over 22 characters, an abbreviation that isn't 2-5 letters or digits or is already taken, a bad color, a conference under 6 or over 20 teams, more than 10 independents.
+  - Warnings: a conference under 8 or over 16 teams, its games a season changing, more than 4 independents, one conference holding more than half the tier-1 programs, a conference's average prestige moving more than 12, two teams with the same full name, two colors too close to tell apart.
+- **News** (kind `league`, kept in each team's chronicle). A rebrand reads "The X Y rebrand as the X Z"; a colors-only change reads "X unveils new colors". An announced move reads "X will leave the A and join the B in 2027", and the new season opens with "X officially joins the B". More than two changes in one save fold into one item (`REALIGN.fold`): LEAGUE REBRAND, CONFERENCE REALIGNMENT, REALIGNMENT DAY. Abbreviation changes make no news. League news from the offseason carries into the new year's news.
+- **The dynasty's own world.** The first save names it "DEFAULT WORLD (<SCHOOL> DYNASTY)", or "<WORLD> (EDITED)" in an imported world (which is never overwritten), and adds it to the WORLDS library, ready to EXPORT or to start another dynasty in. Each later save, and the realignment as a season turns, updates the same entry: its id is kept under `slot-worldlib-v1-N`. `Game.syncWorld` pins the world to the slot and updates the library whenever `editCount()` has moved.
+
+
 `npm run realworld` (src/world/realWorld.test.ts) builds `worlds-private/real-fbs-2026.bcfworld.json` from the reference tag `real-world-2026` (real schools, mascots, conferences, bowls, rivalries, award names, standouts and program history) and `worlds-private/research/real-extras.json` (2026 head coaches, real conference abbreviations, the AP/CFP/NFL labels). It writes the import check to `worlds-private/real-fbs-2026.txt`. `worlds-private/` is gitignored and outside `public/`, so it's never committed or built. The generator holds no real names itself. Import the file from WORLDS to test. Never ship or share it.
 
 The head coaches came from Wikipedia's list of current FBS coaches (through week 15 of 2026). Where it already lists a hire for 2027, the coach of the 2026 season was filled in by hand; those teams are listed under `verify` in real-extras.json.
 
 ## Later
-Adding and removing teams, the playoff's size and auto-bids, conference divisions, a spreadsheet route (CSV in and out), Steam Workshop (docs/SHARING.md), and a per-team logo picker in the game.
+Adding and removing teams, new or renamed conferences in the editor, the playoff's size and auto-bids, conference divisions, a spreadsheet route (CSV in and out), Steam Workshop (docs/SHARING.md), and a per-team logo picker in the game.

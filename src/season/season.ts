@@ -15,6 +15,7 @@ import { athleteName, generatedAthlete, type Squad } from '../data/depth';
 import { checkOffice } from './achievements';
 import { archiveSeason, storyWeek } from './career';
 import { archiveChronicle, seasonRows } from './program';
+import { applyRealign } from './realign';
 import { closeWhy, openWhy, spotlights } from './programStory';
 import { archiveCoaches, coachEdge, programXp, progressCoaches, unpricedEdge } from './coaching';
 import { carryConfidence, confidenceStep, type BreakoutEvent, type SparkReason } from './confidence';
@@ -86,6 +87,8 @@ export function newSeason(config: SeasonConfig, seed: number, year: number = CAL
   }
   const gains = prev?.phase === 'offseason' ? growOffseason(prev, state) : [];
   if (prev) archiveChronicle(prev, state);
+  // Conference moves announced in EDIT THE LEAGUE, after last season's chronicle and before the schedule.
+  if (prev) applyRealign(prev, state);
   state.games = generateSchedule(TEAMS, year, seasonRng(state, 'schedule'));
   const pre = apPoll(state, 0).poll;
   state.polls.push(pre);

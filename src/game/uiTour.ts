@@ -10,6 +10,7 @@ import { stressWorld, type StressKind } from '../world/stressWorld';
 import { deleteWorld, installWorld, listWorlds, setExhibitionWorld, useWorld } from '../world/store';
 import type { WorldFile } from '../world/schema';
 import { checkWorld } from '../world/validate';
+import { leagueRules } from '../world/edit';
 import type { Game } from './game';
 
 /**
@@ -26,6 +27,7 @@ class TourInput {
   keys = new Set<string>();
   pressed = new Set<string>();
   mouse = { x: 0, y: 0, downX: 0, downY: 0, down: false, pressed: false, released: false, rpressed: false, wheel: 0 };
+  typed: string[] = [];
 }
 Object.setPrototypeOf(TourInput.prototype, Input.prototype);
 
@@ -311,6 +313,31 @@ export const STOPS: Stop[] = [
   ...[0, 1, 2].map((tab): Stop => ({ name: `prep-${tab}`, run: (t) => { t.useSeason('mid'); t.g.toPrep(); t.g.prepView.tab = tab; } })),
   { name: 'office', run: (t) => { t.useSeason('mid'); t.g.devOffice(); } },
   { name: 'settings', run: (t) => { t.useSeason('mid'); t.g.toSettings(); } },
+  { name: 'league', run: (t) => { const s = t.useSeason('mid'); t.g.toLeague(s.config.userTeamId); } },
+  { name: 'league-conf', run: (t) => { const s = t.useSeason('mid'); t.g.toLeague(s.config.userTeamId); Object.assign(t.g.leagueView, { col: 4, drop: { hi: 0 } }); } },
+  {
+    name: 'league-color',
+    run: (t) => {
+      const s = t.useSeason('mid');
+      t.g.toLeague(s.config.userTeamId);
+      const r = t.g.leagueView.rows[t.g.leagueView.sel];
+      Object.assign(t.g.leagueView, { col: 0, color: { primary: r.primary, secondary: r.secondary, which: 0, hex: r.primary.toUpperCase() } });
+    },
+  },
+  {
+    name: 'league-issues',
+    run: (t) => {
+      // Half of one conference moved to another, a long name typed: errors, warnings and edited cells.
+      const s = t.useSeason('mid');
+      t.g.toLeague(s.config.userTeamId);
+      const v = t.g.leagueView;
+      const from = v.rows[v.sel].conference;
+      const to = v.rows.find((r: { conference: string }) => r.conference !== from).conference;
+      v.rows.filter((r: { conference: string }) => r.conference === from).slice(0, 8).forEach((r: { conference: string }) => (r.conference = to));
+      v.rows[v.sel].school = 'WWWWWWWWWWWWWWWWWWWWWW';
+      v.check = leagueRules(v.rows);
+    },
+  },
   ...[0, 1, 2].map((tab): Stop => ({
     name: `game-page-${tab}`,
     run: (t) => {

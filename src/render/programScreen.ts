@@ -19,7 +19,7 @@ import { drawHint } from './hud';
 import { drawRich, gameLink, linkText, newsRich, playerLink, teamLink, wrapSpans, type RichLine, linkCell } from './links';
 import { ovrColor } from './rosterScreen';
 import { drawStaffPage, STAFF_HINT, type StaffView } from './staffScreen';
-import { text, fitCell, textPair, nameFit } from './text';
+import { text, fitCell, textPair, nameFit, textWidth } from './text';
 import { LABELS, TROPHY_SHORT_UP } from '../data/world';
 import { CONF_ABBR } from '../data/fbs/profile';
 
@@ -66,6 +66,11 @@ const TONE: Record<Tone, string> = { hope: GREEN, worry: RED, calm: '#cfd6df' };
 
 const inBox = (b: Box, x: number, y: number) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
 
+let nameBox: Box = { x: 0, y: 0, w: 0, h: 0 };
+
+/** The team's name in the header, as last drawn: a click opens EDIT THE LEAGUE. */
+export const programNameAt = (x: number, y: number): boolean => inBox(nameBox, x, y);
+
 /** The page tabs, on the header's second line. */
 export function programTabRect(i: number): Box {
   let x = 8;
@@ -105,7 +110,19 @@ export function drawProgram(g: CanvasRenderingContext2D, s: SeasonState, v: Prog
 
   g.fillStyle = t.colors.primary;
   g.fillRect(0, 0, VIEW_W, 30);
-  textPair(g, `${rank ? `#${rank} ` : ''}${t.school.toUpperCase()} ${t.mascot.toUpperCase()}`, `${recordText(rec)} (${rec.cw}-${rec.cl} ${t.conference.toUpperCase()})  OVR ${tr.ovr}`, 10, VIEW_W - 10, 4, {}, { color: GOLD });
+  const title = `${rank ? `#${rank} ` : ''}${t.school.toUpperCase()} ${t.mascot.toUpperCase()}`;
+  const right = `${recordText(rec)} (${rec.cw}-${rec.cl} ${t.conference.toUpperCase()})  OVR ${tr.ovr}`;
+  textPair(g, title, right, 10, VIEW_W - 10, 4, {}, { color: GOLD });
+  // The name opens EDIT THE LEAGUE: as wide as textPair gives it (its share when the two don't both fit).
+  const lw = textWidth(g, title);
+  const rw = textWidth(g, right);
+  const room = VIEW_W - 20 - 16;
+  nameBox = { x: 6, y: 1, w: (lw + rw <= room ? lw : (room * lw) / (lw + rw)) + 8, h: 14 };
+  const onName = inBox(nameBox, v.mx, v.my);
+  if (onName) {
+    g.fillStyle = GOLD;
+    g.fillRect(10, 13, nameBox.w - 8, 1);
+  }
   // In the room the tabs leave.
   const tabsEnd = (() => {
     const b = programTabRect(programTabCount(s, v.team) - 1);
@@ -132,7 +149,7 @@ export function drawProgram(g: CanvasRenderingContext2D, s: SeasonState, v: Prog
   else drawOverview(g, s, v);
   const keys = `1-${programTabCount(s, v.team)} OR CLICK: PAGE`;
   const tag = tab === 'HISTORY' ? historyTagAt(s, v) : '';
-  drawHint(g, tag ? tag : tab === 'ALUMNI' ? alumniHint(v.alumni) : tab === 'REGISTRY' ? CAREER_HINT : tab === 'STAFF' ? STAFF_HINT : tab === 'HISTORY' || tab === 'NEWS' ? `${keys}  WHEEL OR W/S: SCROLL  CLICK A NAME  ESC: BACK` : `${keys}  CLICK A NAME TO OPEN IT  ESC: BACK`);
+  drawHint(g, onName ? 'CLICK THE NAME: EDIT THE LEAGUE (NAMES, COLORS, CONFERENCES)' : tag ? tag : tab === 'ALUMNI' ? alumniHint(v.alumni) : tab === 'REGISTRY' ? CAREER_HINT : tab === 'STAFF' ? STAFF_HINT : tab === 'HISTORY' || tab === 'NEWS' ? `${keys}  WHEEL OR W/S: SCROLL  CLICK A NAME  ESC: BACK` : `${keys}  CLICK A NAME TO OPEN IT  ESC: BACK`);
 }
 
 // ------------------------------------------------------------ OVERVIEW

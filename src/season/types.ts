@@ -214,7 +214,7 @@ export interface Poll {
 
 export interface NewsItem {
   week: number;
-  kind: 'upset' | 'performance' | 'poll' | 'heisman' | 'postseason' | 'result' | 'coach' | 'progress' | 'injury' | 'portal' | 'carousel' | 'draft' | 'recruiting' | 'spotlight';
+  kind: 'upset' | 'performance' | 'poll' | 'heisman' | 'postseason' | 'result' | 'coach' | 'progress' | 'injury' | 'portal' | 'carousel' | 'draft' | 'recruiting' | 'spotlight' | 'league';
   text: string;
   teams: string[];
   /** The game it's about (`SeasonGame.id`), for a link to its page. */
@@ -1281,6 +1281,11 @@ export interface SeasonState {
   polls: Poll[];
   news: NewsItem[];
   teamState: Record<string, TeamState>;
+  /**
+   * Conference moves the user announced in EDIT THE LEAGUE, by team id: the conference each joins when
+   * the next season starts (season/realign.ts). Not carried into it.
+   */
+  realign?: Record<string, string>;
   /** The user's word as a coach (season/meetings.ts); carried across seasons and jobs. */
   word?: CoachWord;
   bracket?: Bracket;

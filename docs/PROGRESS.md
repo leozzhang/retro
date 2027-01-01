@@ -1,6 +1,22 @@
 # Progress
 
-_Last updated: 2026-12-29_
+_Last updated: 2026-12-31_
+
+## EDIT THE LEAGUE: renames, colors and conference realignment in a dynasty (2026-12-31)
+Done:
+- Two ways in: click the team's name at the top left of any program page, or EDIT LEAGUE (L) on the dynasty's SETTINGS page. The editor lists all 138 teams, opened on the team the player came from, and edits school, mascot, abbreviation, colors (a palette, a hex field and a uniform preview) and next season's conference (a dropdown with each conference's count). Edited cells show in gold; a conference panel shows next season's counts and the problems. Leaving with unsaved edits asks first. See docs/WORLDFILE.md, "Editing in a dynasty".
+- Names and colors change on save. Conference moves wait in `SeasonState.realign` and take effect as the next season starts, before its schedule is built.
+- Rules: a conference must keep 6-20 teams, at most 10 independents; abbreviations are 2-5 characters and not already taken. Warnings for conferences under 8 or over 16, games a season changing, power concentration, prestige swings and colors too close together. Only conferences the edits change are judged.
+- News in the league's story (kind `league`): rebrands, new colors, announced and completed moves, reversals. More than two changes in one save fold into one item.
+- The dynasty gets its own world in the WORLDS library on its first save, updated by every later save and by the realignment as the season turns. Program histories are kept as they were.
+- `Input.typed`: the characters typed in a step, for text fields.
+
+Checked: typecheck; `src/world/edit.test.ts` (7 tests: the rules, a rename leaving ratings and history alone, recolors dropping the tuned uniform, a move cutting conference games with the past kept, news folding, moves applied in `nextSeason` with 12 games each, no moves meaning no world); `npm test` (the same load timeouts in coaching/moments; both files pass alone); `npm run season` byte-identical apart from timing lines; `npm run uitour` on the four new stops (`league`, `league-conf`, `league-color`, `league-issues`) plus program and settings: 0 flags in all four worlds and sizes, screenshots looked over; an end-to-end tour stop (since removed): click the name, type a rename, move a team, save, the news and the library entry, SETTINGS' L and back.
+
+Next / open:
+- Not played by hand in the desktop app yet: a recolor on the field, a full rollover with a move, EXPORT of the dynasty's world from WORLDS.
+- New or renamed conferences, and adding or removing teams, aren't in the editor.
+- Old news keeps the names it was written with (canon), so a renamed team's old headlines don't link to its page.
 
 ## UI cleanup and the UI tour (2026-12-29)
 Done:

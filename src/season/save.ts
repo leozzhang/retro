@@ -137,6 +137,7 @@ export function deleteSlot(slot: number): void {
   removeItem(slotKey(slot));
   removeItem(metaKey(slot));
   removeItem(worldKey(slot));
+  removeItem(libKey(slot));
 }
 
 /** A slot's world (docs/WORLDFILE.md): a copy kept with the dynasty, so it always loads in the world it began in. */
@@ -146,6 +147,17 @@ const worldKey = (slot: number) => `slot-world-v${SAVE_VERSION}-${slot}`;
 export function pinSlotWorld(slot: number, w: WorldFile | null): void {
   if (w) setItem(worldKey(slot), JSON.stringify(w));
   else removeItem(worldKey(slot));
+}
+
+/** The library entry (world/store.ts) of the world the dynasty made in EDIT THE LEAGUE, by slot. */
+const libKey = (slot: number) => `slot-worldlib-v1-${slot}`;
+
+export async function loadSlotWorldLib(slot: number): Promise<string | null> {
+  return loadItem(libKey(slot));
+}
+
+export function setSlotWorldLib(slot: number, id: string): void {
+  setItem(libKey(slot), id);
 }
 
 /** The slot's world, or null for the default (and for every slot from before worlds). */
