@@ -2,6 +2,22 @@
 
 _Last updated: 2027-01-01_
 
+## Play diagrams cleaned up (2027-01-01)
+- **One geometry, the sim's:** the cards (`drawMiniPlay`) and the playbook page now paint `diagramOf` (`game/diagram.ts`), built from the sim's path rules, which are factored out of `Play` as pure helpers (`routeSideFor`, `routePointsFrom`, `jetSpotFor`, `qbDropFor`, `fakeRouteFor`, `fleaRouteFor`, `holeFor`, `leadPathFor`, `leadsCarrier` in `game/playState.ts`). Each diagram used to redraw routes from the raw data with its own guesses. `src/diagram.test.ts` holds every play's spots and paths, both ways, to a headless `Play`.
+- **Fixed:**
+  - Jet motion: the jet man's route was drawn from his split, along the line through the OL (and in front of an under-center QB). Now a dashed motion leg runs to his snap spot, and the route starts there: behind the QB under center, between a gun QB and the line.
+  - QB Sneak drew no QB path. Every QB run now has one.
+  - The flea flicker's back and play-action fakes are drawn where the sim meets the QB.
+  - Lead backs follow the carrier's track as in the sim, and an offset fullback leads to the strong side.
+  - Pulls: dashed, 2.5 yd behind the line (clear of the linemen and an under-center QB), and a second puller a lane deeper. They were at 0.8–1 yd, on top of the line, in white like the back.
+  - Layers: blocks under everything, the carrier's path bold on top, a dark edge under each path on the page. A plain handoff's QB drop is left out (it only crossed the back's path).
+- **Colours by position** (`POS_COLORS`, `render/playDiagram.ts`): X yellow, Z sky blue, the slot and a fourth WR vermillion, TEs pink, RB white, FB lavender, QB tan, OL grey. They used to be handed out in slot order, so a colour meant a different player on each play, and white was both the fourth receiver and the back. The field's route preview and number rings (`routeColors`) use the same map.
+- **Sim unchanged:** `npm run balance` is byte-identical to HEAD's (all 1357 lines).
+- **`npm run diagrams`:** every play's page (as drawn and flipped) and cards as one sheet each, in `reel/diagrams/`.
+- **Flagged (play data, not changed; the sim runs them so):**
+  - Speed Option: the QB's option path (`drop: -5, dropY: 8` from the pistol) is a straight line through the tight end's spot.
+  - Texas and Spread Texas: the gun back's `angle` route breaks inside 1 yd behind the line, through the tackle. It's listed in the test's `ALONG_LINE_KNOWN`.
+
 ## The flea flicker's mesh, press and drop (2027-01-01)
 - **Bug:** under center the back took the handoff at full speed (8 yd/s), ran his 1.5-yd press into the line and was tackled there before the 0.8-s pitch. The QB stood where he'd handed it off, 4 yd deep (6.7 in the gun).
 - **Fix** (`FLEA`, `Play.fleaWant`, `fleaReady`):
@@ -79,7 +95,7 @@ _Last updated: 2027-01-01_
   - The slant carries on at 45°.
   - Double Out runs both outs at the same depth.
   - Linemen climb to the second level on RPO pulls.
-- **Next:** clean up each play's diagram (the jet drawn from his split, option branches, the flea's pitch back).
+- **Next:** clean up each play's diagram (done 2027-01-01, above).
 
 ## Batch 8: deeper playbooks, option routes, jet motion, the wildcat, the flea flicker (2026-12-31)
 - **49 new plays** (the library is now 170), spread over all five books, which grow to 71–82 plays each. The book rule is now 55–90. The list by book is in PLAYBOOKS.md, "What batch 8 added".
@@ -119,7 +135,7 @@ _Last updated: 2027-01-01_
   - Spread RPO is the weakest engine offense (1.18 points a drive): worth a look at its RPO-heavy calls.
   - The wildcat's split QB draws no defender.
   - Replays keep the headless jet, because live motion would change the rng.
-  - The diagram draws the jet route from the receiver's split.
+  - The diagram draws the jet route from the receiver's split (fixed 2027-01-01).
   - The full `npm test` times out coaching and moments on this machine at the baseline too; they pass alone.
 - **Next:**
   - A Run-and-Shoot style (10 personnel, option routes everywhere).

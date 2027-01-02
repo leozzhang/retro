@@ -13,6 +13,8 @@ const OUT = process.env.REEL_OUT ?? join(ROOT, 'reel');
 const PORT = 5198;
 const CDP_PORT = 9334;
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+// `npm run diagrams` (--diagrams): every play's diagrams, one sheet a play, into REEL_OUT/diagrams (DIAGRAMS=id,... limits them).
+const DIAGRAMS = process.argv.includes('--diagrams');
 const REEL = (process.env.REEL ?? '').split(',').filter(Boolean).map((s) => {
   const [play, call = 'c3', how] = s.split(':');
   return { play, call, how };
@@ -35,7 +37,7 @@ async function waitFor(f, ms, what) {
 }
 
 async function main() {
-  if (!REEL.length) throw new Error('REEL=play:call,... is empty');
+  if (!DIAGRAMS && !REEL.length) throw new Error('REEL=play:call,... is empty');
   mkdirSync(OUT, { recursive: true });
   const vite = spawn(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { cwd: ROOT, stdio: 'ignore' });
   const profile = mkdtempSync(join(tmpdir(), 'playreel-'));
@@ -75,6 +77,21 @@ async function main() {
     };
     await send('Runtime.enable');
     await waitFor(() => evaluate('!!window.__reel'), 60000, 'the reel in the page');
+    if (DIAGRAMS) {
+      const dir = join(OUT, 'diagrams');
+      mkdirSync(dir, { recursive: true });
+      const only = (process.env.DIAGRAMS ?? '').split(',').filter(Boolean);
+      const ids = only.length ? only : await evaluate('__reel.plays()');
+      for (const play of ids) {
+        try {
+          const png = await evaluate(`__reel.diagram(${JSON.stringify(play)})`);
+          writeFileSync(join(dir, `${play}.png`), Buffer.from(png.split(',')[1], 'base64'));
+        } catch (e) {
+          console.log(`ERROR ${play}: ${String(e).split('\n')[0]}`);
+        }
+      }
+      console.log(`${ids.length} sheets in ${dir}`);
+    }
     for (const { play, call, how } of REEL) {
       const opts = how ? { give: how !== 'pull' } : {};
       try {

@@ -1,6 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Camera } from '../engine/camera';
-import { STEP, VIEW_H, VIEW_W } from '../engine/constants';
+import { RENDER_SCALE, STEP, VIEW_H, VIEW_W } from '../engine/constants';
+import { buildSquad } from '../data/depth';
+import { drawPlaybook } from '../render/playbookScreen';
+import { drawMiniPlay } from '../render/playDiagram';
 import { dist } from '../engine/math';
 import { DEF_CALLS } from '../data/defenses';
 import { PLAYBOOK } from '../data/plays';
@@ -63,6 +66,36 @@ export function installReel(game: Game): void {
 
   w.__reel = {
     plays: () => PLAYBOOK.map((p) => p.id),
+    /**
+     * `npm run diagrams`: a play's diagrams on one sheet (a PNG data URL): the playbook page as drawn and
+     * mirrored on top, the play cards (as drawn, mirrored) under them at 2x.
+     */
+    diagram(playId: string): string {
+      const def = PLAYBOOK.find((p) => p.id === playId);
+      if (!def) throw new Error(`no play ${playId}`);
+      const S = RENDER_SCALE;
+      const c = document.createElement('canvas');
+      c.width = VIEW_W * 2 * S;
+      c.height = (VIEW_H + 200) * S;
+      const x = c.getContext('2d')!;
+      x.imageSmoothingEnabled = false;
+      x.fillStyle = '#0d1117';
+      x.fillRect(0, 0, c.width, c.height);
+      const squad = buildSquad(TEAMS[0]);
+      const own = { book: PLAYBOOK, oc: 'diagram', style: 'all plays' };
+      [false, true].forEach((flip, i) => {
+        x.setTransform(S, 0, 0, S, i * VIEW_W * S, 0);
+        drawPlaybook(x, squad, { tab: 0, page: 0, open: playId, flip, mx: -99, my: -99 }, new Set(), own);
+      });
+      [false, true].forEach((flip, i) => {
+        x.setTransform(S * 2, 0, 0, S * 2, (20 + i * 340) * S, (VIEW_H + 8) * S);
+        x.fillStyle = '#141b26';
+        x.fillRect(0, 0, 152, 88);
+        drawMiniPlay(x, def, { x: 6, y: 28, w: 152 - 14, h: 88 - 32 }, flip);
+      });
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      return c.toDataURL('image/png');
+    },
     /** A contact sheet (a PNG data URL) of `playId` against `callId`. */
     sheet(playId: string, callId: string, o: ReelOpts = {}): { sheet: string; paths: string } {
       toCall();

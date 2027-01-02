@@ -31,7 +31,8 @@
     "realworld": "vitest run src/world/realWorld.test.ts",
     "kicks": "vitest run src/kicks.test.ts",
     "uitour": "node scripts/ui-tour.mjs",
-    "playreel": "node scripts/play-reel.mjs"
+    "playreel": "node scripts/play-reel.mjs",
+    "diagrams": "node scripts/play-reel.mjs --diagrams"
   },
   "build": {
     "appId": "com.leo.barelycollegefootball",

@@ -1,13 +1,14 @@
 import type { Athlete } from '../data/athletes';
 import { starters, teamRatings, type Squad } from '../data/depth';
 import { overall } from '../data/positions';
-import { playsOfKind, routeBranches, ROUTES, type PlayDef, type PlayKind, type ReadType, type RouteName, type RunScheme } from '../data/plays';
+import { playsOfKind, type PlayDef, type PlayKind, type ReadType, type RouteName, type RunScheme } from '../data/plays';
 import type { OffSlot } from '../data/teams';
 import { FIELD_W, VIEW_W } from '../engine/constants';
 import { clamp } from '../engine/math';
-import { alignY, personnelOf, resolvePlay, type ResolvedPlay } from '../game/resolvePlay';
+import { alignY, personnelOf, type ResolvedPlay } from '../game/resolvePlay';
 import { drawHint } from './hud';
-import { drawMiniPlay, drawStar, pullTurnLat, ROUTE_COLORS, type Box } from './playDiagram';
+import { drawMiniPlay, drawStar, diagramPoints, paintPath, slotColor, strokeStyle, type Box } from './playDiagram';
+import { diagramOf, type Diagram } from '../game/diagram';
 import { ovrColor } from './rosterScreen';
 import { inBox } from './teamScreen';
 import { text, fitCell, wrapFit } from './text';
@@ -236,6 +237,7 @@ function drawGrid(g: CanvasRenderingContext2D, v: BookView, starred: Set<string>
 }
 
 interface Layout {
+  d: Diagram;
   rp: ResolvedPlay;
   /** Screen x of a world y (across the field), screen y of a yard line relative to the ball. */
   sx: (lat: number) => number;
@@ -244,81 +246,23 @@ interface Layout {
   maxDx: number;
   /** Pixels per yard downfield. */
   down: number;
-  holeLat: number;
-  playSign: number;
-  color: Partial<Record<OffSlot, string>>;
 }
 
 function layout(p: PlayDef, flip: boolean): Layout {
   const by = FIELD_W / 2;
-  const rp = resolvePlay(p, by, flip);
-  let minDx = rp.align.QB.dx - p.drop;
+  const d = diagramOf(p, flip);
+  let minDx = Infinity;
   let deep = 8;
-  for (const [slot, a] of Object.entries(rp.align) as [OffSlot, (typeof rp.align)[OffSlot]][]) {
-    minDx = Math.min(minDx, a.dx);
-    const rn = rp.routes[slot];
-    if (rn) for (const [dn] of routeBranches(ROUTES[rn]).flat()) deep = Math.max(deep, a.dx + dn);
+  for (const q of diagramPoints(d)) {
+    minDx = Math.min(minDx, q.x);
+    deep = Math.max(deep, q.x);
   }
-  if (p.qbPath) deep = Math.max(deep, p.qbPath[0]);
   const maxDx = Math.min(deep + 3, 30);
   const down = clamp(FH / (maxDx - minDx + 2.5), 6, 14);
-  const margin = (FH - (maxDx - minDx + 2.5) * down) / 2; // short plays sit in the middle of the field
+  const margin = Math.max(0, (FH - (maxDx - minDx + 2.5) * down) / 2); // short plays sit in the middle of the field
   const sx = (lat: number) => FX + FW / 2 + (lat - by) * LAT;
   const sy = (dx: number) => FY + FH - margin - (dx - minDx + 1.5) * down;
-
-  // The hole: the end of the back's run path, or the QB's.
-  let holeLat = by + rp.strongSign * 2;
-  const rb = rp.routes.RB;
-  if (rb && ROUTES[rb].run) {
-    const ry = alignY(rp.align.RB, by);
-    const last = ROUTES[rb].pts[ROUTES[rb].pts.length - 1];
-    holeLat = ry + last[1] * (Math.sign(by - ry) || rp.strongSign);
-  } else if (p.qbPath) holeLat = by + p.qbPath[1] * rp.strongSign;
-  const playSign = Math.sign(holeLat - by) || rp.strongSign;
-
-  const color: Partial<Record<OffSlot, string>> = {};
-  let ci = 0;
-  for (const slot of Object.keys(rp.align) as OffSlot[]) {
-    const rn = rp.routes[slot];
-    if (!rn || slot === 'QB' || rn === 'block') continue;
-    color[slot] = ROUTES[rn].run ? '#ffffff' : ROUTE_COLORS[ci++ % ROUTE_COLORS.length];
-  }
-  return { rp, sx, sy, maxDx, down, holeLat, playSign, color };
-}
-
-type End = 'arrow' | 'tee' | 'dot' | 'none';
-
-function path(g: CanvasRenderingContext2D, pts: { x: number; y: number }[], color: string, width: number, end: End, dash?: number[]): void {
-  g.strokeStyle = color;
-  g.fillStyle = color;
-  g.lineWidth = width;
-  g.setLineDash(dash ?? []);
-  g.beginPath();
-  pts.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
-  g.stroke();
-  g.setLineDash([]);
-  const b = pts[pts.length - 1];
-  const a = pts[pts.length - 2] ?? b;
-  const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-  const ux = (b.x - a.x) / l;
-  const uy = (b.y - a.y) / l;
-  if (end === 'arrow') {
-    g.beginPath();
-    g.moveTo(b.x + ux * 4, b.y + uy * 4);
-    g.lineTo(b.x - ux * 2 - uy * 4, b.y - uy * 2 + ux * 4);
-    g.lineTo(b.x - ux * 2 + uy * 4, b.y - uy * 2 - ux * 4);
-    g.closePath();
-    g.fill();
-  } else if (end === 'tee') {
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(b.x - uy * 5, b.y + ux * 5);
-    g.lineTo(b.x + uy * 5, b.y - ux * 5);
-    g.stroke();
-  } else if (end === 'dot') {
-    g.fillRect(Math.round(b.x) - 2, Math.round(b.y) - 2, 4, 4);
-  }
-  g.lineWidth = 1;
+  return { d, rp: d.rp, sx, sy, maxDx, down };
 }
 
 function drawDetail(g: CanvasRenderingContext2D, squad: Squad, p: PlayDef, v: BookView, isStarred: boolean): void {
@@ -330,6 +274,7 @@ function drawDetail(g: CanvasRenderingContext2D, squad: Squad, p: PlayDef, v: Bo
   // A QB under center is drawn a chip's height behind the center so both numbers show.
   const qbDx = Math.min(rp.align.QB.dx, rp.align.C.dx - (CHIP_H + 3) / L.down);
   const at = (slot: OffSlot) => ({ lat: clamp(alignY(rp.align[slot], by), 1, FIELD_W - 1), dx: slot === 'QB' ? qbDx : rp.align[slot].dx });
+  const qb0 = at('QB');
 
   // The field: grass, a line every 5 yards, the line of scrimmage.
   g.fillStyle = '#1f4d2a';
@@ -361,64 +306,13 @@ function drawDetail(g: CanvasRenderingContext2D, squad: Squad, p: PlayDef, v: Bo
     if (v.mx >= PX && v.mx < PR && v.my >= y - 3 && v.my < y + ROW_H - 3) hover = slot;
   });
 
-  const P = (dx: number, lat: number) => ({ x: sx(lat), y: sy(dx) });
-  const pulled = new Set(rp.pulls.map((pl) => pl.who));
-  const slideSign = p.scheme?.slide === 'weak' ? -rp.strongSign : p.scheme?.slide ? rp.strongSign : 0;
-  const scheme = p.scheme?.run ?? 'zone';
-  /** A short block from the player's spot: forward on runs (angled by the scheme), back on pass sets. */
-  const blockMark = (slot: OffSlot, line: boolean) => {
-    const q = at(slot);
-    let dDown: number;
-    let dLat: number;
-    if (p.block === 'pass' || (line && scheme === 'draw')) {
-      dDown = -1.4;
-      dLat = slideSign * 0.8;
-    } else if (!line) {
-      dDown = 1.6;
-      dLat = 0;
-    } else {
-      dDown = scheme === 'stretch' ? 1.1 : 1.6;
-      dLat = (scheme === 'gap' || scheme === 'trap' ? -0.9 : scheme === 'stretch' ? 1.4 : 0.9) * L.playSign;
-    }
-    path(g, [P(q.dx, q.lat), P(q.dx + dDown, q.lat + dLat)], '#c9d3df', 1, 'tee');
-  };
-
-  for (const slot of PANEL_SLOTS) {
-    if (slot === 'QB') continue;
-    const q = at(slot);
-    const rn = rp.routes[slot];
-    if (pulled.has(slot)) {
-      // Pull: flat behind the line to where he turns up (`pullTurnLat`), then up onto his man.
-      const pl = rp.pulls.find((x) => x.who === slot)!;
-      const ty = pullTurnLat(p, rp, by, L.holeLat, pl);
-      const up = pl.job === 'kick' ? 0.8 : 2.5;
-      path(g, [P(q.dx, q.lat), P(q.dx - 1, q.lat), P(q.dx - 1, ty), P(q.dx + up, ty)], '#ffffff', 1, 'tee', [3, 2]);
-      continue;
-    }
-    if (!rn) {
-      blockMark(slot, true);
-      continue;
-    }
-    if (rn === 'block') {
-      blockMark(slot, false);
-      continue;
-    }
-    const def = ROUTES[rn];
-    const side = Math.sign(by - q.lat) || rp.strongSign;
-    const end: End = def.lead || def.thenBlock ? 'tee' : def.cont || def.choice ? 'arrow' : 'dot';
-    const col = L.color[slot] ?? '#ffffff';
-    // An option route: each branch off the stem.
-    for (const b of routeBranches(def)) {
-      const pts = [P(q.dx, q.lat), ...b.map(([dn, ins]) => P(Math.min(q.dx + dn, L.maxDx + 2), clamp(q.lat + ins * side, 0, FIELD_W)))];
-      path(g, pts, col, def.run || hover === slot ? 2 : 1, end);
-    }
-  }
-  // The QB: a designed run's path, or his drop (the mesh point on handoffs).
-  const qb = at('QB');
-  if (p.qbPath) {
-    path(g, [P(qb.dx, qb.lat), P(qb.dx - p.drop, qb.lat + rp.dropY), P(p.qbPath[0], L.holeLat)], '#ffffff', 2, 'arrow');
-  } else if (p.drop > 0) {
-    path(g, [P(qb.dx, qb.lat), P(qb.dx - p.drop, clamp(qb.lat + rp.dropY, 1, FIELD_W - 1))], '#ffffff', 1, 'dot', [2, 2]);
+  // The paths, bottom to top (`STROKE_ORDER`): the line's blocks, pulls, leads, routes, motion, the QB, the carrier.
+  // A path from the QB starts at his chip (drawn behind the center under center).
+  const P = (dx: number, lat: number) => ({ x: sx(lat), y: sy(Math.min(dx, L.maxDx + 2)) });
+  for (const s of L.d.strokes) {
+    const pts = s.pts.map((q, i) => (i === 0 && s.slot === 'QB' ? P(qb0.dx, qb0.lat) : P(q.x, q.y)));
+    const st = strokeStyle(s, false);
+    paintPath(g, pts, slotColor(L.d, s.slot), { ...st, end: s.end, width: hover === s.slot ? st.width + 1 : st.width, alpha: hover === s.slot ? 1 : st.alpha });
   }
 
   // The players: a chip with his number, in team colors (route color on the edge).
@@ -427,7 +321,7 @@ function drawDetail(g: CanvasRenderingContext2D, squad: Squad, p: PlayDef, v: Bo
     const a = who(slot);
     const x = Math.round(sx(q.lat) - CHIP_W / 2);
     const y = Math.round(sy(q.dx) - CHIP_H / 2);
-    g.fillStyle = hover === slot ? GOLD : L.color[slot] ?? (slot === 'QB' ? '#ffffff' : '#7d8796');
+    g.fillStyle = hover === slot ? GOLD : slotColor(L.d, slot);
     g.fillRect(x - 1, y - 1, CHIP_W + 2, CHIP_H + 2);
     g.fillStyle = squad.team.colors.primary;
     g.fillRect(x, y, CHIP_W, CHIP_H);
@@ -463,7 +357,7 @@ function drawDetail(g: CanvasRenderingContext2D, squad: Squad, p: PlayDef, v: Bo
     text(g, rp.cast[slot], x, y, { color: SOFT, shadow: false });
     text(g, a ? String(a.num) : '--', x + 32, y, { color: DIM, shadow: false });
     if (a) fitCell(g, a.last.toUpperCase(), x + 52, y, 56, { color: a.real ? GOLD : '#ffffff', shadow: false });
-    text(g, jobOf(p, rp, slot), PR, y, { align: 'right', color: L.color[slot] ?? '#c9d3df', shadow: false });
+    text(g, jobOf(p, rp, slot), PR, y, { align: 'right', color: slotColor(L.d, slot), shadow: false });
   });
   // The hovered player's overall, under the list.
   const h = hover ? who(hover) : undefined;

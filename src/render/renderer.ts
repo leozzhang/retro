@@ -12,7 +12,6 @@ import type { Tape, TapeFrame } from '../game/tape';
 import { laneScores, levered } from '../sim/runBlocking';
 import { ANCHOR_X, ANCHOR_Y, carriesBall, getBallSprite, getSprite, POSE_LIFT, spinFrame, type Look } from './sprites';
 import { defenseColors, drawNumberTags, routeColors } from './numberTags';
-import { ROUTE_COLORS } from './playDiagram';
 import { text } from './text';
 
 
@@ -43,7 +42,7 @@ export function drawLines(g: CanvasRenderingContext2D, cam: Camera, los: number,
 
 function drawRoutePreview(g: CanvasRenderingContext2D, cam: Camera, play: Play): void {
   g.lineWidth = 1;
-  for (const [p, col] of routeColors(play, ROUTE_COLORS)) {
+  for (const [p, col] of routeColors(play)) {
     g.strokeStyle = col;
     g.globalAlpha = 0.75;
     if (p.isBlocker) {
@@ -551,7 +550,7 @@ export function drawPlay(
   if (airborne) drawFlightBall(g, cam, play);
   drawPlantPuff(g, cam, play);
 
-  if (!replay) drawNumberTags(g, cam, play, routeColors(play, ROUTE_COLORS), mouse, ctl);
+  if (!replay) drawNumberTags(g, cam, play, routeColors(play), mouse, ctl);
   else if (defense) drawNumberTags(g, cam, play, defenseColors(play), mouse, play.defControlled);
 
   if (ctl) {

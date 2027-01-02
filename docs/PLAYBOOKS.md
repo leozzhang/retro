@@ -155,7 +155,6 @@ More passing, RPO and play action in every book, plus the run game's missing pie
   - A Run-and-Shoot style (10 personnel, option routes everywhere) is now cheap to build.
   - The double pass and the hook and lateral need a thrower other than the QB.
   - The wildcat's split QB draws no defender.
-  - The diagram draws the jet route from the receiver's split, not the spot he's snapped at.
 
 ## Balancing: where a play should work, and where it shouldn't
 A play is balanced when it works against the looks it's built to beat and fails against the ones that stop it. Its average says little. A play that's good against everything is a cheat, and the learning defense will have nothing to read. A play that's mediocre against everything is filler. The tools, in the order to use them:

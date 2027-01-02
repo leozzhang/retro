@@ -1,6 +1,7 @@
 import type { Camera } from '../engine/camera';
 import type { Play } from '../game/playState';
 import { isEligible, type Player } from '../sim/player';
+import { posColor } from './playDiagram';
 import { text, textWidth } from './text';
 
 /**
@@ -44,11 +45,10 @@ export function defenseColors(play: Play): Map<Player, string> {
   return out;
 }
 
-/** The route preview's colors by receiver, in the preview's order (renderer.ts `drawRoutePreview`). */
-export function routeColors(play: Play, colors: string[]): Map<Player, string> {
+/** The route preview's colors by receiver: his position's, as on the play diagrams (`POS_COLORS`; renderer.ts `drawRoutePreview`). */
+export function routeColors(play: Play): Map<Player, string> {
   const out = new Map<Player, string>();
-  let i = 0;
-  for (const p of play.off) if (isEligible(p)) out.set(p, colors[i++ % colors.length]);
+  for (const p of play.off) if (isEligible(p)) out.set(p, posColor(p.slot));
   return out;
 }
 

@@ -192,7 +192,11 @@ New routes in batch 6: `fade`, `whip`, `arrow`, `outUp`, `slip` (a delayed slip 
   - Switch with A/D, the mouse wheel, or a click.
   - The default is the first formation, and the chip is remembered per tab.
 - **Grid:** cards are 3×3, so 9 per page, and W/S pages.
-- **Diagrams:** each card zooms to its play's spread, so a tight run reads as well as a four-wide pass. Pull paths are dotted.
+- **Diagrams** (the cards, `render/playDiagram.ts` `drawMiniPlay`, and the playbook page, `render/playbookScreen.ts`): both paint one geometry, `diagramOf` (`game/diagram.ts`), built from the sim's own path rules in `game/playState.ts` (`routeSideFor`, `routePointsFrom`, `jetSpotFor`, `qbDropFor`, `fakeRouteFor`, `fleaRouteFor`, `holeFor`, `leadPathFor`), so a diagram shows the snap the sim lays out. `src/diagram.test.ts` holds every play's drawn spots and paths to a headless `Play`, both ways (the toss, sweep and jet carriers and their leads excepted: `aimPerimeter` re-aims them by where the defense stands).
+  - **One colour per position** (`POS_COLORS`): X yellow, Z sky blue, the slot (and a fourth wideout) vermillion, tight ends pink, the back white, the fullback lavender, the QB tan, the line grey. The field's route preview and number rings (`routeColors`, `render/numberTags.ts`) use the same map, so the yellow route on the card is the yellow one on the field.
+  - **Layers**, bottom to top (`STROKE_ORDER`): the line's blocks (thin, dim tees, angled by the scheme; pass sets step back), pulls (dashed, `DIAGRAM.pullDepth` behind the line, a second puller a lane deeper, up through the hole or out onto the end), leads, routes, the jet man's motion (dashed, from his split to where he's snapped), the QB (his drop, the option's path; a plain handoff's drop is left out), and the ball carrier's path bold on top. On the page each path has a dark edge so crossing paths stay apart.
+  - Each card zooms to its play's spread, so a tight run reads as well as a four-wide pass; split-out blockers are pinned to the card's edge.
+  - `npm run diagrams` writes every play's page (as drawn and flipped) and cards to `reel/diagrams/` (`DIAGRAMS=id,...` limits it; needs Chrome).
 
 ## Flip rules in the book
 - `field`: trips, empty, screens and perimeter runs

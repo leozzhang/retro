@@ -1,6 +1,6 @@
 import { CONCEPTS } from '../data/concepts';
 import { taggedAssign, type DefCall, type DefPackage, type DefTags, type Disguise, type Front } from '../data/defenses';
-import { ROUTES, type PlayDef, type RunScheme } from '../data/plays';
+import { ROUTES, type PlayDef, type RouteDef, type RunScheme } from '../data/plays';
 import { passBlockValue, type Ratings } from '../data/ratings';
 import { DEF_SLOTS, OFF_SLOTS, type DefSlot, type OffSlot, type RosterPlayer, type Team } from '../data/teams';
 import type { Camera } from '../engine/camera';
@@ -128,6 +128,95 @@ export const PERIMETER_AIM = { out: 1.5, bend: { toss: 1.2, sweep: 2.5, jet: 1.2
  */
 export const FLEA = { mesh: 4.5, stop: 3, pace: 0.75, brake: 0.9, set: 1.5, min: 0.5, back: 1.1, depth: 7.5, qbSet: 0.8, bite: 0.15, see: 0.15 };
 export const JET = { at: 3, ahead: 1.2, behind: 1.8, min: 1.2, arrive: 0.8, trail: 0.85, look: 3, lead: 0.7 };
+
+// ---- Path rules shared by the sim and the play diagrams (game/diagram.ts): pure, in world yards.
+
+/**
+ * Which way a route's "inside" points (+1 = +y). A lead block from the backfield (kick-out, lead, the toss's
+ * lead) is drawn for the strong side, so an offset back (Strong I's fullback) goes there too, not toward the ball.
+ */
+export function routeSideFor(r: RouteDef, pos: Vec, los: number, ballY: number, strongSign: number): number {
+  const leadBack = !!r.lead && pos.x - los <= BACKFIELD_DX;
+  return leadBack ? strongSign : Math.sign(ballY - pos.y) || strongSign;
+}
+
+/** A route's waypoints from `pos`; they stay `ROUTE_SIDELINE` inside the sideline, so a receiver at speed doesn't carry out of bounds. */
+export function routePointsFrom(pos: Vec, pts: readonly [number, number][], side: number): Vec[] {
+  return pts.map(([dn, ins]) => ({ x: Math.min(pos.x + dn, 119), y: clamp(pos.y + ins * side, ROUTE_SIDELINE, FIELD_W - ROUTE_SIDELINE) }));
+}
+
+/** Where the jet man is when the ball is snapped (`JET`): in front of a gun QB, behind one under center, on his own side. */
+export function jetSpotFor(rp: ResolvedPlay, los: number, ballY: number, homeY: number): Vec {
+  const side = Math.sign(homeY - ballY) || -rp.strongSign;
+  const qbDepth = -rp.align.QB.dx;
+  const depth = Math.max(JET.min, qbDepth >= 3 ? qbDepth - JET.ahead : qbDepth + JET.behind);
+  return { x: los - depth, y: clamp(ballY + side * JET.at, 1, FIELD_W - 1) };
+}
+
+/** The QB's drop spot: `drop` yd back (the flea flicker's deeper), `dropY` across. */
+export function qbDropFor(play: PlayDef, rp: ResolvedPlay, qb: Vec, los: number): Vec {
+  const dropX = qb.x - play.drop;
+  return { x: play.read === 'flea' ? Math.min(dropX, los - FLEA.depth) : dropX, y: clamp(qb.y + rp.dropY, 2, FIELD_W - 2) };
+}
+
+/**
+ * Play-action fake: meet the QB just in front of where he'll be about half a
+ * second into his drop, carry out the fake across his face, then protect.
+ */
+export function fakeRouteFor(qb: Vec, qbDrop: Vec, rb: Vec): Vec[] {
+  const drop = sub(qbDrop, qb);
+  const along = Math.min(1, 2.5 / Math.max(len(drop), 0.01));
+  const mesh = { x: qb.x + drop.x * along + 0.9, y: qb.y + drop.y * along };
+  const side = rb.y <= mesh.y ? 1 : -1;
+  return [mesh, { x: mesh.x + 0.5, y: clamp(mesh.y + side * 1.0, 1, FIELD_W - 1) }];
+}
+
+/** Flea flicker: he meets the QB at the mesh, takes it, and presses toward the line, stopping behind it to pitch it back. */
+export function fleaRouteFor(route: Vec[], qbX: number, los: number): Vec[] {
+  const [m, past] = route;
+  const mesh = { x: Math.min(qbX, los - FLEA.mesh), y: m.y };
+  return [mesh, { x: los - FLEA.stop, y: past.y + (past.y - mesh.y) * 0.5 }];
+}
+
+/** The play's hole: the end of the carrier's run path, or the QB's run (`qbPath`), or straight ahead (the sneak). */
+export function holeFor(play: PlayDef, rp: ResolvedPlay, carrierRoute: Vec[], los: number, ballY: number): Vec {
+  const rn = rp.routes[(play.carrier ?? 'RB') as OffSlot];
+  if (rn && ROUTES[rn].run && carrierRoute.length) return { ...carrierRoute[carrierRoute.length - 1] };
+  const q = play.qbPath;
+  return q ? { x: los + q[0], y: clamp(ballY + q[1] * rp.strongSign, 2, FIELD_W - 2) } : { x: los + 1.5, y: ballY };
+}
+
+/**
+ * A lead back's path on a run (`aimLeads`): on the carrier's track `LEAD_TRACK` to the play side of it; on a jet,
+ * straight for the edge the sweep is aimed at, turning up just outside it.
+ */
+export function leadPathFor(route: Vec[], track: Vec[], hole: Vec, los: number, ballY: number, strongSign: number, jet: boolean): Vec[] {
+  const side = Math.sign(hole.y - ballY) || strongSign;
+  if (jet) {
+    // The jet's track starts on the far side of the ball, deeper than the back's steps ever reach: he'd lead
+    // back toward it. He goes straight for the edge the sweep is aimed at and turns up just outside it.
+    const y0 = ballY + (hole.y - ballY) * JET.lead;
+    return [
+      { x: los - 1, y: clamp(y0, 2, FIELD_W - 2) },
+      { x: los + 3, y: clamp(hole.y + side * LEAD_TRACK, 2, FIELD_W - 2) },
+    ];
+  }
+  const yAt = (x: number) => {
+    for (let i = 1; i < track.length; i++) {
+      const a = track[i - 1];
+      const b = track[i];
+      if (x <= b.x || i === track.length - 1) return a.y + (b.y - a.y) * clamp((x - a.x) / (b.x - a.x || 1), 0, 1);
+    }
+    return track[track.length - 1].y;
+  };
+  return route.map((pt) => ({ x: pt.x, y: clamp(yAt(pt.x) + side * LEAD_TRACK, 2, FIELD_W - 2) }));
+}
+
+/** Whether a lead back follows the carrier (`leadPathFor`): a lead, or the toss's lead on a perimeter run, from the backfield. */
+export function leadsCarrier(leadRoute: string | null | undefined, carrierRoute: string | null | undefined, dx: number): boolean {
+  const toss = carrierRoute === 'toss' || carrierRoute === 'sweep' || carrierRoute === 'jet';
+  return (leadRoute === 'lead' || (toss && leadRoute === 'leadWide')) && dx <= BACKFIELD_DX;
+}
 /** A blocker leaves a defender to the puller or lead back closing on him as his point-of-attack man inside this (yd). */
 const POA_CLAIM = 4;
 /** The defense reads a handoff no sooner than this long after the snap (s), an under-center handoff's time (`reactToRun`). */
@@ -609,11 +698,8 @@ export class Play {
     const jetRoute = jet ? rp.routes[jet.slot as OffSlot] : undefined;
     if (jet && jetRoute && jetRoute !== 'block') {
       const home = jet.pos;
-      const side = Math.sign(home.y - s.ballY) || -rp.strongSign;
       this.jetMan = jet;
-      const qbDepth = -rp.align.QB.dx;
-      const depth = Math.max(JET.min, qbDepth >= 3 ? qbDepth - JET.ahead : qbDepth + JET.behind);
-      this.jetSpot = { x: this.los - depth, y: clamp(s.ballY + side * JET.at, 1, FIELD_W - 1) };
+      this.jetSpot = jetSpotFor(rp, this.los, s.ballY, home.y);
       jet.pos = { ...this.jetSpot };
       jet.start = { ...this.jetSpot };
       jet.route = [];
@@ -624,25 +710,16 @@ export class Play {
     this.qb = bySlot.get('QB')!;
     this.center = bySlot.get('C')!;
     this.rb = bySlot.get(s.play.carrier ?? 'RB')!;
-    const dropX = this.qb.pos.x - s.play.drop;
-    this.qbDrop = { x: s.play.read === 'flea' ? Math.min(dropX, this.los - FLEA.depth) : dropX, y: clamp(this.qb.pos.y + rp.dropY, 2, FIELD_W - 2) };
+    this.qbDrop = qbDropFor(s.play, rp, this.qb.pos, this.los);
     this.designedRoll = Math.abs(this.qbDrop.y - s.ballY) >= ROLL.out - 1;
     const rbRoute = rp.routes[(s.play.carrier ?? 'RB') as OffSlot];
     if (rbRoute === 'paFake' || s.play.read === 'flea') this.buildFake();
     if (s.play.read === 'flea') {
       // Flea flicker: he meets the QB at the mesh, takes it, and presses toward the line, stopping behind it to
       // pitch it back (`fleaWant`).
-      const [mesh, past] = this.rb.route;
-      mesh.x = Math.min(this.qb.pos.x, this.los - FLEA.mesh);
-      this.rb.route = [mesh, { x: this.los - FLEA.stop, y: past.y + (past.y - mesh.y) * 0.5 }];
+      this.rb.route = fleaRouteFor(this.rb.route, this.qb.pos.x, this.los);
     }
-    const qbPath = s.play.qbPath;
-    this.hole =
-      rbRoute && ROUTES[rbRoute].run && this.rb.route.length
-        ? { ...this.rb.route[this.rb.route.length - 1] }
-        : qbPath
-          ? { x: this.los + qbPath[0], y: clamp(this.ballY + qbPath[1] * rp.strongSign, 2, FIELD_W - 2) }
-          : { x: this.los + 1.5, y: this.ballY };
+    this.hole = holeFor(s.play, rp, this.rb.route, this.los, this.ballY);
 
     this.aimPerimeter();
     this.aimLeads();
@@ -751,30 +828,9 @@ export class Play {
     if (this.playDef.qbRun || !rb.routeName || !ROUTES[rb.routeName].run || !rb.route.length) return;
     // A jet man's track starts at his spot at the snap, not his split.
     const track = [rb === this.jetMan && this.jetSpot ? this.jetSpot : rb.pos, ...rb.route];
-    const yAt = (x: number) => {
-      for (let i = 1; i < track.length; i++) {
-        const a = track[i - 1];
-        const b = track[i];
-        if (x <= b.x || i === track.length - 1) return a.y + (b.y - a.y) * clamp((x - a.x) / (b.x - a.x || 1), 0, 1);
-      }
-      return track[track.length - 1].y;
-    };
-    const side = Math.sign(this.hole.y - this.ballY) || this.resolved.strongSign;
-    // The toss's lead (`leadWide`) leads the back's new track to the edge too, not his drawn spot 11 yd out.
-    const toss = rb.routeName === 'toss' || rb.routeName === 'sweep' || rb.routeName === 'jet';
     for (const p of this.off) {
-      if (!(p.routeName === 'lead' || (toss && p.routeName === 'leadWide')) || p === rb || p.pos.x - this.los > BACKFIELD_DX) continue;
-      if (rb === this.jetMan) {
-        // The jet's track starts on the far side of the ball, deeper than the back's steps ever reach: he'd lead
-        // back toward it. He goes straight for the edge the sweep is aimed at and turns up just outside it.
-        const y0 = this.ballY + (this.hole.y - this.ballY) * JET.lead;
-        p.route = [
-          { x: this.los - 1, y: clamp(y0, 2, FIELD_W - 2) },
-          { x: this.los + 3, y: clamp(this.hole.y + side * LEAD_TRACK, 2, FIELD_W - 2) },
-        ];
-        continue;
-      }
-      p.route = p.route.map((pt) => ({ x: pt.x, y: clamp(yAt(pt.x) + side * LEAD_TRACK, 2, FIELD_W - 2) }));
+      if (p === rb || !leadsCarrier(p.routeName, rb.routeName, p.pos.x - this.los)) continue;
+      p.route = leadPathFor(p.route, track, this.hole, this.los, this.ballY, this.resolved.strongSign, rb === this.jetMan);
     }
   }
 
@@ -805,20 +861,10 @@ export class Play {
 
   private buildRoute(p: Player, rn: keyof typeof ROUTES): void {
     const r = ROUTES[rn];
-    // +1 means "inside" is +y. A lead block from the backfield (kick-out, lead, the toss's lead) is drawn
-    // for the strong side, so an offset back (Strong I's fullback) goes there too, not toward the ball.
-    const leadBack = !!r.lead && p.pos.x - this.los <= BACKFIELD_DX;
-    const side = leadBack ? this.resolved.strongSign : Math.sign(this.ballY - p.pos.y) || this.resolved.strongSign;
-    let prev = p.pos;
-    let last = p.pos;
-    for (const [dn, ins] of r.pts) {
-      // Waypoints stay `ROUTE_SIDELINE` inside the sideline, so a receiver at speed doesn't carry out of bounds.
-      const pt = { x: Math.min(p.pos.x + dn, 119), y: clamp(p.pos.y + ins * side, ROUTE_SIDELINE, FIELD_W - ROUTE_SIDELINE) };
-      p.route.push(pt);
-      prev = last;
-      last = pt;
-    }
-    if (r.cont && p.route.length) p.routeDir = norm(sub(last, prev));
+    const side = routeSideFor(r, p.pos, this.los, this.ballY, this.resolved.strongSign);
+    const pts = routePointsFrom(p.pos, r.pts, side);
+    p.route.push(...pts);
+    if (r.cont && pts.length) p.routeDir = norm(sub(pts[pts.length - 1], pts[pts.length - 2] ?? p.pos));
     p.routeSide = side;
 
     // Speed carried through each waypoint, from how sharply the route turns there.
@@ -839,15 +885,10 @@ export class Play {
    * second into his drop, carry out the fake across his face, then protect.
    */
   private buildFake(): void {
-    const qb = this.qb.pos;
-    const rb = this.rb;
-    const drop = sub(this.qbDrop, qb);
-    const along = Math.min(1, 2.5 / Math.max(len(drop), 0.01));
-    const mesh = { x: qb.x + drop.x * along + 0.9, y: qb.y + drop.y * along };
-    const side = rb.pos.y <= mesh.y ? 1 : -1;
-    rb.route = [mesh, { x: mesh.x + 0.5, y: clamp(mesh.y + side * 1.0, 1, FIELD_W - 1) }];
-    rb.routeDir = null;
+    this.rb.route = fakeRouteFor(this.qb.pos, this.qbDrop, this.rb.pos);
+    this.rb.routeDir = null;
   }
+
 
   private defAlignment(slot: DefSlot, d: Player, off: Map<string, Player>, press: boolean): Vec {
     const los = this.los;
