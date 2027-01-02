@@ -436,6 +436,10 @@ const SCREEN_ROUTES: readonly string[] = ['smoke', 'tunnel', 'screen', 'bubble',
  *   there; it has to be threaded between them.
  * - **Past him:** out to `width` yd (a lineman's arms-up lane is the widest), a defender reading the QB
  *   has up to `odds`, falling off toward the edge, with his `cth` and `prc`.
+ * A hand up (past him, or over his body) takes time: out of the QB's hand (after the throw's `release`),
+ * a ball that gets to him in under `handsUp.time` s finds his hands partway up, down to `floor` of the
+ * odds. Into his body it needs no reaction, nor for a defender sitting in the lane on the throw he
+ * expects (`Play.antic`). A bullet's speed is what beats the hands at the line.
  * `engaged` scales a lineman on his block: he still reads the QB's eyes and gets his hands up, so a
  * low ball through the line from the pocket gets batted, and one from a QB outside it doesn't. `pick` (×
  * his cth) of tips by an unblocked man are caught; the rest pop `pop.dist` yd on (`pop.dead` off his
@@ -450,6 +454,7 @@ export const TIP = {
   under: 0.6,
   odds: { DL: 0.65, LB: 0.45, DB: 0.35 },
   engaged: 0.85,
+  handsUp: { time: 0.3, floor: 0.3 },
   pick: 0.35,
   clear: 1.8,
   find: 0.2,
@@ -457,12 +462,14 @@ export const TIP = {
 };
 
 /**
- * The CPU QB's throw types (`cpuThrowKind`): LOB past `lobFrom` yd, BULLET into a defender within `tight`
- * yd of the spot inside `bulletMax`. He leads a receiver by the ball's real flight time to the led spot
- * (`cpuAim`, solved in `leadIters` passes). It used to be distance / 22 s, short of that, which put every
+ * The CPU QB's throw types (`cpuThrowKind`): LOB past `lobFrom` yd; inside `bulletMax`, a BULLET when a
+ * defender would be within `tight` yd of the spot by a touch pass's arrival (breaking after `react` s at
+ * his top speed) and the receiver has his head around (`eyes` or more): the rope beats a defender who'd
+ * get there on touch. An open man gets TOUCH, the run after the catch. He leads a receiver by the ball's
+ * real flight time to the led spot (`cpuAim`, solved in `leadIters` passes). It used to be distance / 22 s, short of that, which put every
  * deep ball 3+ yd behind the man once placement started to matter (docs/PASSING.md).
  */
-export const CPU_THROW = { lobFrom: 30, tight: 2.5, bulletMax: 24, leadIters: 4, shortDepth: 10 };
+export const CPU_THROW = { lobFrom: 30, tight: 2.5, react: 0.25, eyes: 0.6, bulletMax: 20, leadIters: 4 };
 
 export type HandoffKind = 'handoff' | 'pitch';
 
@@ -605,7 +612,7 @@ export class Play {
   /** Defenders already checked for a tip on this throw. */
   private tipChecked = new Set<Player>();
   /** Each defender's closest pass of the ball so far while it's in his lane: distance and the ball's height then. */
-  private tipNear = new Map<Player, { d: number; z: number }>();
+  private tipNear = new Map<Player, { d: number; z: number; t: number }>();
   outcome: PlayOutcome | null = null;
   popups: Popup[] = [];
   history = new Map<number, Vec[]>();
@@ -1864,9 +1871,10 @@ export class Play {
   /**
    * The CPU QB's throw type to `target` (replays, the harness; docs/PASSING.md): a deep shot is a LOB; a
    * window with a reading defender under the line is thrown over him (TOUCH, or LOB if he'd get TOUCH
-   * too); a tight window short of `CPU_THROW.bulletMax` with a clean lane is a BULLET; the rest TOUCH.
+   * too); short of `CPU_THROW.bulletMax` with a clean lane, a BULLET to a receiver looking for it when a
+   * defender would close on touch; the rest TOUCH.
    */
-  cpuThrowKind(target: Vec): ThrowKind {
+  cpuThrowKind(target: Vec, rec?: Player): ThrowKind {
     const qb = this.qb.pos;
     const d = dist(qb, target);
     if (d > CPU_THROW.lobFrom) return 'lob';
@@ -1876,16 +1884,17 @@ export class Play {
         if (x.down || x.eyes <= 0 || dist(x.pos, target) < TIP.clear) return false;
         const s = clamp(((x.pos.x - qb.x) * (target.x - qb.x) + (x.pos.y - qb.y) * (target.y - qb.y)) / (d * d), 0, 1);
         const at = { x: lerp(qb.x, target.x, s), y: lerp(qb.y, target.y, s) };
-        const z = lerp(2.0, 1.2, s) + 4 * peak * s * (1 - s);
+        const z = lerp(THROWS[kind].lift, 1.2, s) + 4 * peak * s * (1 - s);
         const unit = x.role === 'DL' ? 'DL' : x.role === 'LB' ? 'LB' : 'DB';
         return s > 0 && s < 1 && dist(x.pos, at) < TIP.width[unit] + 0.3 && z < TIP.reach[unit];
       });
     };
     if (under('bullet')) return under('touch') ? 'lob' : 'touch';
-    const tight = this.def.some((x) => !x.down && dist(x.pos, target) < CPU_THROW.tight);
-    // Short throws go on a line, open or not (the quick out, the slant): only a deeper open man gets touch.
-    const short = target.x - this.los <= CPU_THROW.shortDepth;
-    return (tight || short) && d < CPU_THROW.bulletMax ? 'bullet' : 'touch';
+    if (d >= CPU_THROW.bulletMax || (rec && rec.eyes < CPU_THROW.eyes)) return 'touch';
+    // Would a defender be on him by the time a touch pass got there? Then it goes on a rope.
+    const t = Math.max(0, passParams(d, this.qb.r.arm, 'touch').dur - CPU_THROW.react);
+    const closes = this.def.some((x) => !x.down && dist(x.pos, target) - maxSpeed(x) * t < CPU_THROW.tight);
+    return closes ? 'bullet' : 'touch';
   }
 
   /**
@@ -1895,7 +1904,7 @@ export class Play {
   cpuAim(p: Player, kind?: ThrowKind, dir?: Vec, speed?: number): { aim: Vec; kind: ThrowKind } {
     const v = dir ? scale(dir, speed ?? len(p.vel)) : p.vel;
     const ahead = (t: number) => add(p.pos, scale(v, t));
-    const k = kind ?? this.cpuThrowKind(p.pos);
+    const k = kind ?? this.cpuThrowKind(p.pos, p);
     // Led by the ball's real flight time to where he'll be (the flight is to the led spot, so solve for it):
     // with placement deciding the catch (sim/catching.ts `PLACEMENT`), an under-led ball is a reach.
     let t = passParams(dist(this.qb.pos, p.pos), this.qb.r.arm, k).dur;
@@ -2018,7 +2027,7 @@ export class Play {
     }
     const sd = plat ? throwErrorSd(dist(qb.pos, target), pr, pressure, 0, kind, plat.awk) : throwErrorSd(dist(qb.pos, target), pr, pressure, moving, kind);
     const to = { x: target.x + gauss(rng) * sd, y: target.y + gauss(rng) * sd * 0.8, z: 1.2 };
-    const from = { x: qb.pos.x + qb.facing * 0.3, y: qb.pos.y, z: 2.0 };
+    const from = { x: qb.pos.x + qb.facing * 0.3, y: qb.pos.y, z: THROWS[kind].lift };
     const { dur, peak } = passParams(dist(from, to), arm, kind);
     launch(this.ball, from, to, dur, peak);
     this.thrownKind = kind;
@@ -3103,17 +3112,23 @@ export class Play {
    * (`TIP.pick`, with his hands) or a free ball popped up `TIP.pop` yards on. Linemen on their blocks
    * still bat balls at the line, `TIP.engaged` as often. Lobs sail over everyone.
    */
-  /** Odds `d` gets a piece of a ball passing `at` yd from him at height `z` (`TIP`). */
-  private tipOdds(d: Player, unit: 'DL' | 'LB' | 'DB', at: number, z: number): number {
+  /**
+   * Odds `d` gets a piece of a ball passing `at` yd from him at height `z`, `t` s into its flight (`TIP`).
+   * A ball into his body needs no reaction; a hand up to one above it or past him does (`TIP.handsUp`).
+   */
+  private tipOdds(d: Player, unit: 'DL' | 'LB' | 'DB', at: number, z: number, t: number): number {
     const reach = TIP.reach[unit];
     if (z > reach) return 0;
     const low = Math.min(1, (reach - z) / TIP.under);
     const block = d.engagedBy.length ? TIP.engaged : 1;
-    if (at <= TIP.core) return TIP.hit * (z < TIP.body ? 1 : d.eyes * low) * block;
+    // Sitting in the lane on the throw he expects (game/habits.ts), his hands are already up.
+    const sitting = this.antic.get(d);
+    const hands = sitting && sitting.role !== 'plus' ? 1 : lerp(TIP.handsUp.floor, 1, clamp((t - THROWS[this.thrownKind].release) / TIP.handsUp.time, 0, 1));
+    if (at <= TIP.core) return TIP.hit * (z < TIP.body ? 1 : d.eyes * low * hands) * block;
     if (d.eyes <= 0) return 0;
     const skill = (d.r.cth * 0.5 + d.r.prc * 0.5) / 100;
     const close = 1 - (at - TIP.core) / (TIP.width[unit] - TIP.core);
-    return TIP.odds[unit] * d.eyes * (0.5 + close * 0.5) * low * (0.5 + skill * 0.5) * block;
+    return TIP.odds[unit] * d.eyes * (0.5 + close * 0.5) * low * (0.5 + skill * 0.5) * block * hands;
   }
 
   private inFlight(): void {
@@ -3128,12 +3143,12 @@ export class Play {
       const closest = this.tipNear.get(d);
       // Wait for the closest pass: roll once the ball starts away from him (or out of his lane).
       if (now <= TIP.width[unit] && (!closest || now < closest.d)) {
-        this.tipNear.set(d, { d: now, z: b.pos.z });
+        this.tipNear.set(d, { d: now, z: b.pos.z, t: b.t });
         continue;
       }
       if (!closest) continue;
       this.tipChecked.add(d);
-      if (this.rng() >= this.tipOdds(d, unit, closest.d, closest.z)) continue;
+      if (this.rng() >= this.tipOdds(d, unit, closest.d, closest.z, closest.t)) continue;
       const square = closest.d <= TIP.core;
       this.passTipped = true;
       this.tipper = d;

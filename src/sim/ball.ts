@@ -33,8 +33,9 @@ export function flightPos(from: Vec3, to: Vec3, peak: number, s: number): Vec3 {
 
 /**
  * Throw types (docs/PASSING.md). TOUCH is the old single arc. BULLET is a line drive: faster off the
- * hand (`speed`, on the arm's ball speed; `release` seconds instead of 0.18), a flat `peak`, `range` of
- * the arm's max distance, and error × `errShort` out to 8 yd blending to `errDeep` at 28, its pressure
+ * hand (`speed`, on the arm's ball speed; `release` seconds instead of 0.18), let go higher over the top
+ * (`lift`, yd: the release height, over the line's hands) on a flat `peak`, `range` of the arm's max
+ * distance (about 20 yd: a short and intermediate throw), and error × `errShort` out to 8 yd blending to `errDeep` at 28, its pressure
  * part × `pressure` (a bullet needs his feet set and a step into it). `reach` scales
  * the catch radius (sim/catching.ts `CATCH_REACH`) for everyone: there's no adjusting to a rope, and all
  * the time in the world under a floater. On short
@@ -44,24 +45,23 @@ export function flightPos(from: Vec3, to: Vec3, peak: number, s: number): Vec3 {
  */
 export type ThrowKind = 'bullet' | 'touch' | 'lob';
 export const THROW_KINDS: ThrowKind[] = ['bullet', 'touch', 'lob'];
-export const THROWS: Record<ThrowKind, { speed: number; release: number; peak: number; range: number; errShort: number; errDeep: number; pressure: number; reach: number; jump: number; gather: number }> = {
-  bullet: { speed: 1.4, release: 0.12, peak: 0.3, range: 0.42, errShort: 1.25, errDeep: 1.6, pressure: 1.5, reach: 0.8, jump: 0, gather: 1 },
-  touch: { speed: 1, release: 0.18, peak: 1, range: 1, errShort: 1, errDeep: 1, pressure: 1, reach: 1, jump: 0, gather: 0 },
-  lob: { speed: 0.78, release: 0.22, peak: 1.6, range: 1, errShort: 1.3, errDeep: 1.05, pressure: 1.2, reach: 1.15, jump: 1, gather: 0 },
+export const THROWS: Record<ThrowKind, { speed: number; release: number; lift: number; peak: number; range: number; errShort: number; errDeep: number; pressure: number; reach: number; jump: number; gather: number }> = {
+  bullet: { speed: 1.4, release: 0.12, lift: 2.3, peak: 0.45, range: 0.31, errShort: 1.4, errDeep: 1.6, pressure: 1.5, reach: 0.8, jump: 0, gather: 1 },
+  touch: { speed: 1, release: 0.18, lift: 2.0, peak: 1, range: 1, errShort: 1, errDeep: 1, pressure: 1, reach: 1, jump: 0, gather: 0 },
+  lob: { speed: 0.78, release: 0.22, lift: 2.0, peak: 1.6, range: 1, errShort: 1.3, errDeep: 1.05, pressure: 1.2, reach: 1.15, jump: 1, gather: 0 },
 };
-export const HOT = { to: 18, armFrom: 60, armBase: 0.4, deepFrom: 20, deepSpan: 15, deep: 0.8 };
+export const HOT = { base: 0.45, to: 18, armFrom: 60, armBase: 0.4 };
 
 /**
- * 0..1: how hard a bullet of `dist` yards from this arm is to catch (0 for touch and lob). Short, it's
- * hot (out to `HOT.to` yd, more with a big arm). Deep (from `deepFrom`, full `deep` over `deepSpan` more),
- * it's a rope coming over his shoulder instead of dropping in.
+ * 0..1: how hard a bullet of `dist` yards from this arm is to catch (0 for touch and lob). It's on a
+ * rope the whole way (`base`, its whole range), and hotter the shorter it is (out to `HOT.to` yd, more
+ * with a big arm).
  */
 export function hotness(kind: ThrowKind, dist: number, arm: number): number {
   if (kind !== 'bullet') return 0;
   const armHeat = HOT.armBase + (1 - HOT.armBase) * clamp((arm - HOT.armFrom) / (100 - HOT.armFrom), 0, 1);
   const short = clamp(1 - dist / HOT.to, 0, 1) * armHeat;
-  const deep = clamp((dist - HOT.deepFrom) / HOT.deepSpan, 0, 1) * HOT.deep;
-  return Math.min(1, short + deep);
+  return Math.min(1, HOT.base + (1 - HOT.base) * short);
 }
 
 /**

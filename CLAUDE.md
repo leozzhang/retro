@@ -105,7 +105,7 @@ Controls are listed in [README.md](README.md).
 - **Season state is plain JSON** and season randomness comes from `seasonRng(state, ...)`, so a saved season continues identically.
 - **Art is original pixel art drawn in code** (`render/sprites.ts`). Don't copy Retro Bowl assets.
 - **Tuning constants sit next to their logic:**
-  - `throwErrorSd`, `ACC_BANDS`, `composure` (`sim/passing.ts`)
+  - `throwErrorSd`, `ACC_BANDS`, `composure`, the bullet's error by accuracy `KIND_ACC` (`sim/passing.ts`)
   - `catchOdds`, and the set-receiver bonus `SET_HANDS`, `SET_CONTEST`, readiness and hot balls `READY`, the lob's jump ball `JUMP`, crowds at the catch `CROWD`, ball placement and dives `PLACEMENT` (`sim/catching.ts`)
   - out of the catch: the hip turn and ramp `CATCH` (`sim/player.ts`); defenders on the ball `CATCH_PURSUIT`, who breaks on a throw `BREAK_ON`, the diving tackle `DIVE_TACKLE`, tackling at the catch `AT_CATCH` (`game/playState.ts`); open-field angles `OPEN_FIELD`, routes in bounds `ROUTE_SIDELINE` (`sim/ai.ts`)
   - the user's QB by level: his aim feel and hand sway `USER_AIM` (the CPU QB keeps `AIM_FEEL`), the rating curve `QB_CURVE`, how far down the arc he sees `ARC_SIGHT` (`sim/passing.ts`); see docs/PASSING.md

@@ -45,25 +45,26 @@ Each type sets the ball's speed, arc, range, error, pressure sensitivity and cat
 | | BULLET | TOUCH | LOB |
 |---|---|---|---|
 | Speed (× the arm's) | 1.4 (`kindSpeed`: all of it from a 90 arm, 40% of the extra at 60) | 1 | 0.78 |
-| Arc height | 0.3× | 1× (the old single arc, exactly) | 1.6× |
-| Range | 42% of max (about 26–29 yd) | full | full |
-| Error, short → deep | 1.25 → 1.6× | 1× | 1.3 → 1.05× |
+| Release height (`lift`) | 2.3 yd, over the top | 2.0 yd | 2.0 yd |
+| Arc height | 0.45× | 1× (the old single arc, exactly) | 1.6× |
+| Range | 31% of max (about 19–22 yd) | full | full |
+| Error, short → deep | 1.4 → 1.6× at 80 accuracy; the extra scales with accuracy (`KIND_ACC`) | 1× | 1.3 → 1.05× |
 | Pressure error | 1.5× | 1× | 1.2× |
 | Catch radius (both sides) | 0.8× | 1× | 1.15× |
 | After the catch | gathered (`GATHER`) | | |
 | At the catch | | | a jump ball (`JUMP`) |
 
 **What each is for:**
-- **BULLET threads the needle short and intermediate**, and gets the ball out fast on screens and quick game. It can't reach the deep third (the range), it's the throw most likely to get tipped, and it costs a step after the catch.
+- **BULLET is for the tight window, short and intermediate.** It gets there before a defender on the receiver is ready for it (he breaks after his reaction and needs `FIND.settle` more to play the ball), so a defender a step away who would get to a touch pass doesn't. It reaches about 20 yd at most. It costs the rest of the time: it's hot off the hands, worse when the receiver isn't expecting it; an inaccurate passer sprays it; the smaller catch radius gives less room for a miss; and he has to gather it, so there's less run after the catch. **To an open man, touch is the better throw.**
 - **TOUCH is the baseline**: the old arc, no extra costs.
 - **LOB is the throw to a man who isn't open.** It hangs the longest, so both the receiver and the defender get the most time to find it and get under it. It gives the receiver his best chance in a contest and the fewest drops, and gives the defense the most picks.
 
 **Gathering a bullet** (`startGather`, `GATHER` in sim/player.ts). A ball on a rope comes into his body, not his hands in stride:
-- He keeps `GATHER.keep` (75%) of his speed through the catch.
-- He has `GATHER.accel` (60%) of his acceleration for `GATHER.time` (0.35 s).
+- He keeps `GATHER.keep` (70%) of his speed through the catch.
+- He has `GATHER.accel` (55%) of his acceleration for `GATHER.time` (0.45 s).
 - Sure hands ease both: a 100 `cth` takes off `GATHER.ease` (half), a 50 none. His `acc` still sets how fast he gets going again.
 - A tipped ball isn't gathered.
-- Measured over 1,500 reps of every pass play (hold 1.4 s): a bullet's yards after the catch are 11.6 without it and 9.6 with it, against 7.9 for touch. The bullet's yards per play go from 12.1 to 10.9, against touch's 10.4. A bullet still gets there first, so it keeps a little more run-after than touch.
+- Measured before the 2027-01-02 rework, over 1,500 reps of every pass play (hold 1.4 s, the old 0.75 / 0.6 / 0.35 s): a bullet's yards after the catch were 11.6 without it and 9.6 with it, against 7.9 for touch. Since the rework (stronger gather), see "Measured" below.
 
 **The jump ball** (`catchOdds(o, d, jump)`, `JUMP` in sim/catching.ts; `THROWS.lob.jump` = 1, others 0, a tipped ball 0):
 - In the contest, being a step closer matters less (the contest's `pos` exponent goes from 0.6 to `JUMP.pos`, 0.45). Whether an open man gets there doesn't change.
@@ -73,8 +74,9 @@ Each type sets the ball's speed, arc, range, error, pressure sensitivity and cat
 - Its real cost is the long flight, which brings the defenders in.
 
 **Hot balls** (`hotness`, `HOT`). A bullet is hard to hang on to, which comes off the receiver's hands (`READY.hot`, eased by `cth`):
-- short: hot out to 18 yards, more with a big arm
-- deep (from 20 yards): a rope coming over his shoulder instead of dropping in
+- on a rope the whole way (`HOT.base`, 0.45), and hotter the shorter it is, out to 18 yards, more with a big arm
+- a receiver who hasn't found it yet takes up to twice the cost (`READY.hotBlind`, by `1 − ready`): a rope he isn't expecting bounces off him
+- ready and set, a 0.8-heat bullet costs an 80-hands receiver about 11% of his open-catch odds; half ready, about 17% (on top of what being half ready costs any throw)
 
 **Tips in flight** (`Play.inFlight`, `tipOdds`, `TIP` in game/playState.ts). Each defender rolls once, at the ball's closest pass by him (`tipNear`):
 - **Into his body.** Within `TIP.core` (0.55 yd) of him, the ball is into his chest, helmet or raised hands, and he gets it at `TIP.hit` (0.85) odds:
@@ -83,6 +85,7 @@ Each type sets the ball's speed, arc, range, error, pressure sensitivity and cat
   - a low ball fired through a lineman or a backer doesn't get there; it has to be threaded between them
 - **Past him.** Out to `TIP.width` (DL 1.5 yd, arms up; LB 1.0; DB 0.75), a defender reading the QB has up to `TIP.odds` (DL 0.65, LB 0.45, DB 0.35). It falls off toward the edge of the lane, with his `cth` and `prc`.
 - Reach: DL 2.8, LB 2.9, DB 3.0 yd. A lineman still on his block keeps `TIP.engaged` (0.85): he reads the QB's eyes and gets his hands up anyway.
+- **Hands up takes time** (`TIP.handsUp`). A hand up to a ball past him or above his body needs a reaction: a ball that gets to him under `handsUp.time` (0.3 s) out of the QB's hand (after the throw's `release`) finds his hands partway up, down to `floor` (0.3) of the odds. A ball into his body needs no reaction, and neither does a defender sitting in the lane on the throw he expects (`Play.antic`, the lane and jump roles). So a bullet's speed, not just its height, beats the hands at the line.
 
 What happens to a tipped ball:
 - an unblocked tipper catches `TIP.pick` × `cth` of them (a pick)
@@ -93,7 +96,7 @@ Nothing within `TIP.clear` of the target counts; that's the catch itself.
 
 Before this, the roll came as the ball entered a defender's lane, at its edge, so a ball straight through a lineman was rolled as if it barely grazed him.
 
-**The pocket against the lanes.** A bullet is low the whole way, so it has to get through the line. From the pocket, the defensive line stands between the QB and anything over the middle. Rolled out or scrambling, nobody is in the lane. A touch pass clears the line and the backers past about 8 yards, and a lob clears everyone. Measured, 400 throws each, the auto-QB leading the receiver at 1.1 s with no regard for the lane:
+**The pocket against the lanes.** Since 2027-01-02 a bullet is let go over the top (`lift` 2.3 yd) on a 0.45× arc, so thrown 12 yd or more it clears a lineman's reach at the line. A short one (a 6 yd drag) still passes at his hands, and his hands are partway up at best (`TIP.handsUp`). The real risk is a backer or nickel sitting in the lane 5–8 yd out, at his hands' height: thread it between them. Before the rework, the arc was 0.3× from 2.0 yd and pocket bullets were batted 45–60% of the time over the middle. The old measurement, 400 throws each, the auto-QB leading the receiver at 1.1 s with no regard for the lane:
 
 | | Bullet, pocket | Touch, pocket | Bullet, rolled out |
 |---|---|---|---|
@@ -108,11 +111,11 @@ A touch dump-off under 10 yards thrown with a rusher in the QB's face still gets
 
 **Input:** before or while aiming, the mouse wheel steps the type (up = more loft) and `1` cycles it (for trackpads). It resets to TOUCH every snap. The arc preview draws the chosen type's arc, and its name sits by the reticle while aiming.
 
-**CPU QB** (`cpuThrowKind`, `CPU_THROW`; replays and the harness's AUTO rows):
+**CPU QB** (`cpuThrowKind`, `CPU_THROW`; engine drives, replays and the harness's AUTO rows):
 - LOB past 30 yards
 - over a reading defender under the bullet's line: TOUCH, or LOB if he'd get a hand on TOUCH too
-- BULLET into a tight window (a defender within 2.5 yd) inside 24 yards
-- TOUCH otherwise
+- BULLET inside 20 yards (`bulletMax`) when a defender would be within `tight` (2.5 yd) of the spot by a touch pass's arrival (breaking `react`, 0.25 s, after the throw at his top speed), and the receiver has his head around (`eyes` 0.6 or more)
+- TOUCH otherwise: an open man gets the run after the catch. Before 2027-01-02 he threw a bullet to anyone 10 yd or less downfield (`shortDepth`)
 
 `cpuAim` leads the receiver by the ball's real flight time to the led spot (solved in `CPU_THROW.leadIters` passes). It used to lead by distance / 22 s, short of the flight time, which put the median go ball 3.4 yd behind the man. Once placement started deciding the catch, that turned every CPU deep ball into a reach (2026-11-11). Every pass baseline before then used the old lead.
 
@@ -279,10 +282,37 @@ Nothing new on the HUD. It's all in the players:
 ## Measured (`npm run balance`, THROW section)
 The THROW rows throw each type to one route against the man and the zone calls. ON TIME is 0.3 s out of his break. EARLY is the moment he plants, before his head is around.
 - **Throwing before the head comes around costs a lot.** Drag EARLY: 17–21% of bullets and touch passes find him ready (a lob, 71%), against 99–100% ON TIME. Early bullets to the in, quick out and curl complete 40–51%, against 66–84% on time.
-- **BULLET:** best on quick throws outside the line or through clean lanes (flat 81–90%). Thrown blind from the pocket over the middle it's batted and picked: slant 39–47% complete, 15–18% int, 30–51% tipped; curl, in and drag 18–40% tipped. A 150-rep row swings about 8 points between runs, so compare shapes, not single rows.
+- **BULLET** (since the 2027-01-02 rework, below): the window throw. From the pocket it's seldom batted any more (0–6% tipped on the slant, drag and hitch). Its risk is the lane and the catch: picks when a backer sits in it, drops when the receiver isn't ready. A 150-rep row swings about 8 points between runs, so compare shapes, not single rows.
 - **LOB:** the most intercepted throw (THROW ALL: 7.5–11.5%, against 0–3.3% for touch). Best over the top against zone (go: 72% complete, 33.5 yards per throw). On short routes it's picked 10–16% of the time, so it's the wrong throw there.
 - **TOUCH:** the middle. About equal to BULLET on curls and drags against zone, better than BULLET deep against zone.
-- **Flag:** BULLET still edges TOUCH on most short and intermediate routes when the lane is clean. The harness picks receivers by separation, not by lane, so it under-counts tips.
+- **Flag:** thrown to a route whatever the coverage (the THROW route rows), BULLET still edges TOUCH on the in, the curl and the slant. Those are window throws, where it's meant to win. To the most open man (THROW ALL, the probe's ALL) TOUCH wins.
+
+### The bullet rework (2027-01-02)
+The bullet only paid off rolled out: from the pocket it was batted 24–47% of the time on every short route (45–60% over the middle), mostly by linemen, because its 0.3× arc from 2.0 yd went through their hands. It also got no real edge in a tight window, since the tips hid it. Now it's the short, precise throw that beats a defender a step away:
+- **Over the line:** let go at 2.3 yd (`THROWS.bullet.lift`) on a 0.45× arc, and a hand up takes time (`TIP.handsUp`). A defender sitting on the throw he expects still has his hands up.
+- **The window:** the defender breaks after his reaction (0.25 s at 80 coverage) and needs `FIND.settle` to play the ball. A bullet of 8 yd gets there with him about 0.4 ready, against fully ready on touch. This was already in the model. What changed is that the ball now gets there.
+- **The costs:** about 20 yd of range (`range` 0.31). Heat all the way (`HOT.base`), doubled on a receiver who hasn't found it (`READY.hotBlind`). Error that depends on the passer (`KIND_ACC`). A longer gather (`GATHER` 0.45 s, 70% of his speed kept, 55% acceleration).
+- **The CPU QB** throws it only where a touch pass would let a defender close (`cpuThrowKind`).
+
+Measured with a route probe (reference matchup, 400 reps a row, thrown 0.3 s after the break, against the man and the zone calls). Comp %, tipped %, yards per throw:
+
+| Route | Bullet man | Touch man | Bullet zone | Touch zone |
+|---|---|---|---|---|
+| Slant | 66%, 4%, 6.3 | 55%, 1%, 4.9 | 77%, 1%, 7.2 | 59%, 1%, 5.2 |
+| Drag | 58%, 6%, 3.5 | 51%, 8%, 2.7 | 73%, 2%, 5.9 | 69%, 8%, 4.9 |
+| Hitch | 83%, 5%, 4.0 | 86%, 1%, 4.1 | 76%, 5%, 4.0 | 77%, 0%, 3.5 |
+| Quick out | 53%, 0%, 4.5 | 58%, 1%, 4.0 | 80%, 3%, 6.5 | 47%, 2%, 3.5 |
+| Curl | 77%, 0%, 8.5 | 62%, 0%, 6.5 | 73%, 0%, 9.7 | 54%, 0%, 7.8 |
+| In | 54%, 0%, 8.0 | 37%, 1%, 6.0 | 60%, 2%, 8.8 | 42%, 0%, 6.3 |
+
+To the most open man (every legacy pass play against the core calls, the auto-QB's pick by separation):
+
+| Hold | Bullet | Touch | The CPU's choice |
+|---|---|---|---|
+| 1.2 s | 7.4 ypp, 4.9 YAC | 10.0 ypp, 7.5 YAC | 10.5 ypp (49% bullets) |
+| 2.2 s | 3.1 ypp, 2.5 YAC | 4.0 ypp, 3.2 YAC | 3.7 ypp (38% bullets) |
+
+Touch is the throw to an open man (the run after the catch). The bullet is the throw into a window. Picking by situation beats either one alone at a quick hold.
 
 ## Defenders sitting on a throw (2026-11-14)
 A defender who has learned the user's throw (DEFENSE.md, "The players learn your throws") sits in the lane with his eyes on the QB. A flat bullet through him is a tip or a pick by the existing `TIP` model. A lob sails over him, and a touch pass gets over him when it's thrown early enough. So against a defense sitting on the out, the lob over the top and the vacated drag are the counters. The THROW rows don't change: they have no throws on record.

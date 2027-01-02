@@ -380,7 +380,7 @@ export function startJuke(p: Player, dir: number): boolean {
  * Sure hands ease both: a 100 `cth` takes `ease` off the hit, a 50 takes none. His `acc` still sets
  * how fast he gets going again.
  */
-export const GATHER = { time: 0.35, keep: 0.75, accel: 0.6, ease: 0.5 };
+export const GATHER = { time: 0.45, keep: 0.7, accel: 0.55, ease: 0.5 };
 
 /** Start gathering a bullet he just caught (sim/ball.ts `THROWS.gather` = 1 at full). */
 export function startGather(p: Player, amount: number): void {

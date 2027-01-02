@@ -108,6 +108,8 @@ export function settleAsk(state: SeasonState, team: string, ask: RedshirtAsk, gr
     denyRedshirtMorale(p, a);
     return;
   }
+  // The user's asks wait a week for his answer: a game played in between can take him past the limit.
+  if ((p.gp ?? 0) > DEPARTURES.redshirtGames) return;
   p.rs = state.year;
   p.rsw = state.week;
   if (ts.pin?.id === ask.id) delete ts.pin;

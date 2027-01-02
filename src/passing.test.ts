@@ -6,7 +6,8 @@ import { mulberry32 } from './engine/math';
 import * as H from './harness';
 import { cam, fakeInput } from './harness';
 import { eyesOf, FIND, readyAt, receiverFind } from './sim/ai';
-import { hotness, kindSpeed, passParams, THROWS } from './sim/ball';
+import { HOT, hotness, kindSpeed, passParams, THROWS } from './sim/ball';
+import { TIP } from './game/playState';
 import { catchGrade, catchOdds, PLACEMENT, reachScore } from './sim/catching';
 import { GATHER, hipTurnRate, maxSpeed, startCatch, startGather, stepPlayer } from './sim/player';
 import { maxThrowDist, throwErrorSd } from './sim/passing';
@@ -38,19 +39,48 @@ describe('throw types', () => {
     const pressed = throwErrorSd(15, QB, 1, 0, 'bullet') / throwErrorSd(15, QB, 1, 0);
     expect(pressed).toBeGreaterThan(calm);
   });
-  it('a bullet is hot short and a rope deep, and hardest to adjust to', () => {
+  it('a bullet is hot all the way, hottest short, and hardest to adjust to', () => {
     expect(hotness('touch', 5, 95)).toBe(0);
     expect(hotness('lob', 40, 95)).toBe(0);
     expect(hotness('bullet', 5, 95)).toBeGreaterThan(hotness('bullet', 5, 65));
     expect(hotness('bullet', 5, 90)).toBeGreaterThan(hotness('bullet', 16, 90));
-    expect(hotness('bullet', 35, 90)).toBeGreaterThan(hotness('bullet', 18, 90));
+    expect(hotness('bullet', 20, 90)).toBe(HOT.base);
     expect(catchOdds({ pos: 1, cth: 80, hot: 1 }, null).catch).toBeLessThan(catchOdds({ pos: 1, cth: 80 }, null).catch);
     expect(reachScore(1, THROWS.bullet.reach)).toBeLessThan(reachScore(1));
     expect(reachScore(1, THROWS.lob.reach)).toBeGreaterThan(reachScore(1));
   });
   it('a bullet is a short-to-intermediate throw, even from a cannon', () => {
-    expect(maxThrowDist(99, 'bullet')).toBeLessThan(30);
-    expect(maxThrowDist(70, 'bullet')).toBeGreaterThan(24);
+    expect(maxThrowDist(99, 'bullet')).toBeLessThan(23);
+    expect(maxThrowDist(70, 'bullet')).toBeGreaterThan(17);
+  });
+  it('a hot bullet bounces off a receiver who isn\'t expecting it', () => {
+    const ready = catchOdds({ pos: 1, cth: 80, hot: 0.8, ready: 1 }, null).catch;
+    const touch = catchOdds({ pos: 1, cth: 80, ready: 1 }, null).catch;
+    const blind = catchOdds({ pos: 1, cth: 80, hot: 0.8, ready: 0.3 }, null).catch;
+    const blindTouch = catchOdds({ pos: 1, cth: 80, ready: 0.3 }, null).catch;
+    expect(ready).toBeLessThan(touch);
+    expect(touch - ready).toBeLessThan(0.12);
+    expect(blindTouch - blind).toBeGreaterThan(touch - ready);
+  });
+  it('a bullet\'s extra error is the passer\'s: an accurate arm throws it almost as tight as touch', () => {
+    const at = (acc: number) => ({ ...QB, sac: acc, mac: acc, dac: acc });
+    const extra = (acc: number) => throwErrorSd(12, at(acc), 0, 0, 'bullet') / throwErrorSd(12, at(acc), 0, 0) - 1;
+    expect(extra(95)).toBeGreaterThan(0);
+    expect(extra(95)).toBeLessThan(extra(80));
+    expect(extra(65)).toBeGreaterThan(extra(80) * 1.5);
+  });
+  it('a bullet goes over the line: thrown 15 yd, it clears a lineman\'s reach 6 yd out', () => {
+    const { peak } = passParams(15, 85, 'bullet');
+    const s = 6 / 15;
+    const z = THROWS.bullet.lift + (1.2 - THROWS.bullet.lift) * s + 4 * peak * s * (1 - s);
+    expect(z).toBeGreaterThan(TIP.reach.DL);
+    expect(THROWS.touch.lift).toBe(2.0);
+  });
+  it('a defender on the receiver is less ready for a bullet than for touch', () => {
+    const react = 0.27;
+    const readyFor = (kind: 'bullet' | 'touch') => Math.min(1, Math.max(0, (passParams(8, 85, kind).dur - react) / FIND.settle));
+    expect(readyFor('bullet')).toBeLessThan(0.6);
+    expect(readyFor('touch')).toBeGreaterThan(0.95);
   });
   it('a bullet has to be gathered: he slows through the catch, less with sure hands', () => {
     const p = H.newPlay(H.referenceMatchup(), PLAYBOOK.find((q) => q.kind === 'pass')!, DEF_CALLS[0], mulberry32(1)).off.find((q) => q.role === 'WR')!;

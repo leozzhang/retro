@@ -3,7 +3,7 @@ import { FIELD_W, OPP_GOAL, VIEW_H, VIEW_W } from '../engine/constants';
 import { add, dist, len, scale, type Vec } from '../engine/math';
 import type { Play } from '../game/playState';
 import { facingQB } from '../sim/ai';
-import { flightPos, passParams, type ThrowKind } from '../sim/ball';
+import { flightPos, passParams, THROWS, type ThrowKind } from '../sim/ball';
 import { aimPull, arcSight, ARC_SIGHT } from '../sim/passing';
 import { CATCH_REACH } from '../sim/catching';
 import { arcAngle, RUSH } from '../sim/passPro';
@@ -310,7 +310,7 @@ function drawAim(g: CanvasRenderingContext2D, cam: Camera, play: Play): void {
   if (!tgt || !play.aim) return;
   const qb = play.qb;
   const pr = play.userPasser();
-  const from = { x: qb.pos.x, y: qb.pos.y, z: 2 };
+  const from = { x: qb.pos.x, y: qb.pos.y, z: THROWS[play.throwKind].lift };
   const to = { x: tgt.x, y: tgt.y, z: 1.2 };
   const d = Math.hypot(to.x - from.x, to.y - from.y);
   const { peak } = passParams(d, pr.arm, play.throwKind);

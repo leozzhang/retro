@@ -25,9 +25,10 @@ export interface Contender {
 /**
  * An unready receiver keeps `hands` of his open-catch odds and `contest` of his share of a contested
  * ball; an unready defender keeps `dContest` of his share and no chance to pick it. `hot` is the share
- * a full-heat bullet takes off a 50-catching receiver's hands (a 100 halves it).
+ * a full-heat bullet takes off a 50-catching receiver's hands (a 100 halves it), and `hotBlind` more of
+ * it (× 1 + `hotBlind`) when he never found the ball: a rope he isn't expecting bounces off him.
  */
-export const READY = { hands: 0.5, contest: 0.5, dContest: 0.6, hot: 0.3 };
+export const READY = { hands: 0.5, contest: 0.5, dContest: 0.6, hot: 0.2, hotBlind: 1 };
 
 /** A set receiver sees the ball all the way in: a little surer hands, and he can shield the defender. */
 export const SET_HANDS = 0.04;
@@ -135,7 +136,7 @@ export function catchOdds(o: Contender | null, defs: Contender | Contender[] | n
   const oJump = o ? Math.pow(clamp(o.pos, 0, 1), exp) : 0;
   const set = o?.set ?? 0;
   const oReady = o?.ready ?? 1;
-  const heat = o?.hot ? 1 - READY.hot * o.hot * (1.5 - o.cth / 100) : 1;
+  const heat = o?.hot ? 1 - READY.hot * o.hot * (1.5 - o.cth / 100) * (1 + READY.hotBlind * (1 - oReady)) : 1;
   const hands = o ? 0.75 + (0.25 * o.cth) / 100 + SET_HANDS * set + JUMP.hands * jump : 0;
   let open = o ? clamp(0.2 + 0.8 * oPos * hands, 0, 0.98) * lerp(READY.hands, 1, oReady) * heat : 0;
   if (o?.lunge) open *= 1 - PLACEMENT.hands * o.lunge;

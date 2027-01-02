@@ -67,11 +67,19 @@ export function composure(rating: number): number {
 }
 
 /** The throw type's error multiplier at `dist` yards: `errShort` to 8 yd, blending to `errDeep` at 28. */
-export function kindError(kind: ThrowKind, dist: number): number {
+export function kindError(kind: ThrowKind, dist: number, acc = KIND_ACC.at): number {
   const k = THROWS[kind];
   const t = Math.min(1, Math.max(0, (dist - 8) / 20));
-  return k.errShort + (k.errDeep - k.errShort) * t;
+  const m = k.errShort + (k.errDeep - k.errShort) * t;
+  // A bullet's extra error is the passer's: an accurate arm throws a rope almost as tight as touch.
+  return kind === 'bullet' ? 1 + (m - 1) * clamp(1 + (KIND_ACC.at - acc) / KIND_ACC.per, KIND_ACC.min, KIND_ACC.max) : m;
 }
+
+/**
+ * The bullet's extra error (`THROWS.bullet.errShort`/`errDeep` over 1) is as listed at `at` accuracy and
+ * moves by 1 × itself every `per` points off it, held to `min`..`max` of itself.
+ */
+export const KIND_ACC = { at: 80, per: 15, min: 0.3, max: 2.2 };
 
 /**
  * Standard deviation (yards) of throw error. `platform`: the user's throwing platform (`awkAt`, already
@@ -79,7 +87,7 @@ export function kindError(kind: ThrowKind, dist: number): number {
  */
 export function throwErrorSd(dist: number, r: PasserRatings, pressure: number, moving: number, kind: ThrowKind = 'touch', platform = 0): number {
   return (
-    kindError(kind, dist) *
+    kindError(kind, dist, accuracyAt(dist, r)) *
     (0.25 + dist * 0.022) *
     (1.6 - accuracyAt(dist, r) / 100) *
     (1 + pressure * 1.2 * composure(r.pac) * THROWS[kind].pressure + moving * 0.6 * composure(r.tup) + platform * PLATFORM.errPer)
